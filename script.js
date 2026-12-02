@@ -5103,12 +5103,42 @@ function generateTemple() {
         traps.push({ kind: 'archer', x: sx, y: sy, a: Math.atan2(-qy, -qx), ready: 0 });
         return true;
     });
-    // 7. Snake pits: the whole floor of a room drops away into a pit of snakes
-    take(sc(7), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'snakepit', x: c.x, y: c.y, s: cs / 2 - T / 2 - 14, open: 0 }); return true; });
     // 8. Scorpion nests: scorpions swarm out at anyone who comes close
     take(sc(8), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'scorpions', x: c.x, y: c.y, bugs: Array.from({ length: 4 }, () => ({ x: c.x + rand(-20, 20), y: c.y + rand(-20, 20), a: rand(0, TAU), sting: 0, dead: 0 })) }); return true; });
     // 10. Flooding rooms: water pours in when you step inside; a symbol on the floor opens the drain
     take(sc(7), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'flood', x: c.x, y: c.y, s: cs / 2 - T / 2, lvl: 0, st: 0, t: 0, drain: { x: c.x + rand(-50, 50), y: c.y + rand(-50, 50), glyph: randInt(0, 6), rot: rand(0, TAU) } }); return true; });
+    // NEW, nastier traps
+    const hw2 = cs / 2 - T / 2;  // (half a corridor's width)
+    const straight = (i, j) => { const w = wallsOf(i, j); return w.n && w.s && !w.w && !w.e ? [1, 0] : w.w && w.e && !w.n && !w.s ? [0, 1] : null; };
+    // Landmines: buried in the corridor floor, all but invisible. Step on one: a click, and a moment later it blows
+    take(sc(45), (i, j) => { const c = cellC(i, j); for (let k = randInt(1, 3); k > 0; k--) traps.push({ kind: 'mine', x: c.x + rand(-60, 60), y: c.y + rand(-60, 60), fuse: 0, rearm: 0 }); return true; });
+    // Ambush walls: a wall slams up out of the floor right in front of you as you come down the corridor
+    take(sc(30), (i, j) => {
+        const u = straight(i, j); if (!u) return false;
+        const c = cellC(i, j);
+        traps.push({ kind: 'ambush', x: c.x, y: c.y, ux: u[0], uy: u[1], up: false, downAt: 0, ready: 0, box: { type: 'wall', x: c.x, y: c.y, hw: u[0] ? 14 : cs / 2, hh: u[0] ? cs / 2 : 14, color: stone(), temple: true, ambush: true } });
+        return true;
+    });
+    // Blade gauntlets: three walls of blades in a row across a corridor. Each one snaps open for half a second, one after
+    // the other, so only someone who times it perfectly gets through
+    for (const r of shuffle(runs.filter(q => q.b - q.a >= 3)).slice(0, sc(14))) {
+        const cells = []; for (let t = r.a; t <= r.b; t++) cells.push(r.h ? [t, r.k] : [r.k, t]);
+        const st = randInt(0, cells.length - 3), three = cells.slice(st, st + 3);
+        if (three.some(([i, j]) => inCenter(i, j) || used.has(key(i, j)))) continue;
+        const base = rand(0, 2400), fwd = Math.random() < 0.5 ? 1 : -1;
+        three.forEach(([i, j], k) => { const c = cellC(i, j); traps.push({ kind: 'bladewall', x: c.x, y: c.y, ux: r.h ? 1 : 0, uy: r.h ? 0 : 1, h: hw2, ph: base + (fwd > 0 ? k : 2 - k) * 650, p: 1 }); used.add(key(i, j)); });
+    }
+    // Fire vents: a grid of vents in the floor; two rows blast fire while one is safe, and the safe row keeps moving
+    take(sc(10), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'vents', x: c.x, y: c.y, rows: Math.random() < 0.5, ph: rand(0, 2100), safe: 0, warn: false }); return true; });
+    // Falling ceiling: step into the room and the roof starts to crack; get out before it comes down
+    take(sc(12), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'ceiling', x: c.x, y: c.y, s: hw2, st: 0, t: 0, ready: 0 }); return true; });
+    // Saw blades: a big spinning saw races back and forth across the corridor in a slot in the floor
+    take(sc(16), (i, j) => {
+        const u = straight(i, j); if (!u) return false;
+        const c = cellC(i, j);
+        traps.push({ kind: 'saw', x: c.x, y: c.y, ux: u[0], uy: u[1], h: hw2 - 20, ph: rand(0, TAU), per: rand(1300, 1800), sx: c.x, sy: c.y });
+        return true;
+    });
     take(sc(24), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'web', x: c.x + rand(-30, 30), y: c.y + rand(-30, 30), r: rand(80, 105), burnt: 0 }); return true; });
     // Hidden tunnels: a carved hatch you can drop into and come out of the other one
     const passages = [];
@@ -5405,7 +5435,9 @@ function triggerTraps(x, y, R, by) {
         else if (t.kind === 'crush' && !t.st) { t.st = 1; t.t = G.time; }
         else if (t.kind === 'fire') { t.active = G.time + 1500; t.ready = G.time + 4000; }
         else if (t.kind === 'flood' && !t.st) { t.st = 1; t.t = G.time; }
-        else if (t.kind === 'snakepit' && !t.open) t.open = G.time + 12000;
+        else if (t.kind === 'mine' && !t.fuse && G.time > t.rearm) t.fuse = G.time + 350;
+        else if (t.kind === 'ceiling' && !t.st) { t.st = 1; t.t = G.time; }
+        else if (t.kind === 'ambush') raiseAmbush(t);
     }
     if (inView(x, y, R)) G.particles.push({ type: 'ring', x, y, vx: 0, vy: 0, life: 0.4, max: 0.4, size: R, color: '#ffb347' });
 }
@@ -5418,9 +5450,9 @@ function fireBoulder(t, by) {
 }
 function fireDarts(t, by) {
     if (G.time < t.ready) return;
-    t.ready = G.time + 5000;
+    t.ready = G.time + 3500;
     const px = -t.dy, py = t.dx;
-    for (let k = -2; k <= 2; k++) G.bullets.push({ x: t.ex + px * k * 26, y: t.ey + py * k * 26, vx: t.dx * 900, vy: t.dy * 900, dmg: 12, owner: by || null, left: TEMPLE.cs, weapon: 'Dart Trap', dart: true, poison: 12 });
+    for (let k = -2; k <= 2; k++) G.bullets.push({ x: t.ex + px * k * 26, y: t.ey + py * k * 26, vx: t.dx * 900, vy: t.dy * 900, dmg: 16, owner: by || null, left: TEMPLE.cs, weapon: 'Dart Trap', dart: true, poison: 12 });
     Sound.tone(1200, 0.08, 'square', 0.06 * Sound.volAt(t.x, t.y), 700);
 }
 // Sentries: stone guards that stand still, looking about, until someone comes into sight; then they turn and shoot.
@@ -5515,6 +5547,26 @@ function templeDarkness() {
     const d = Math.min(x - Wt.ox, Wt.ox + Wt.size - x, y - Wt.oy, Wt.oy + Wt.size - y);
     return clamp((d + 100) / 500, 0, 1) * TEMPLE.dark;
 }
+// Ambush walls: up out of the floor (shoving aside anyone standing on the spot), down again 7 seconds later
+function raiseAmbush(t) {
+    if (t.up || G.time < t.ready) return;
+    const o = t.box;
+    t.up = true; t.downAt = G.time + 7000;
+    G.world.grid.insertBox(o);
+    for (const f of G.fighters) if (!f.dead && Math.abs(f.x - o.x) < o.hw + f.r && Math.abs(f.y - o.y) < o.hh + f.r) {
+        if (o.hw < o.hh) f.x = o.x + Math.sign(f.x - o.x || (Math.random() - 0.5)) * (o.hw + f.r + 2);
+        else f.y = o.y + Math.sign(f.y - o.y || (Math.random() - 0.5)) * (o.hh + f.r + 2);
+        damage(f, 25, null, 'Ambush wall');
+    }
+    for (const f of G.fighters) { f.mzKey = null; f.path = null; }
+    if (inView(o.x, o.y, 200)) { burst(o.x, o.y, 22, '#c9b48a', 220, 'smoke'); G.shake = Math.max(G.shake, 5); }
+    Sound.tone(55, 0.5, 'sawtooth', 0.14 * Sound.volAt(o.x, o.y), 30);
+}
+function lowerAmbush(t) {
+    t.up = false; t.ready = G.time + 5000;
+    G.world.grid.removeBox(t.box);
+    if (inView(t.x, t.y, 200)) burst(t.x, t.y, 12, '#c9b48a', 160, 'smoke');
+}
 function updateTemple(dt) {
     const T2 = G.temple, Wt = G.world.temple, I = T2.idol, p = G.player, now = G.time;
     // (the traps sorted by where they are, so each explorer only checks the ones close by; the blades slide about so they're kept apart)
@@ -5546,7 +5598,7 @@ function updateTemple(dt) {
             case 'crush': {
                 // closing over 3 seconds, a moment shut, then sliding back over 2
                 const el = now - t.t;
-                if (t.st === 1) { t.p = Math.min(1, el / 3000); if (el > 3000) { t.st = 2; t.t = now; G.fgrid.query(t.x, t.y, 140, f => { if (!f.dead && Math.abs(f.x - t.x) < TEMPLE.cs / 2 && Math.abs(f.y - t.y) < TEMPLE.cs / 2) damage(f, 70, null, 'Crushing walls'); }); if (inView(t.x, t.y, 150)) { G.shake = Math.max(G.shake, 6); burst(t.x, t.y, 20, '#8f8678', 220); } Sound.tone(60, 0.5, 'sawtooth', 0.12 * Sound.volAt(t.x, t.y), 40); } }
+                if (t.st === 1) { t.p = Math.min(1, el / 3000); if (el > 3000) { t.st = 2; t.t = now; G.fgrid.query(t.x, t.y, 140, f => { if (!f.dead && Math.abs(f.x - t.x) < TEMPLE.cs / 2 && Math.abs(f.y - t.y) < TEMPLE.cs / 2) damage(f, 110, null, 'Crushing walls'); }); if (inView(t.x, t.y, 150)) { G.shake = Math.max(G.shake, 6); burst(t.x, t.y, 20, '#8f8678', 220); } Sound.tone(60, 0.5, 'sawtooth', 0.12 * Sound.volAt(t.x, t.y), 40); } }
                 else if (t.st === 2) { t.p = 1; if (el > 600) { t.st = 3; t.t = now; } }
                 else if (t.st === 3) { t.p = Math.max(0, 1 - el / 2000); if (el > 2000) { t.st = 0; t.p = 0; t.ready = now + 4000; } }
                 else t.p = 0;
@@ -5559,12 +5611,12 @@ function updateTemple(dt) {
                 G.fgrid.query(t.x, t.y, 460, f => { if (f.dead) return; const d = dist(f, t); if (d < bd && lineOfSight(t, f)) { bd = d; best = f; } });
                 if (!best) break;
                 t.a += angleDiff(t.a, Math.atan2(best.y - t.y, best.x - t.x)) * 0.35;
-                if (Math.abs(angleDiff(t.a, Math.atan2(best.y - t.y, best.x - t.x))) < 0.12) { t.ready = now + 1700; G.bullets.push({ x: t.x + Math.cos(t.a) * 26, y: t.y + Math.sin(t.a) * 26, vx: Math.cos(t.a) * 1000, vy: Math.sin(t.a) * 1000, dmg: 20, owner: null, left: 520, weapon: 'Arrow statue', dart: true }); Sound.tone(900, 0.06, 'square', 0.05 * Sound.volAt(t.x, t.y), 500); }
+                if (Math.abs(angleDiff(t.a, Math.atan2(best.y - t.y, best.x - t.x))) < 0.12) { t.ready = now + 1200; G.bullets.push({ x: t.x + Math.cos(t.a) * 26, y: t.y + Math.sin(t.a) * 26, vx: Math.cos(t.a) * 1000, vy: Math.sin(t.a) * 1000, dmg: 26, owner: null, left: 520, weapon: 'Arrow statue', dart: true }); Sound.tone(900, 0.06, 'square', 0.05 * Sound.volAt(t.x, t.y), 500); }
                 break;
             }
             case 'fire':
                 if (now < t.active) {
-                    G.fgrid.query(t.x + Math.cos(t.a) * 110, t.y + Math.sin(t.a) * 110, 140, f => { if (f.dead) return; const d = dist(f, t), da = Math.abs(angleDiff(t.a, Math.atan2(f.y - t.y, f.x - t.x))); if (d < 210 && da < 0.42 && now - (f.fireAt || 0) > 400) { f.fireAt = now; damage(f, 12, null, 'Fire statue'); f.burnUntil = now + 2500; f.burnBy = null; } });
+                    G.fgrid.query(t.x + Math.cos(t.a) * 110, t.y + Math.sin(t.a) * 110, 140, f => { if (f.dead) return; const d = dist(f, t), da = Math.abs(angleDiff(t.a, Math.atan2(f.y - t.y, f.x - t.x))); if (d < 210 && da < 0.42 && now - (f.fireAt || 0) > 400) { f.fireAt = now; damage(f, 16, null, 'Fire statue'); f.burnUntil = now + 2500; f.burnBy = null; } });
                     if (inView(t.x, t.y, 260)) for (let k = 0; k < 3; k++) { const a = t.a + rand(-0.35, 0.35), sp = rand(300, 480); G.particles.push({ type: 'glow', x: t.x + Math.cos(t.a) * 24, y: t.y + Math.sin(t.a) * 24, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.42, max: 0.42, size: rand(8, 15), color: k ? '#ff8a3d' : '#ffd166' }); }
                 }
                 break;
@@ -5578,10 +5630,51 @@ function updateTemple(dt) {
                     const gx = tgt ? tgt.x : t.x + Math.cos(s2.a) * 20, gy = tgt ? tgt.y : t.y + Math.sin(s2.a) * 20;
                     const a = Math.atan2(gy - s2.y, gx - s2.x), sp = tgt ? 210 : 40;
                     if (Math.hypot(gx - s2.x, gy - s2.y) > 8) { s2.x += Math.cos(a) * sp * dt; s2.y += Math.sin(a) * sp * dt; s2.a = a; }
-                    if (tgt && bd < tgt.r + 8 && now > s2.sting) { s2.sting = now + 900; damage(tgt, 8, null, 'Scorpion'); tgt.poisonUntil = now + 3000; tgt.poisonBy = null; }
+                    if (tgt && bd < tgt.r + 8 && now > s2.sting) { s2.sting = now + 900; damage(tgt, 10, null, 'Scorpion'); tgt.poisonUntil = now + 3000; tgt.poisonBy = null; }
                 }
                 break;
             }
+            case 'mine':
+                if (t.fuse && now >= t.fuse) {
+                    t.fuse = 0; t.rearm = now + 40000;
+                    blast(t.x, t.y, null, 150, 85, 'Landmine');
+                    G.shake = Math.max(G.shake, inView(t.x, t.y, 200) ? 8 : 0);
+                    Sound.tone(70, 0.6, 'sawtooth', 0.14 * Sound.volAt(t.x, t.y), 30);
+                }
+                break;
+            case 'ambush': if (t.up && now >= t.downAt) lowerAmbush(t); break;
+            case 'bladewall': {
+                // closed, then 150ms to pull back, half a second open, 150ms to snap shut again
+                const k = (now + t.ph) % 2400;
+                const prev = t.p;
+                t.p = k < 150 ? 1 - k / 150 : k < 650 ? 0 : k < 800 ? (k - 650) / 150 : 1;
+                if (prev < 0.5 && t.p >= 0.5 && inView(t.x, t.y, 300)) Sound.tone(1600, 0.05, 'square', 0.04 * Sound.volAt(t.x, t.y), 900);
+                break;
+            }
+            case 'vents': {
+                const k = Math.floor((now + t.ph) / 700), into = (now + t.ph) % 700;
+                t.safe = k % 3; t.warn = into > 550;  // (the vents about to blast glow just before)
+                if (inView(t.x, t.y, 260)) for (let a = 0; a < 3; a++) {
+                    if (a === t.safe) continue;
+                    for (let b2 = -1; b2 <= 1; b2++) {
+                        if (Math.random() > 0.5) continue;
+                        const vx = t.x + (t.rows ? b2 : a - 1) * 60, vy = t.y + (t.rows ? a - 1 : b2) * 60;
+                        G.particles.push({ type: 'glow', x: vx + rand(-6, 6), y: vy + rand(-6, 6), vx: rand(-40, 40), vy: rand(-40, 40), life: 0.35, max: 0.35, size: rand(9, 16), color: Math.random() < 0.5 ? '#ff8a3d' : '#ffd166' });
+                    }
+                }
+                break;
+            }
+            case 'ceiling': {
+                const el = now - t.t;
+                if (t.st === 1 && el > 1000) {
+                    t.st = 2; t.t = now;
+                    G.fgrid.query(t.x, t.y, 150, f => { if (!f.dead && Math.abs(f.x - t.x) < t.s + f.r * 0.5 && Math.abs(f.y - t.y) < t.s + f.r * 0.5) damage(f, 75, null, 'Falling ceiling'); });
+                    if (inView(t.x, t.y, 200)) { G.shake = Math.max(G.shake, 9); burst(t.x, t.y, 40, '#8f8678', 300); }
+                    Sound.tone(50, 0.8, 'sawtooth', 0.14 * Sound.volAt(t.x, t.y), 30);
+                } else if (t.st === 2 && el > 2500) { t.st = 0; t.ready = now + 12000; }
+                break;
+            }
+            case 'saw': { const o = Math.sin(now / t.per * TAU + t.ph) * t.h; t.sx = t.x + t.uy * o; t.sy = t.y + t.ux * o; break; }
             case 'flood': {
                 const el = now - t.t;
                 if (t.st === 1) { t.lvl = Math.min(1, el / 3000); if (el > 3000) { t.st = 2; t.t = now; } }
@@ -5617,7 +5710,7 @@ function updateTemple(dt) {
                     break;
                 case 'axe': {
                     const sw = Math.sin(now / 420 + t.ph), hx = t.x + t.ax * sw * t.len, hy = t.y + t.ay * sw * t.len;
-                    if (Math.hypot(f.x - hx, f.y - hy) < f.r + 24 && now - (f.axeAt || 0) > 800) { f.axeAt = now; damage(f, 35, null, 'Swinging axe'); f.kx += t.ax * Math.sign(Math.cos(now / 420 + t.ph)) * 500; f.ky += t.ay * Math.sign(Math.cos(now / 420 + t.ph)) * 500; if (inView(f.x, f.y, 60)) burst(f.x, f.y, 10, '#a3121e', 200, 'blood'); }
+                    if (Math.hypot(f.x - hx, f.y - hy) < f.r + 24 && now - (f.axeAt || 0) > 800) { f.axeAt = now; damage(f, 45, null, 'Swinging axe'); f.kx += t.ax * Math.sign(Math.cos(now / 420 + t.ph)) * 500; f.ky += t.ay * Math.sign(Math.cos(now / 420 + t.ph)) * 500; if (inView(f.x, f.y, 60)) burst(f.x, f.y, 10, '#a3121e', 200, 'blood'); }
                     break;
                 }
                 case 'boulder': if (Math.hypot(dx, dy) < 40) fireBoulder(t, null); break;
@@ -5630,10 +5723,10 @@ function updateTemple(dt) {
                     }
                     break;
                 case 'blade':
-                    if (Math.abs((f.x - t.x) * t.ux + (f.y - t.y) * t.uy) < 10 + f.r && Math.abs((f.x - t.x) * -t.uy + (f.y - t.y) * t.ux) < TEMPLE.cs / 2 && now - (f.bladeAt || 0) > 900) { f.bladeAt = now; damage(f, 24, null, 'Sliding blade'); f.kx += t.ux * t.dir * 600; f.ky += t.uy * t.dir * 600; if (inView(f.x, f.y, 60)) burst(f.x, f.y, 10, '#a3121e', 200, 'blood'); }
+                    if (Math.abs((f.x - t.x) * t.ux + (f.y - t.y) * t.uy) < 10 + f.r && Math.abs((f.x - t.x) * -t.uy + (f.y - t.y) * t.ux) < TEMPLE.cs / 2 && now - (f.bladeAt || 0) > 900) { f.bladeAt = now; damage(f, 35, null, 'Sliding blade'); f.kx += t.ux * t.dir * 600; f.ky += t.uy * t.dir * 600; if (inView(f.x, f.y, 60)) burst(f.x, f.y, 10, '#a3121e', 200, 'blood'); }
                     break;
                 case 'mace':
-                    if (t.hx !== undefined && Math.hypot(f.x - t.hx, f.y - t.hy) < f.r + 18 && now - (f.maceAt || 0) > 800) { f.maceAt = now; damage(f, 35, null, 'Swinging mace'); const a = Math.atan2(f.y - t.y, f.x - t.x); f.kx += Math.cos(a) * 650; f.ky += Math.sin(a) * 650; }
+                    if (t.hx !== undefined && Math.hypot(f.x - t.hx, f.y - t.hy) < f.r + 18 && now - (f.maceAt || 0) > 800) { f.maceAt = now; damage(f, 45, null, 'Swinging mace'); const a = Math.atan2(f.y - t.y, f.x - t.x); f.kx += Math.cos(a) * 650; f.ky += Math.sin(a) * 650; }
                     break;
                 case 'crush': {
                     const h = TEMPLE.cs / 2 - TEMPLE.T / 2, inside = Math.abs(dx) < h && Math.abs(dy) < h;
@@ -5643,10 +5736,38 @@ function updateTemple(dt) {
                     break;
                 }
                 case 'fire': { const d = Math.hypot(dx, dy), da = Math.abs(angleDiff(t.a, Math.atan2(dy, dx))); if (d < 200 && da < 0.4 && now > t.ready) { t.ready = now + 4200; t.active = now + 1500; Sound.tone(110, 1, 'sawtooth', 0.1 * Sound.volAt(t.x, t.y), 260); } break; }
-                case 'snakepit':
-                    if (Math.abs(dx) < t.s && Math.abs(dy) < t.s) {
-                        if (!t.open) { t.open = now + 12000; Sound.tone(150, 0.4, 'sawtooth', 0.08 * Sound.volAt(t.x, t.y), 60); }
-                        else if (now < t.open) { slow = Math.min(slow, 0.35); if (now - (f.pitBite || 0) > 700) { f.pitBite = now; damage(f, 6, null, 'Snake pit'); f.poisonUntil = now + 2500; f.poisonBy = null; } }
+                case 'mine':
+                    if (!t.fuse && now > t.rearm && Math.hypot(dx, dy) < f.r + 12) { t.fuse = now + 350; if (inView(t.x, t.y, 100)) Sound.tone(1900, 0.05, 'square', 0.1 * Sound.volAt(t.x, t.y), 1900); if (f.isPlayer) addFloat(f.x, f.y - 34, '*CLICK*', '#ff5a3a'); }
+                    break;
+                case 'ambush': {
+                    const along = dx * t.ux + dy * t.uy, side = Math.abs(dx * t.uy - dy * t.ux);
+                    if (!t.up && now > t.ready && side < 100 && Math.abs(along) < 150 && Math.abs(along) > 34) raiseAmbush(t);
+                    break;
+                }
+                case 'bladewall': {
+                    if (t.p < 0.25 || now - (f.bwAt || 0) < 700) break;
+                    const along = dx * t.ux + dy * t.uy, side = dx * -t.uy + dy * t.ux, reach = -t.h + t.h * t.p + f.r;
+                    if (Math.abs(along) < 12 + f.r && Math.abs(side) < t.h + 10 && (side < reach || side > -reach)) {
+                        f.bwAt = now; damage(f, 40, null, 'Blade wall');
+                        const back = Math.sign(along) || 1; f.kx += t.ux * back * 750; f.ky += t.uy * back * 750;
+                        if (inView(f.x, f.y, 60)) burst(f.x, f.y, 12, '#a3121e', 220, 'blood');
+                    }
+                    break;
+                }
+                case 'vents': {
+                    if (t.warn || now - (f.ventAt || 0) < 450) break;
+                    const a = Math.round((t.rows ? dy : dx) / 60) + 1;
+                    if (Math.abs(dx) < 95 && Math.abs(dy) < 95 && a >= 0 && a <= 2 && a !== t.safe) { f.ventAt = now; damage(f, 16, null, 'Fire vent'); f.burnUntil = now + 1500; f.burnBy = null; }
+                    break;
+                }
+                case 'ceiling':
+                    if (!t.st && now > t.ready && Math.abs(dx) < t.s && Math.abs(dy) < t.s) { t.st = 1; t.t = now; Sound.tone(80, 1, 'sawtooth', 0.08 * Sound.volAt(t.x, t.y), 60); if (f.isPlayer) showBanner('THE ROOF IS COMING DOWN!', true, 'Get out of the room!'); }
+                    break;
+                case 'saw':
+                    if (Math.hypot(f.x - t.sx, f.y - t.sy) < f.r + 28 && now - (f.sawAt || 0) > 600) {
+                        f.sawAt = now; damage(f, 32, null, 'Saw blade');
+                        const a = Math.atan2(f.y - t.sy, f.x - t.sx); f.kx += Math.cos(a) * 600; f.ky += Math.sin(a) * 600;
+                        if (inView(f.x, f.y, 60)) burst(f.x, f.y, 12, '#a3121e', 220, 'blood');
                     }
                     break;
                 case 'flood':
@@ -5662,13 +5783,13 @@ function updateTemple(dt) {
     }
     // Rolling boulders
     for (const b of T2.boulders) {
-        const step = 430 * dt;
+        const step = 520 * dt;
         b.x += b.ux * step; b.y += b.uy * step; b.left -= step; b.spin += step / b.r;
         G.fgrid.query(b.x, b.y, b.r + 30, f => {
             if (f.dead || b.hit.has(f)) return;
             const along = (f.x - b.x) * b.ux + (f.y - b.y) * b.uy, side = Math.abs((f.x - b.x) * -b.uy + (f.y - b.y) * b.ux);
             if (b.log ? (Math.abs(along) > 22 + f.r || side > b.w + f.r) : Math.hypot(f.x - b.x, f.y - b.y) > b.r + f.r) return;
-            b.hit.add(f); damage(f, 70, b.by && b.by !== f ? b.by : null, 'Boulder');
+            b.hit.add(f); damage(f, 95, b.by && b.by !== f ? b.by : null, 'Boulder');
             if (!f.dead) { f.kx += -b.uy * 700 * (Math.random() < 0.5 ? 1 : -1); f.ky += b.ux * 700 * (Math.random() < 0.5 ? 1 : -1); }
         });
         if (b.left <= 0 && inView(b.x, b.y, 100)) { burst(b.x, b.y, 24, '#8f8678', 240); G.shake = Math.max(G.shake, 4); }
@@ -5881,12 +6002,40 @@ function drawTempleGround(L, T, R, B) {
                 break;
             }
             case 'boulder': break;
-            case 'snakepit':
-                if (nowMs < t.open) {
-                    ctx.fillStyle = '#100c08'; ctx.fillRect(t.x - t.s, t.y - t.s, t.s * 2, t.s * 2);
-                    ctx.strokeStyle = '#3f6a2a'; ctx.lineWidth = 5;
-                    for (let q = 0; q < 9; q++) { const sx = t.x + Math.sin(q * 7.3) * t.s * 0.7, sy = t.y + Math.cos(q * 3.1) * t.s * 0.7; ctx.beginPath(); for (let k = 0; k < 7; k++) ctx.lineTo(sx + k * 6 - 18, sy + Math.sin(now * 4 + q + k) * 6); ctx.stroke(); }
-                } else { const k = seeK(t.x, t.y, 120) * 0.3; if (k > 0) { ctx.strokeStyle = `rgba(40,30,18,${k})`; ctx.lineWidth = 1.2; ctx.strokeRect(t.x - t.s, t.y - t.s, t.s * 2, t.s * 2); } }
+            case 'mine': {
+                // (a faint bump in the floor, only seen close up; a red blink once it's clicked)
+                if (nowMs < t.rearm) { ctx.fillStyle = 'rgba(20,14,8,0.35)'; ctx.beginPath(); ctx.arc(t.x, t.y, 22, 0, TAU); ctx.fill(); break; }
+                if (t.fuse) { ctx.fillStyle = Math.floor(nowMs / 60) % 2 ? '#ff2a1a' : '#5a1a10'; ctx.beginPath(); ctx.arc(t.x, t.y, 9, 0, TAU); ctx.fill(); break; }
+                const k = seeK(t.x, t.y, 95);
+                if (k > 0) { ctx.strokeStyle = `rgba(40,32,22,${0.6 * k})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(t.x, t.y, 10, 0, TAU); ctx.stroke(); ctx.fillStyle = `rgba(90,80,70,${0.5 * k})`; ctx.beginPath(); ctx.arc(t.x, t.y, 3, 0, TAU); ctx.fill(); }
+                break;
+            }
+            case 'ambush': {
+                if (t.up) break;
+                const k = seeK(t.x, t.y, 160), o = t.box;
+                if (k > 0) { ctx.strokeStyle = `rgba(30,22,12,${0.55 * k})`; ctx.lineWidth = 2; ctx.strokeRect(o.x - o.hw, o.y - o.hh, o.hw * 2, o.hh * 2); }
+                break;
+            }
+            case 'vents':
+                for (let a = 0; a < 3; a++) for (let b2 = -1; b2 <= 1; b2++) {
+                    const vx = t.x + (t.rows ? b2 : a - 1) * 60, vy = t.y + (t.rows ? a - 1 : b2) * 60, hot = a !== t.safe && !t.warn, glow = t.warn && a !== (Math.floor((nowMs + t.ph) / 700) + 1) % 3;
+                    ctx.fillStyle = '#2a2118'; ctx.fillRect(vx - 14, vy - 14, 28, 28);
+                    ctx.strokeStyle = hot ? '#ff8a3d' : glow ? '#a0522d' : '#4a3a28'; ctx.lineWidth = 2;
+                    ctx.beginPath(); for (let q = -8; q <= 8; q += 8) { ctx.moveTo(vx - 10, vy + q); ctx.lineTo(vx + 10, vy + q); } ctx.stroke();
+                }
+                break;
+            case 'ceiling':
+                if (t.st === 1) {
+                    const k = clamp((nowMs - t.t) / 1000, 0, 1);
+                    ctx.fillStyle = `rgba(0,0,0,${0.15 + k * 0.5})`; ctx.fillRect(t.x - t.s, t.y - t.s, t.s * 2, t.s * 2);
+                    if (Math.random() < 0.4) G.particles.push({ type: 'smoke', x: t.x + rand(-t.s, t.s), y: t.y + rand(-t.s, t.s), vx: 0, vy: 0, life: 0.5, max: 0.5, size: rand(3, 6), color: '190,170,130' });
+                } else if (t.st === 2) {
+                    ctx.fillStyle = '#6b5f4c';
+                    for (let q = 0; q < 14; q++) { const rx = t.x + Math.sin(q * 5.1 + t.x) * t.s * 0.8, ry = t.y + Math.cos(q * 3.7 + t.y) * t.s * 0.8; ctx.beginPath(); ctx.arc(rx, ry, 10 + (q % 4) * 5, 0, TAU); ctx.fill(); }
+                } else { const k = seeK(t.x, t.y, 130) * 0.4; if (k > 0) { ctx.strokeStyle = `rgba(30,20,10,${k})`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(t.x - 40, t.y - 30); ctx.lineTo(t.x, t.y); ctx.lineTo(t.x + 35, t.y - 10); ctx.moveTo(t.x, t.y); ctx.lineTo(t.x + 8, t.y + 40); ctx.stroke(); } }
+                break;
+            case 'saw':
+                ctx.strokeStyle = '#1e1810'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(t.x - t.uy * t.h, t.y - t.ux * t.h); ctx.lineTo(t.x + t.uy * t.h, t.y + t.ux * t.h); ctx.stroke();
                 break;
             case 'flood':
                 drawGlyph(t.drain.x, t.drain.y, t.drain.glyph, t.drain.rot, 16, me && Math.hypot(me.x - t.drain.x, me.y - t.drain.y) < 34 && t.st ? 'rgba(126,200,255,0.9)' : 'rgba(58,44,26,0.5)');
@@ -5968,6 +6117,30 @@ function drawTempleProps(now) {
                 ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-2, -w + 6, 10, w * 2);
                 ctx.fillStyle = '#c9ced6'; ctx.beginPath(); ctx.moveTo(-4, -w); ctx.lineTo(6 * t.dir, -w); ctx.lineTo(12 * t.dir, 0); ctx.lineTo(6 * t.dir, w); ctx.lineTo(-4, w); ctx.closePath(); ctx.fill();
                 ctx.fillStyle = '#7a808a'; ctx.fillRect(-6, -w, 4, w * 2);
+                ctx.restore();
+                break;
+            }
+            case 'bladewall': {
+                // two banks of blades sliding out of the side walls to meet in the middle
+                ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(Math.atan2(t.uy, t.ux));
+                const L2 = t.h * t.p;
+                ctx.fillStyle = '#1e1810'; ctx.fillRect(-5, -t.h, 10, t.h * 2);
+                if (L2 > 1) for (const sd of [-1, 1]) {
+                    const y0 = sd * t.h, y1 = sd * (t.h - L2);
+                    ctx.fillStyle = '#c9ced6'; ctx.beginPath(); ctx.moveTo(-4, y0);
+                    for (let q = 0; q <= 6; q++) { const yy = lerp(y0, y1, q / 6); ctx.lineTo(q % 2 ? 9 : -9, yy); }
+                    ctx.lineTo(4, y0); ctx.closePath(); ctx.fill();
+                    ctx.fillStyle = '#7a808a'; ctx.fillRect(-2, Math.min(y0, y1), 4, Math.abs(y1 - y0));
+                }
+                ctx.restore();
+                break;
+            }
+            case 'saw': {
+                ctx.save(); ctx.translate(t.sx, t.sy); ctx.rotate(G.time / 40);
+                ctx.fillStyle = '#c9ced6'; ctx.beginPath();
+                for (let q = 0; q < 16; q++) { const a = q / 16 * TAU; ctx.lineTo(Math.cos(a) * 28, Math.sin(a) * 28); ctx.lineTo(Math.cos(a + 0.2) * 21, Math.sin(a + 0.2) * 21); }
+                ctx.closePath(); ctx.fill();
+                ctx.fillStyle = '#7a808a'; ctx.beginPath(); ctx.arc(0, 0, 8, 0, TAU); ctx.fill();
                 ctx.restore();
                 break;
             }
@@ -18634,7 +18807,7 @@ const BRIEF = {
     boss: [['🎯', '<b>Your whole team against one giant boss.</b> He sprays a minigun and fires rockets, and stomps anyone who gets too close.'], ['🪖', 'At half health he calls in soldiers and gets faster. Everyone starts armed, with ammo and medkits around the arena.']]
 };
 BRIEF.mech = [['🤖', '<b>5 against 5, all in giant mechs.</b> Striker: fast, with jump jets (hold <b>Shift</b>). Brawler: twin miniguns. Titan: slow and tough, with a heavy gun and rockets. First team to 30 kills wins.'], ['🔧', 'When your mech is destroyed you eject on foot. Stand next to a damaged mech of yours to repair it, press <b>F</b> to climb into any empty mech (even the enemy\'s), or get a fresh one at your hangar.']];
-BRIEF.temple = [['🗿', '<b>5 against 5.</b> Grab the golden idol from the middle of a giant, pitch-dark temple maze and carry it back to your camp. First to bring it home 3 times wins.'], ['⚠️', 'Stone sentries stand guard in the dark, waiting to shoot whoever comes into sight. Their eyes glow, so look out for them. The maze is full of traps and its walls move. A torch lights up the dark. Press <b>F</b> at a cracked wall, a carved hatch or a dug-up X to find secrets and shortcuts.']];
+BRIEF.temple = [['🗿', '<b>5 against 5.</b> Grab the golden idol from the middle of a giant, pitch-dark temple maze and carry it back to your camp. First to bring it home 3 times wins.'], ['⚠️', 'Stone sentries stand guard in the dark, waiting to shoot whoever comes into sight. Their eyes glow, so look out for them. The maze is full of traps: landmines, walls that slam up in front of you, walls of blades that only open for a moment, fire vents, falling ceilings and saw blades. Its walls move too. A torch lights up the dark. Press <b>F</b> at a cracked wall, a carved hatch or a dug-up X to find secrets and shortcuts.']];
 BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only shows for a moment when it shoots or gets hit, but it leaves glowing footprints.'], ['🔦', 'Pitch dark: every hunter has a flashlight and a gun. Hunters win if the ghost goes down; the ghost wins if no hunter is left.']];
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
