@@ -4964,11 +4964,12 @@ function drawCharges() {
 
 // ---------- Treasure Temple ----------
 // Two teams of explorers race from their jungle camps into a giant temple maze to grab the golden idol from the altar
-// in the middle and carry it home. First team to bring it home 3 times wins. The maze is full of traps (spikes, rolling
-// boulders, collapsing floors, swinging axes, dart walls, spider webs) and secrets (cracked walls that open, hidden
-// tunnels). The jungle round it has its own: quicksand, leaf-covered pits, snake nests, buried chests and tunnels in.
+// in the middle and carry it home. First team to bring it home 3 times wins. The temple is huge (10 times the area it
+// used to be) and dark inside, full of traps (rolling boulders, collapsing floors, swinging axes, dart walls, spider webs)
+// and stone sentries standing guard, waiting for anyone to come into sight. Secrets too: cracked walls that open, hidden
+// tunnels. The jungle round it is safe: just buried chests and tunnels in.
 const TEMPLE = {
-    W: 9000, n: 31, cs: 210, T: 32, players: 10, time: 900000, wins: 3, respawn: 5000, protect: 2500, safeR: 230, safeDmg: 30,
+    W: 23300, n: 99, cs: 210, T: 32, players: 10, time: 1800000, dark: 0.9, sentryR: 560, sentryHp: 160, sentryDmg: 14, sentryBack: 60000, wins: 3, respawn: 5000, protect: 2500, safeR: 230, safeDmg: 30,
     idolHome: 25000, carrySlow: 0.72, blue: '#3d8bff', red: '#ff4b4b', regenAfter: 5000, regen: 6,
     guns: ['Whip', 'Torch', 'Crossbow', 'Blunderbuss', 'Trap Trigger'], start: ['Machete', 'Blowgun']
 };
@@ -4980,6 +4981,7 @@ function generateTemple() {
     const addCircle = o => { obstacles.push(o); grid.insert(o); return o; };
     const cellC = (i, j) => ({ x: ox + (i + 0.5) * cs, y: oy + (j + 0.5) * cs });
     const mid = (n - 1) / 2, inCenter = (i, j) => Math.abs(i - mid) <= 1 && Math.abs(j - mid) <= 1;
+    const S = n * n / 961, sc = k => Math.round(k * S);  // (counts of everything grow with the temple's area)
     // The maze: a random walk carves it, then extra gaps make loops, and the middle 3x3 is the altar chamber
     const east = [], south = [], seen = [];
     for (let i = 0; i < n; i++) { east.push(new Array(n).fill(true)); south.push(new Array(n).fill(true)); seen.push(new Array(n).fill(false)); }
@@ -5021,19 +5023,19 @@ function generateTemple() {
     const inner = [...Object.values(walls.e), ...Object.values(walls.s)].filter(o => { const [i, j] = o.cell; return !inCenter(i, j) && !(o.cell[2] === 'e' ? inCenter(i + 1, j) : inCenter(i, j + 1)); });
     const pool = shuffle(inner);
     // Cracked walls (F opens them), some of them hidden behind vines
-    for (const o of pool.splice(0, 110)) { o.secret = true; o.open = false; o.vines = Math.random() < 0.5; secrets.push(o); }
+    for (const o of pool.splice(0, sc(110))) { o.secret = true; o.open = false; o.vines = Math.random() < 0.5; secrets.push(o); }
     // Hidden walls with no crack at all: only a symbol switch somewhere close by opens them
-    const switched = pool.splice(0, 28);
+    const switched = pool.splice(0, sc(28));
     for (const o of switched) { o.secret = true; o.hiddenSecret = true; o.open = false; o.vines = Math.random() < 0.4; secrets.push(o); }
     // Moving walls: some stand now and will slide away, others are gaps now that a wall will slide across
     const movers = [];
-    for (const o of pool.splice(0, 40)) { o.mover = true; o.up = true; movers.push(o); }
+    for (const o of pool.splice(0, sc(40))) { o.mover = true; o.up = true; movers.push(o); }
     const gaps = [];
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
         if (i < n - 1 && !east[i][j] && !inCenter(i, j) && !inCenter(i + 1, j) && j !== m) gaps.push([i, j, 'e']);
         if (j < n - 1 && !south[i][j] && !inCenter(i, j) && !inCenter(i, j + 1) && i !== m) gaps.push([i, j, 's']);
     }
-    for (const [i, j, d] of shuffle(gaps).slice(0, 44)) {
+    for (const [i, j, d] of shuffle(gaps).slice(0, sc(44))) {
         const o = d === 'e' ? { type: 'wall', x: ox + (i + 1) * cs, y: oy + (j + 0.5) * cs, hw: T / 2, hh: cs / 2 + T / 2 } : { type: 'wall', x: ox + (i + 0.5) * cs, y: oy + (j + 1) * cs, hw: cs / 2 + T / 2, hh: T / 2 };
         Object.assign(o, { color: stone(), temple: true, cell: [i, j, d], mover: true, up: false });
         movers.push(o);
@@ -5049,7 +5051,7 @@ function generateTemple() {
     const runs = [];
     for (let j = 0; j < n; j++) { let s0 = 0; for (let i = 1; i <= n; i++) { if (i === n || east[i - 1][j]) { if (i - s0 >= 4) runs.push({ h: true, a: s0, b: i - 1, k: j }); s0 = i; } } }
     for (let i = 0; i < n; i++) { let s0 = 0; for (let j = 1; j <= n; j++) { if (j === n || south[i][j - 1]) { if (j - s0 >= 4) runs.push({ h: false, a: s0, b: j - 1, k: i }); s0 = j; } } }
-    for (const r of shuffle(runs).slice(0, 16)) {
+    for (const r of shuffle(runs).slice(0, sc(16))) {
         const cells = []; for (let t = r.a; t <= r.b; t++) cells.push(r.h ? [t, r.k] : [r.k, t]);
         if (cells.some(([i, j]) => inCenter(i, j))) continue;
         const fwd = Math.random() < 0.5, A = cellC(...cells[fwd ? 0 : cells.length - 1]), B = cellC(...cells[fwd ? cells.length - 1 : 0]);
@@ -5058,16 +5060,15 @@ function generateTemple() {
         used.add(key(...cells[Math.floor(cells.length * 0.6)]));
     }
     const take = (k, fn) => { let c = 0; for (const [i, j] of freeCells()) { if (c >= k) break; if (fn(i, j)) { used.add(key(i, j)); c++; } } };
-    take(60, (i, j) => { const c = cellC(i, j); traps.push({ kind: 'spikes', x: c.x, y: c.y, s: 70, ph: rand(0, 3000), forced: 0 }); return true; });
-    take(34, (i, j) => { const c = cellC(i, j); traps.push({ kind: 'pit', x: c.x, y: c.y, s: 58, state: 'solid', t: 0 }); return true; });
-    take(26, (i, j) => {
+    take(sc(34), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'pit', x: c.x, y: c.y, s: 58, state: 'solid', t: 0 }); return true; });
+    take(sc(26), (i, j) => {
         const w = wallsOf(i, j), c = cellC(i, j);
         // a corridor running straight through: the axe swings across it
         if (w.n && w.s && !w.w && !w.e) { traps.push({ kind: 'axe', x: c.x, y: c.y, ax: 0, ay: 1, ph: rand(0, TAU), len: cs * 0.42 }); return true; }
         if (w.w && w.e && !w.n && !w.s) { traps.push({ kind: 'axe', x: c.x, y: c.y, ax: 1, ay: 0, ph: rand(0, TAU), len: cs * 0.42 }); return true; }
         return false;
     });
-    take(16, (i, j) => {
+    take(sc(16), (i, j) => {
         const w = wallsOf(i, j), c = cellC(i, j);
         const side = w.n ? [0, -1] : w.s ? [0, 1] : w.w ? [-1, 0] : w.e ? [1, 0] : null;
         if (!side) return false;
@@ -5076,19 +5077,19 @@ function generateTemple() {
     });
     // 1. Sliding blades: a wall-to-wall blade sweeps up and down a corridor
     // 3. Rolling logs: a spiked log the width of the corridor, set off by a plate (like the boulders)
-    for (const r of shuffle(runs.filter(q => q.b - q.a >= 2)).slice(0, 22)) {
+    for (const r of shuffle(runs.filter(q => q.b - q.a >= 2)).slice(0, sc(22))) {
         const cells = []; for (let t = r.a; t <= r.b; t++) cells.push(r.h ? [t, r.k] : [r.k, t]);
         if (cells.some(([i, j]) => inCenter(i, j))) continue;
         const A = cellC(...cells[0]), B = cellC(...cells[cells.length - 1]);
-        if (traps.filter(q => q.kind === 'blade').length < 12) { traps.push({ kind: 'blade', ax: A.x, ay: A.y, bx: B.x, by: B.y, x: A.x, y: A.y, ux: r.h ? 1 : 0, uy: r.h ? 0 : 1, per: 6000 + cells.length * 900, ph: rand(0, 10000) }); for (const c of cells) used.add(key(...c)); }
+        if (traps.filter(q => q.kind === 'blade').length < sc(12)) { traps.push({ kind: 'blade', ax: A.x, ay: A.y, bx: B.x, by: B.y, x: A.x, y: A.y, ux: r.h ? 1 : 0, uy: r.h ? 0 : 1, per: 6000 + cells.length * 900, ph: rand(0, 10000) }); for (const c of cells) used.add(key(...c)); }
         else { const fwd = Math.random() < 0.5, P = cellC(...cells[Math.floor(cells.length / 2)]); traps.push({ kind: 'boulder', log: true, x0: fwd ? A.x : B.x, y0: fwd ? A.y : B.y, x1: fwd ? B.x : A.x, y1: fwd ? B.y : A.y, x: P.x, y: P.y, ready: 0 }); used.add(key(...cells[Math.floor(cells.length / 2)])); }
     }
     // 2. Crushing walls: step into the room and its two side walls start closing in
-    take(10, (i, j) => { const w = wallsOf(i, j), c = cellC(i, j); if (w.n && w.s && !w.w && !w.e) { traps.push({ kind: 'crush', x: c.x, y: c.y, vert: true, st: 0, t: 0 }); return true; } if (w.w && w.e && !w.n && !w.s) { traps.push({ kind: 'crush', x: c.x, y: c.y, vert: false, st: 0, t: 0 }); return true; } return false; });
+    take(sc(10), (i, j) => { const w = wallsOf(i, j), c = cellC(i, j); if (w.n && w.s && !w.w && !w.e) { traps.push({ kind: 'crush', x: c.x, y: c.y, vert: true, st: 0, t: 0 }); return true; } if (w.w && w.e && !w.n && !w.s) { traps.push({ kind: 'crush', x: c.x, y: c.y, vert: false, st: 0, t: 0 }); return true; } return false; });
     // 4. Swinging maces: a spiked ball on a chain whirling round a pillar
-    take(12, (i, j) => { const c = cellC(i, j); addBox({ type: 'wall', x: c.x, y: c.y, hw: 13, hh: 13, color: stone(), temple: true }); traps.push({ kind: 'mace', x: c.x, y: c.y, r: 74, ph: rand(0, TAU), sp: (Math.random() < 0.5 ? 1 : -1) * rand(2.2, 3) }); return true; });
+    take(sc(12), (i, j) => { const c = cellC(i, j); addBox({ type: 'wall', x: c.x, y: c.y, hw: 13, hh: 13, color: stone(), temple: true }); traps.push({ kind: 'mace', x: c.x, y: c.y, r: 74, ph: rand(0, TAU), sp: (Math.random() < 0.5 ? 1 : -1) * rand(2.2, 3) }); return true; });
     // 5. Fire-breathing statues against a wall, and 6. arrow statues in a corner that turn to face you
-    take(10, (i, j) => {
+    take(sc(10), (i, j) => {
         const w = wallsOf(i, j), c = cellC(i, j), side = w.n ? [0, -1] : w.s ? [0, 1] : w.w ? [-1, 0] : w.e ? [1, 0] : null;
         if (!side) return false;
         const sx = c.x + side[0] * (cs / 2 - T / 2 - 22), sy = c.y + side[1] * (cs / 2 - T / 2 - 22);
@@ -5096,25 +5097,23 @@ function generateTemple() {
         traps.push({ kind: 'fire', x: sx, y: sy, a: Math.atan2(-side[1], -side[0]), ready: 0, active: 0 });
         return true;
     });
-    take(10, (i, j) => {
+    take(sc(10), (i, j) => {
         const c = cellC(i, j), qx = Math.random() < 0.5 ? -1 : 1, qy = Math.random() < 0.5 ? -1 : 1, sx = c.x + qx * (cs / 2 - T / 2 - 22), sy = c.y + qy * (cs / 2 - T / 2 - 22);
         addBox({ type: 'wall', x: sx, y: sy, hw: 18, hh: 18, color: '#7a6a4c', temple: true, statue: true });
         traps.push({ kind: 'archer', x: sx, y: sy, a: Math.atan2(-qy, -qx), ready: 0 });
         return true;
     });
     // 7. Snake pits: the whole floor of a room drops away into a pit of snakes
-    take(7, (i, j) => { const c = cellC(i, j); traps.push({ kind: 'snakepit', x: c.x, y: c.y, s: cs / 2 - T / 2 - 14, open: 0 }); return true; });
+    take(sc(7), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'snakepit', x: c.x, y: c.y, s: cs / 2 - T / 2 - 14, open: 0 }); return true; });
     // 8. Scorpion nests: scorpions swarm out at anyone who comes close
-    take(8, (i, j) => { const c = cellC(i, j); traps.push({ kind: 'scorpions', x: c.x, y: c.y, bugs: Array.from({ length: 4 }, () => ({ x: c.x + rand(-20, 20), y: c.y + rand(-20, 20), a: rand(0, TAU), sting: 0, dead: 0 })) }); return true; });
-    // 9. Spinning floors: a round floor that spins and flings you at the spiked rim
-    take(7, (i, j) => { const c = cellC(i, j); traps.push({ kind: 'spin', x: c.x, y: c.y, r: cs / 2 - T / 2 - 6, rot: 0, sp: (Math.random() < 0.5 ? 1 : -1) * 2 }); return true; });
+    take(sc(8), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'scorpions', x: c.x, y: c.y, bugs: Array.from({ length: 4 }, () => ({ x: c.x + rand(-20, 20), y: c.y + rand(-20, 20), a: rand(0, TAU), sting: 0, dead: 0 })) }); return true; });
     // 10. Flooding rooms: water pours in when you step inside; a symbol on the floor opens the drain
-    take(7, (i, j) => { const c = cellC(i, j); traps.push({ kind: 'flood', x: c.x, y: c.y, s: cs / 2 - T / 2, lvl: 0, st: 0, t: 0, drain: { x: c.x + rand(-50, 50), y: c.y + rand(-50, 50), glyph: randInt(0, 6), rot: rand(0, TAU) } }); return true; });
-    take(24, (i, j) => { const c = cellC(i, j); traps.push({ kind: 'web', x: c.x + rand(-30, 30), y: c.y + rand(-30, 30), r: rand(80, 105), burnt: 0 }); return true; });
+    take(sc(7), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'flood', x: c.x, y: c.y, s: cs / 2 - T / 2, lvl: 0, st: 0, t: 0, drain: { x: c.x + rand(-50, 50), y: c.y + rand(-50, 50), glyph: randInt(0, 6), rot: rand(0, TAU) } }); return true; });
+    take(sc(24), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'web', x: c.x + rand(-30, 30), y: c.y + rand(-30, 30), r: rand(80, 105), burnt: 0 }); return true; });
     // Hidden tunnels: a carved hatch you can drop into and come out of the other one
     const passages = [];
     const far = freeCells().filter(([i, j]) => Math.max(Math.abs(i - m), Math.abs(j - m)) >= 4);
-    for (let k = 0; k + 1 < far.length && passages.length < 11; k += 2) {
+    for (let k = 0; k + 1 < far.length && passages.length < sc(11); k += 2) {
         const a = far[k], b = far.slice(k + 1).find(q => Math.abs(q[0] - a[0]) + Math.abs(q[1] - a[1]) >= 9);
         if (!b) continue;
         used.add(key(...a)); used.add(key(...b));
@@ -5123,7 +5122,14 @@ function generateTemple() {
     }
     // Weapons waiting in dead ends
     const spots = [];
-    take(22, (i, j) => { const w = wallsOf(i, j); if (w.n + w.s + w.w + w.e < 3) return false; const c = cellC(i, j); spots.push({ x: c.x, y: c.y, key: null, every: 30000 }); return true; });
+    take(sc(22), (i, j) => { const w = wallsOf(i, j); if (w.n + w.s + w.w + w.e < 3) return false; const c = cellC(i, j); spots.push({ x: c.x, y: c.y, key: null, every: 30000 }); return true; });
+    // Sentries: stone guards standing still all through the temple, waiting for someone to come into sight.
+    // Two more stand in opposite corners of the altar chamber.
+    const sentries = [];
+    const sentry = (x, y) => sentries.push(addBox({ type: 'box', sentry: true, x, y, hw: 17, hh: 17, hp: TEMPLE.sentryHp, maxHp: TEMPLE.sentryHp, hitAt: -9999, rot: 0, a: rand(0, TAU), home: 0, ph: rand(0, TAU), ready: 0, alert: 0, scanAt: 0, tgt: null, down: 0 }));
+    take(sc(16), (i, j) => { const c = cellC(i, j); sentry(c.x + rand(-35, 35), c.y + rand(-35, 35)); return true; });
+    for (const [di, dj] of [[-1, -1], [1, 1]]) { const c = cellC(m + di, m + dj); sentry(c.x + di * 45, c.y + dj * 45); }
+    for (const o of sentries) { o.home = o.a; o.temple = false; }
     // The jungle: camps on the west and east, dirt paths to the four entrances, and trees everywhere else
     const camps = [{ x: 480, y: W / 2 }, { x: W - 480, y: W / 2 }];
     const ents = [{ x: ox - 160, y: oy + size / 2, ix: ox + cs / 2, iy: oy + size / 2 }, { x: ox + size + 160, y: oy + size / 2, ix: ox + size - cs / 2, iy: oy + size / 2 }, { x: ox + size / 2, y: oy - 160, ix: ox + size / 2, iy: oy + cs / 2 }, { x: ox + size / 2, y: oy + size + 160, ix: ox + size / 2, iy: oy + size - cs / 2 }];
@@ -5146,25 +5152,23 @@ function generateTemple() {
     const nearCamp = (x, y, d) => camps.some(c => Math.hypot(c.x - x, c.y - y) < d);
     for (const [x, y, hw, hh] of [[W / 2, 20, W / 2, 20], [W / 2, W - 20, W / 2, 20], [20, W / 2, 20, W / 2], [W - 20, W / 2, 20, W / 2]]) addBox({ type: 'wall', x, y, hw, hh, color: '#2d4a22' });
     const jungleFree = (x, y, r) => x > 120 && y > 120 && x < W - 120 && y < W - 120 && !inTemple(x, y, 120) && !nearCamp(x, y, 330) && !nearPath(x, y, 70 + r * 0.5) && !blockedAt(grid, x, y, r);
-    for (let i = 0; i < 2600; i++) { const x = rand(100, W - 100), y = rand(100, W - 100), canopy = rand(110, 175); if (jungleFree(x, y, 40)) addCircle({ type: 'tree', x, y, r: canopy * 0.27, canopy, spr: randInt(0, 7), rot: rand(0, TAU), hp: TREE_HP, maxHp: TREE_HP, hitAt: -9999 }); }
-    for (let i = 0; i < 1500; i++) { const x = rand(100, W - 100), y = rand(100, W - 100); if (jungleFree(x, y, 30)) addCircle({ type: 'bush', x, y, r: rand(30, 46), spr: randInt(0, 3), rot: rand(0, TAU), hp: BUSH_HP, maxHp: BUSH_HP, hitAt: -9999 }); }
-    for (let i = 0; i < 140; i++) { const x = rand(100, W - 100), y = rand(100, W - 100); if (jungleFree(x, y, 40)) addCircle({ type: 'rock', x, y, r: rand(24, 60), spr: randInt(0, 5), rot: rand(0, TAU) }); }
+    const JS = (W * W - size * size) / (9000 * 9000 - 6510 * 6510);
+    for (let i = 0; i < 2600 * JS; i++) { const x = rand(100, W - 100), y = rand(100, W - 100), canopy = rand(110, 175); if (jungleFree(x, y, 40)) addCircle({ type: 'tree', x, y, r: canopy * 0.27, canopy, spr: randInt(0, 7), rot: rand(0, TAU), hp: TREE_HP, maxHp: TREE_HP, hitAt: -9999 }); }
+    for (let i = 0; i < 1500 * JS; i++) { const x = rand(100, W - 100), y = rand(100, W - 100); if (jungleFree(x, y, 30)) addCircle({ type: 'bush', x, y, r: rand(30, 46), spr: randInt(0, 3), rot: rand(0, TAU), hp: BUSH_HP, maxHp: BUSH_HP, hitAt: -9999 }); }
+    for (let i = 0; i < 140 * JS; i++) { const x = rand(100, W - 100), y = rand(100, W - 100); if (jungleFree(x, y, 40)) addCircle({ type: 'rock', x, y, r: rand(24, 60), spr: randInt(0, 5), rot: rand(0, TAU) }); }
     // Broken statues and pillars round the temple
-    for (let i = 0; i < 40; i++) { const a = rand(0, TAU), d = rand(size * 0.55, size * 0.75), x = W / 2 + Math.cos(a) * d, y = W / 2 + Math.sin(a) * d; if (!inTemple(x, y, 60) && !nearPath(x, y, 80) && !blockedAt(grid, x, y, 40)) addBox({ type: 'wall', x, y, hw: 22, hh: 22, color: '#8a7a5c', pillar: true }); }
-    for (let i = 0; i < 2000; i++) decor.push({ x: rand(0, W), y: rand(0, W), s: rand(0.5, 1.3), spr: randInt(0, Math.max(0, SPR.patches.length - 1)) });
-    // Jungle traps and secrets: some right on the paths
+    for (let i = 0; i < 40 * JS; i++) { const x = rand(150, W - 150), y = rand(150, W - 150); if (!inTemple(x, y, 60) && !nearPath(x, y, 80) && !blockedAt(grid, x, y, 40)) addBox({ type: 'wall', x, y, hw: 22, hh: 22, color: '#8a7a5c', pillar: true }); }
+    for (let i = 0; i < 2000 * W * W / 81e6; i++) decor.push({ x: rand(0, W), y: rand(0, W), s: rand(0.5, 1.3), spr: randInt(0, Math.max(0, SPR.patches.length - 1)) });
+    // Jungle secrets (no traps out here: the jungle is safe, the danger's all inside)
     const jt = (x, y) => !inTemple(x, y, 160) && !nearCamp(x, y, 420) && !blockedAt(grid, x, y, 50);
     const onPath = () => { const pts = pick(paths), i = randInt(1, pts.length - 1), t = Math.random(); return { x: lerp(pts[i - 1].x, pts[i].x, t), y: lerp(pts[i - 1].y, pts[i].y, t) }; };
-    for (let i = 0; i < 60 && traps.filter(q => q.kind === 'sand').length < 14; i++) { const q = Math.random() < 0.4 ? onPath() : { x: rand(300, W - 300), y: rand(300, W - 300) }; if (jt(q.x, q.y)) traps.push({ kind: 'sand', x: q.x, y: q.y, r: rand(80, 120) }); }
-    for (let i = 0; i < 80 && traps.filter(q => q.kind === 'leafpit').length < 22; i++) { const q = Math.random() < 0.5 ? onPath() : { x: rand(300, W - 300), y: rand(300, W - 300) }; if (jt(q.x, q.y)) traps.push({ kind: 'leafpit', x: q.x, y: q.y, r: 44, open: 0 }); }
-    for (let i = 0; i < 60 && traps.filter(q => q.kind === 'snake').length < 16; i++) { const x = rand(300, W - 300), y = rand(300, W - 300); if (jt(x, y)) traps.push({ kind: 'snake', x, y, bite: 0 }); }
     const chests = [];
-    for (let i = 0; i < 90 && chests.length < 18; i++) { const x = rand(300, W - 300), y = rand(300, W - 300); if (jt(x, y) && !nearPath(x, y, 60)) chests.push({ x, y, full: true, at: 0 }); }
+    for (let i = 0; i < 90 * JS && chests.length < 18 * JS; i++) { const x = rand(300, W - 300), y = rand(300, W - 300); if (jt(x, y) && !nearPath(x, y, 60)) chests.push({ x, y, full: true, at: 0 }); }
     // Tunnels from the jungle straight into the maze, near the altar chamber
     const ringCells = freeCells().filter(([i, j]) => Math.max(Math.abs(i - m), Math.abs(j - m)) === 2 || Math.max(Math.abs(i - m), Math.abs(j - m)) === 3);
-    for (let k = 0; k < 4 && k < ringCells.length; k++) {
-        for (let t = 0; t < 30; t++) {
-            const a = rand(0, TAU), d = rand(size * 0.62, size * 0.8), x = W / 2 + Math.cos(a) * d, y = W / 2 + Math.sin(a) * d;
+    for (let k = 0; k < 8 && k < ringCells.length; k++) {
+        for (let t = 0; t < 200; t++) {
+            const x = rand(300, W - 300), y = rand(300, W - 300);
             if (!jt(x, y)) continue;
             used.add(key(...ringCells[k])); const c = cellC(...ringCells[k]);
             passages.push({ a: { x, y }, b: { x: c.x - 50, y: c.y + 50 }, jungle: true });
@@ -5179,11 +5183,12 @@ function generateTemple() {
     });
     // Carved symbols all over the temple floor (the tunnels and switches hide among them)
     const glyphs = [];
-    for (let k = 0; k < 900; k++) glyphs.push({ x: ox + rand(30, size - 30), y: oy + rand(30, size - 30), glyph: randInt(0, 6), rot: rand(0, TAU), s: rand(14, 22) });
+    for (let k = 0; k < sc(900); k++) glyphs.push({ x: ox + rand(30, size - 30), y: oy + rand(30, size - 30), glyph: randInt(0, 6), rot: rand(0, TAU), s: rand(14, 22) });
     // Some cracked walls hide a stairway down behind them: open the wall and a tunnel appears beside it
-    for (const o of shuffle(secrets.filter(q => !q.hiddenSecret)).slice(0, 28)) {
+    const fcs = freeCells();
+    for (const o of shuffle(secrets.filter(q => !q.hiddenSecret)).slice(0, sc(28))) {
         const [i, j, d] = o.cell, near = d === 'e' ? cellC(Math.random() < 0.5 ? i : i + 1, j) : cellC(i, Math.random() < 0.5 ? j : j + 1);
-        const fc = shuffle(freeCells().filter(([a, b]) => Math.abs(a - i) + Math.abs(b - j) > 7))[0];
+        const start = randInt(0, fcs.length - 1), fc = fcs.slice(start).concat(fcs.slice(0, start)).find(([a, b]) => Math.abs(a - i) + Math.abs(b - j) > 7);
         if (!fc) continue;
         const far = cellC(...fc);
         o.tunnel = { a: { x: (near.x + o.x) / 2, y: (near.y + o.y) / 2, glyph: randInt(0, 6), rot: rand(0, TAU) }, b: { x: far.x - 40, y: far.y - 40, glyph: randInt(0, 6), rot: rand(0, TAU) }, behind: true };
@@ -5196,24 +5201,24 @@ function generateTemple() {
         for (let k = 0; k < nV; k++) { const t = (k + 0.5) / nV - 0.5; vines.push({ x: long ? o.x + t * L2 : o.x + rand(-6, 6), y: long ? o.y + rand(-6, 6) : o.y + t * L2, a: long ? Math.PI / 2 + rand(-0.4, 0.4) : rand(-0.4, 0.4) + (Math.random() < 0.5 ? 0 : Math.PI), len: rand(40, o.vines ? 110 : 80), seed: Math.random() * 100, thick: o.vines ? 1 : 0.7 }); }
     }
     for (const o of secrets) if (o.vines) for (let k = 0; k < 5; k++) vines.push({ x: o.x + rand(-o.hw, o.hw), y: o.y + rand(-o.hh, o.hh), a: rand(0, TAU), len: rand(50, 90), seed: Math.random() * 100, thick: 1.2 });
-    for (let k = 0; k < 1300; k++) vines.push({ x: ox + rand(0, size), y: oy + rand(0, size), a: rand(0, TAU), len: rand(60, 170), seed: Math.random() * 100, thick: 0.8 });
+    for (let k = 0; k < sc(1300); k++) vines.push({ x: ox + rand(0, size), y: oy + rand(0, size), a: rand(0, TAU), len: rand(60, 170), seed: Math.random() * 100, thick: 0.8 });
     // (vines creep over traps and hatches too, so they're even harder to spot)
     for (const t of traps) if (Math.random() < 0.55) for (let k = 0; k < 2; k++) vines.push({ x: t.x + rand(-50, 50), y: t.y + rand(-50, 50), a: rand(0, TAU), len: rand(60, 120), seed: Math.random() * 100, thick: 0.85 });
     for (const ps of passages) for (const h of [ps.a, ps.b]) if (Math.random() < 0.6) vines.push({ x: h.x + rand(-30, 30), y: h.y + rand(-30, 30), a: rand(0, TAU), len: rand(50, 90), seed: Math.random() * 100, thick: 0.85 });
-    for (let k = 0; k < 1500; k++) { const x = rand(150, W - 150), y = rand(150, W - 150); if (!inTemple(x, y, 40)) vines.push({ x, y, a: rand(0, TAU), len: rand(80, 200), seed: Math.random() * 100, thick: 1 }); }
+    for (let k = 0; k < 1500 * W * W / 81e6; k++) { const x = rand(150, W - 150), y = rand(150, W - 150); if (!inTemple(x, y, 40)) vines.push({ x, y, a: rand(0, TAU), len: rand(80, 200), seed: Math.random() * 100, thick: 1 }); }
     // The map picture
     const [mm, g] = makeCanvas(200, 200), k2 = 200 / W;
     g.fillStyle = '#2f5a28'; g.fillRect(0, 0, 200, 200);
     g.strokeStyle = '#8a6a44'; g.lineWidth = 2; for (const pts of paths) { g.beginPath(); for (const p of pts) g.lineTo(p.x * k2, p.y * k2); g.stroke(); }
     for (const o of obstacles) if (o.type === 'tree') { g.fillStyle = '#1f4019'; g.beginPath(); g.arc(o.x * k2, o.y * k2, Math.max(0.8, o.canopy * 0.45 * k2), 0, TAU); g.fill(); }
     g.fillStyle = '#b8a27a'; g.fillRect(ox * k2, oy * k2, size * k2, size * k2);
-    g.fillStyle = '#5a4a32'; for (const o of obstacles) if (o.temple && !o.secret && !o.mover) g.fillRect((o.x - o.hw) * k2, (o.y - o.hh) * k2, Math.max(1, o.hw * 2 * k2), Math.max(1, o.hh * 2 * k2));
+    g.fillStyle = '#5a4a32'; for (const o of obstacles) if (o.temple && !o.secret && !o.mover && !o.cell) g.fillRect((o.x - o.hw) * k2, (o.y - o.hh) * k2, Math.max(1, o.hw * 2 * k2), Math.max(1, o.hh * 2 * k2));
     g.fillStyle = '#ffd166'; g.beginPath(); g.arc(W / 2 * k2, W / 2 * k2, 3, 0, TAU); g.fill();
     for (const [c, col] of [[camps[0], TEMPLE.blue], [camps[1], TEMPLE.red]]) { g.fillStyle = col; g.beginPath(); g.arc(c.x * k2, c.y * k2, 5, 0, TAU); g.fill(); }
     const decorGrid = new Grid(512, 900);
     for (const d of decor) decorGrid.insert(d);
     return { obstacles, grid, decorGrid, buildings: [], biomes: [], roads: [], lootSpots, minimap: mm, city: null, stairs: [], floor: null, terrain: 'temple',
-        temple: { ox, oy, size, n, cs, east, south, secrets, traps, passages, spots, camps, ents, paths, chests, switches, glyphs, vines, movers, altar: { x: W / 2, y: W / 2 } } };
+        temple: { ox, oy, size, n, cs, east, south, secrets, traps, passages, spots, camps, ents, paths, chests, switches, glyphs, vines, movers, sentries, altar: { x: W / 2, y: W / 2 } } };
 }
 function setupTemple(setup) {
     const Wt = G.world.temple, T2 = G.temple = {
@@ -5309,28 +5314,36 @@ function setMover(o, up) {
 }
 // (no part of the maze is ever cut off for good: counting secrets as ways through, every cell can still be reached)
 function templeKeepReachable() {
-    const Wt = G.world.temple, { n } = Wt, wallAt = new Map();
-    for (const o of Wt.secrets) wallAt.set(o.cell.join(), 'secret');
-    const passable = (i, j, d) => !(d === 'e' ? Wt.east[i][j] : Wt.south[i][j]) || wallAt.get([i, j, d].join()) === 'secret';
-    for (let tries = 0; tries < 30; tries++) {
-        const seen = new Uint8Array(n * n), q = [];
-        const m = (n - 1) / 2;
-        for (const [i, j] of [[0, m], [n - 1, m], [m, 0], [m, n - 1]]) { seen[i + j * n] = 1; q.push(i + j * n); }
-        const tunnels = Wt.passages.filter(p => !p.jungle).map(p => [p.a, p.b].map(h => Math.floor((h.x - Wt.ox) / Wt.cs) + Math.floor((h.y - Wt.oy) / Wt.cs) * n));
-        while (q.length) {
-            const c = q.shift(), i = c % n, j = (c - i) / n;
+    const Wt = G.world.temple, { n } = Wt, secretAt = new Set();
+    for (const o of Wt.secrets) secretAt.add(o.cell.join());
+    const passable = (i, j, d) => !(d === 'e' ? Wt.east[i][j] : Wt.south[i][j]) || secretAt.has(i + ',' + j + ',' + d);
+    const tunnels = new Map();
+    for (const p of Wt.passages) if (!p.jungle) {
+        const [a, b] = [p.a, p.b].map(h => Math.floor((h.x - Wt.ox) / Wt.cs) + Math.floor((h.y - Wt.oy) / Wt.cs) * n);
+        for (const [x, y] of [[a, b], [b, a]]) { if (!tunnels.has(x)) tunnels.set(x, []); tunnels.get(x).push(y); }
+    }
+    const seen = new Uint8Array(n * n), q = [], m = (n - 1) / 2;
+    for (const [i, j] of [[0, m], [n - 1, m], [m, 0], [m, n - 1]]) { seen[i + j * n] = 1; q.push(i + j * n); }
+    let qi = 0;
+    // flood out from the entrances; whenever it gets stuck with cells still cut off, slide one moving wall on the edge
+    // open and carry on flooding from there
+    for (let fixes = 0; fixes < 2000; fixes++) {
+        for (; qi < q.length; qi++) {
+            const c = q[qi], i = c % n, j = (c - i) / n;
             const nb = [];
             if (i < n - 1 && passable(i, j, 'e')) nb.push(c + 1);
             if (i > 0 && passable(i - 1, j, 'e')) nb.push(c - 1);
             if (j < n - 1 && passable(i, j, 's')) nb.push(c + n);
             if (j > 0 && passable(i, j - 1, 's')) nb.push(c - n);
-            for (const [a, b] of tunnels) { if (a === c) nb.push(b); if (b === c) nb.push(a); }
+            const tn = tunnels.get(c); if (tn) nb.push(...tn);
             for (const d of nb) if (d >= 0 && d < n * n && !seen[d]) { seen[d] = 1; q.push(d); }
         }
-        // a moving wall between a reachable cell and a cut-off one slides back open
-        const fix = Wt.movers.filter(o => { if (!o.up) return false; const [i, j, d] = o.cell, a = i + j * n, b = d === 'e' ? a + 1 : a + n; return seen[a] !== seen[b]; });
-        if (!fix.length) return;
-        setMover(fix[0], false);
+        if (q.length >= n * n) return;
+        const o = Wt.movers.find(o => { if (!o.up) return false; const [i, j, d] = o.cell, a = i + j * n, b = d === 'e' ? a + 1 : a + n; return seen[a] !== seen[b]; });
+        if (!o) return;
+        setMover(o, false);
+        const [i, j, d] = o.cell, a = i + j * n, b = d === 'e' ? a + 1 : a + n, nw = seen[a] ? b : a;
+        seen[nw] = 1; q.push(nw);
     }
 }
 const nearSecret = (f, r = 44) => G.world.temple.secrets.find(o => !o.open && !o.hiddenSecret && Math.abs(f.x - o.x) < o.hw + r && Math.abs(f.y - o.y) < o.hh + r && Math.hypot(f.x - o.x, f.y - o.y) < Math.max(o.hw, o.hh) + r);
@@ -5388,7 +5401,6 @@ function triggerTraps(x, y, R, by) {
         if (Math.hypot(t.x - x, t.y - y) > R) continue;
         if (t.kind === 'boulder') fireBoulder(t, by);
         else if (t.kind === 'darts') fireDarts(t, by);
-        else if (t.kind === 'spikes') t.forced = G.time + 1400;
         else if (t.kind === 'pit' && t.state === 'solid') { t.state = 'open'; t.t = G.time; }
         else if (t.kind === 'crush' && !t.st) { t.st = 1; t.t = G.time; }
         else if (t.kind === 'fire') { t.active = G.time + 1500; t.ready = G.time + 4000; }
@@ -5411,8 +5423,102 @@ function fireDarts(t, by) {
     for (let k = -2; k <= 2; k++) G.bullets.push({ x: t.ex + px * k * 26, y: t.ey + py * k * 26, vx: t.dx * 900, vy: t.dy * 900, dmg: 12, owner: by || null, left: TEMPLE.cs, weapon: 'Dart Trap', dart: true, poison: 12 });
     Sound.tone(1200, 0.08, 'square', 0.06 * Sound.volAt(t.x, t.y), 700);
 }
+// Sentries: stone guards that stand still, looking about, until someone comes into sight; then they turn and shoot.
+// Shoot one enough and it crumbles, but the temple rebuilds it a minute later (once nobody's standing close).
+function updateSentries(dt) {
+    const now = G.time;
+    for (const s of G.world.temple.sentries) {
+        if (s.down) {
+            if (now < s.down) continue;
+            let near = false;
+            G.fgrid.query(s.x, s.y, 120, f => { if (!f.dead && Math.hypot(f.x - s.x, f.y - s.y) < 80) near = true; });
+            if (near) { s.down = now + 3000; continue; }
+            s.down = 0; s.broken = false; s.hp = s.maxHp; s.alert = 0; s.tgt = null; G.world.grid.insertBox(s);
+            if (inView(s.x, s.y, 80)) burst(s.x, s.y, 14, '#8f8678', 160, 'smoke');
+            continue;
+        }
+        if (now >= s.scanAt) {
+            s.scanAt = now + 250 + Math.random() * 100;
+            let best = null, bd = TEMPLE.sentryR;
+            G.fgrid.query(s.x, s.y, TEMPLE.sentryR, f => {
+                if (f.dead || G.time < (f.protectUntil || 0)) return;
+                const d = Math.hypot(f.x - s.x, f.y - s.y);
+                if (d >= bd) return;
+                const ux = (f.x - s.x) / (d || 1), uy = (f.y - s.y) / (d || 1);
+                if (lineOfSight({ x: s.x + ux * 26, y: s.y + uy * 26 }, f)) { bd = d; best = f; }
+            });
+            if (best && !s.tgt && now > s.alert && inView(s.x, s.y, 60)) Sound.tone(330, 0.25, 'square', 0.05 * Sound.volAt(s.x, s.y), 660);
+            s.tgt = best;
+            if (best) s.alert = now + 3000;
+        }
+        const t = s.tgt;
+        if (t && !t.dead) {
+            const want = Math.atan2(t.y - s.y, t.x - s.x), da = angleDiff(s.a, want);
+            s.a += clamp(da, -4 * dt, 4 * dt);
+            if (Math.abs(da) < 0.15 && now >= s.ready) {
+                s.ready = now + 1100;
+                const a = s.a + rand(-0.04, 0.04);
+                G.bullets.push({ x: s.x + Math.cos(a) * 26, y: s.y + Math.sin(a) * 26, vx: Math.cos(a) * 950, vy: Math.sin(a) * 950, dmg: TEMPLE.sentryDmg, owner: null, left: TEMPLE.sentryR + 120, weapon: 'Sentry', dart: true });
+                Sound.tone(700, 0.07, 'square', 0.06 * Sound.volAt(s.x, s.y), 380);
+            }
+        } else if (now > s.alert) {
+            // waiting: just a slow look one way and the other
+            const want = s.home + Math.sin(now / 1800 + s.ph) * 0.7;
+            s.a += clamp(angleDiff(s.a, want), -1.2 * dt, 1.2 * dt);
+        }
+    }
+}
+function sentryHit(s, amount, by) {
+    if (s.down) return;
+    s.hp -= amount; s.hitAt = G.time;
+    if (by && !by.dead) { s.tgt = by; s.alert = G.time + 4000; s.scanAt = G.time + 600; }
+    if (inView(s.x, s.y, 60)) burst(s.x, s.y, 5, '#a89a7a', 150);
+    if (s.hp > 0) return;
+    s.down = G.time + TEMPLE.sentryBack; s.broken = true; s.tgt = null;
+    G.world.grid.removeBox(s);
+    if (inView(s.x, s.y, 100)) { burst(s.x, s.y, 26, '#8f8678', 240); G.shake = Math.max(G.shake, 3); }
+    Sound.tone(80, 0.5, 'sawtooth', 0.1 * Sound.volAt(s.x, s.y), 40);
+    if (by && by.isPlayer) addFloat(s.x, s.y - 30, 'SENTRY DOWN', '#ffd166');
+}
+// A sentry: a stone guard on a little plinth, holding a crossbow, eyes glowing when it has seen you
+function drawSentry(s) {
+    const alert = G.time < s.alert;
+    ctx.fillStyle = '#5f523c'; ctx.fillRect(s.x - s.hw, s.y - s.hh, s.hw * 2, s.hh * 2);
+    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a);
+    ctx.fillStyle = '#8f8a78'; ctx.beginPath(); ctx.ellipse(-2, 0, 11, 17, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#4a3a24'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(20, 0, 12, -1.1, 1.1); ctx.stroke();
+    ctx.fillStyle = '#6a5a40'; ctx.fillRect(6, -2, 20, 4);
+    ctx.fillStyle = '#a8a290'; ctx.beginPath(); ctx.arc(2, 0, 9, 0, TAU); ctx.fill();
+    ctx.fillStyle = alert ? '#ff3b2f' : '#c08a3a'; ctx.fillRect(7, -5, 3, 3); ctx.fillRect(7, 2, 3, 3);
+    ctx.restore();
+    if (G.time - s.hitAt < 2500) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(s.x - 20, s.y - 32, 40, 5); ctx.fillStyle = '#ffb347'; ctx.fillRect(s.x - 20, s.y - 32, 40 * Math.max(0, s.hp / s.maxHp), 5); }
+}
+// In the dark you see a sentry's eyes before anything else
+function drawSentryEyes(camX, camY, zoom) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (const s of G.world.temple.sentries) {
+        if (s.down) continue;
+        const sx = (s.x - camX) * zoom, sy = (s.y - camY) * zoom;
+        if (sx < -30 || sy < -30 || sx > viewW + 30 || sy > viewH + 30) continue;
+        const alert = G.time < s.alert, fx = Math.cos(s.a), fy = Math.sin(s.a);
+        for (const side of [-1, 1]) {
+            const ex = sx + (fx * 8.5 - fy * 3.5 * side) * zoom, ey = sy + (fy * 8.5 + fx * 3.5 * side) * zoom;
+            ctx.fillStyle = alert ? 'rgba(255,60,40,0.35)' : 'rgba(255,170,60,0.18)'; ctx.beginPath(); ctx.arc(ex, ey, Math.max(3, 6 * zoom), 0, TAU); ctx.fill();
+            ctx.fillStyle = alert ? 'rgba(255,120,90,0.95)' : 'rgba(255,200,120,0.6)'; ctx.beginPath(); ctx.arc(ex, ey, Math.max(1.2, 2 * zoom), 0, TAU); ctx.fill();
+        }
+    }
+    ctx.restore();
+}
+// How dark it is: pitch black inside the temple (fading in over the first few metres past the walls)
+function templeDarkness() {
+    const Wt = G.world.temple, x = G.cam.x, y = G.cam.y;
+    const d = Math.min(x - Wt.ox, Wt.ox + Wt.size - x, y - Wt.oy, Wt.oy + Wt.size - y);
+    return clamp((d + 100) / 500, 0, 1) * TEMPLE.dark;
+}
 function updateTemple(dt) {
     const T2 = G.temple, Wt = G.world.temple, I = T2.idol, p = G.player, now = G.time;
+    // (the traps sorted by where they are, so each explorer only checks the ones close by; the blades slide about so they're kept apart)
+    if (!Wt.tgrid) { Wt.tgrid = new Grid(256, 0); Wt.blades = []; for (const t of Wt.traps) if (t.kind === 'blade') Wt.blades.push(t); else Wt.tgrid.insert(t); }
     if (T2.queue.length) { const due = T2.queue.filter(q => now >= q.at); T2.queue = T2.queue.filter(q => now < q.at); for (const q of due) templeRespawn(q.f); }
     for (const sp of T2.spots) {
         if (sp.loot && !sp.loot.gone) continue;
@@ -5431,7 +5537,6 @@ function updateTemple(dt) {
             else if (t.state === 'open' && now - t.t > 9000) t.state = 'solid';
         }
         if (t.kind === 'web' && t.burnt && now > t.burnt) t.burnt = 0;
-        if (t.kind === 'leafpit' && t.open && now > t.open) t.open = 0;
     }
     for (const t of Wt.traps) {
         switch (t.kind) {
@@ -5448,7 +5553,8 @@ function updateTemple(dt) {
                 break;
             }
             case 'archer': {
-                if (now < t.ready) break;
+                if (now < t.ready || now < (t.scanAt || 0)) break;
+                t.scanAt = now + 200;
                 let best = null, bd = 460;
                 G.fgrid.query(t.x, t.y, 460, f => { if (f.dead) return; const d = dist(f, t); if (d < bd && lineOfSight(t, f)) { bd = d; best = f; } });
                 if (!best) break;
@@ -5462,18 +5568,20 @@ function updateTemple(dt) {
                     if (inView(t.x, t.y, 260)) for (let k = 0; k < 3; k++) { const a = t.a + rand(-0.35, 0.35), sp = rand(300, 480); G.particles.push({ type: 'glow', x: t.x + Math.cos(t.a) * 24, y: t.y + Math.sin(t.a) * 24, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.42, max: 0.42, size: rand(8, 15), color: k ? '#ff8a3d' : '#ffd166' }); }
                 }
                 break;
-            case 'spin': t.rot += t.sp * dt; break;
-            case 'scorpions':
+            case 'scorpions': {
+                // (who's close to the nest, looked up once for all four scorpions)
+                const close = []; G.fgrid.query(t.x, t.y, 260, f => { if (!f.dead && Math.hypot(f.x - t.x, f.y - t.y) < 260) close.push(f); });
                 for (const s2 of t.bugs) {
                     if (s2.dead) { if (now > s2.dead) { s2.dead = 0; s2.x = t.x; s2.y = t.y; } continue; }
                     let tgt = null, bd = 240;
-                    G.fgrid.query(t.x, t.y, 260, f => { if (f.dead) return; const d = Math.hypot(f.x - s2.x, f.y - s2.y); if (d < bd && Math.hypot(f.x - t.x, f.y - t.y) < 260) { bd = d; tgt = f; } });
+                    for (const f of close) { const d = Math.hypot(f.x - s2.x, f.y - s2.y); if (d < bd) { bd = d; tgt = f; } }
                     const gx = tgt ? tgt.x : t.x + Math.cos(s2.a) * 20, gy = tgt ? tgt.y : t.y + Math.sin(s2.a) * 20;
                     const a = Math.atan2(gy - s2.y, gx - s2.x), sp = tgt ? 210 : 40;
                     if (Math.hypot(gx - s2.x, gy - s2.y) > 8) { s2.x += Math.cos(a) * sp * dt; s2.y += Math.sin(a) * sp * dt; s2.a = a; }
                     if (tgt && bd < tgt.r + 8 && now > s2.sting) { s2.sting = now + 900; damage(tgt, 8, null, 'Scorpion'); tgt.poisonUntil = now + 3000; tgt.poisonBy = null; }
                 }
                 break;
+            }
             case 'flood': {
                 const el = now - t.t;
                 if (t.st === 1) { t.lvl = Math.min(1, el / 3000); if (el > 3000) { t.st = 2; t.t = now; } }
@@ -5483,6 +5591,7 @@ function updateTemple(dt) {
             }
         }
     }
+    updateSentries(dt);
     for (const f of G.fighters) {
         if (f.dead) continue;
         let slow = 1;
@@ -5495,15 +5604,11 @@ function updateTemple(dt) {
         if (now < (f.poisonUntil || 0)) { dps += 4; by = f.poisonBy; why = 'Poison'; }
         if (now < (f.burnUntil || 0)) { dps += 7; by = f.burnBy; why = 'Fire'; if (Math.random() < dt * 8 && inView(f.x, f.y, 60)) G.particles.push({ type: 'glow', x: f.x + rand(-10, 10), y: f.y + rand(-10, 10), vx: 0, vy: -60, life: 0.4, max: 0.4, size: rand(4, 7), color: '#ff8a3d' }); }
         if (dps) { f.dotAcc = (f.dotAcc || 0) + dps * dt; if (f.dotAcc >= 5) { f.dotAcc -= 5; damage(f, 5, by && !by.dead ? by : null, why); if (f.dead) continue; } }
-        for (const t of Wt.traps) {
+        const near = []; Wt.tgrid.query(f.x, f.y, 160, t => near.push(t)); for (const t of Wt.blades) near.push(t);
+        for (const t of near) {
             const dx = f.x - t.x, dy = f.y - t.y;
             if (Math.abs(dx) > 160 || Math.abs(dy) > 160) continue;
             switch (t.kind) {
-                case 'spikes': {
-                    const up = now < t.forced || ((now + t.ph) % 3200) > 2000;
-                    if (up && Math.abs(dx) < t.s && Math.abs(dy) < t.s && now - (f.spikeAt || 0) > 900) { f.spikeAt = now; damage(f, 25, null, 'Spikes'); if (inView(f.x, f.y, 60)) burst(f.x, f.y, 8, '#a3121e', 160, 'blood'); }
-                    break;
-                }
                 case 'pit':
                     if (Math.abs(dx) < t.s && Math.abs(dy) < t.s) {
                         if (t.state === 'solid') { t.state = 'cracking'; t.t = now; if (inView(t.x, t.y, 80)) Sound.tone(220, 0.3, 'sawtooth', 0.05, 120); }
@@ -5524,8 +5629,6 @@ function updateTemple(dt) {
                         else slow = Math.min(slow, 0.4);
                     }
                     break;
-                case 'sand': { const d = Math.hypot(dx, dy); if (d < t.r) { slow = Math.min(slow, 0.35); if (d < t.r * 0.5 && now - (f.sandAt || 0) > 1000) { f.sandAt = now; damage(f, 6, null, 'Quicksand'); } } break; }
-                case 'leafpit': if (!t.open && Math.hypot(dx, dy) < t.r) { t.open = now + 20000; templeFall(f, t.x, t.y, t.r + f.r + 8); } break;
                 case 'blade':
                     if (Math.abs((f.x - t.x) * t.ux + (f.y - t.y) * t.uy) < 10 + f.r && Math.abs((f.x - t.x) * -t.uy + (f.y - t.y) * t.ux) < TEMPLE.cs / 2 && now - (f.bladeAt || 0) > 900) { f.bladeAt = now; damage(f, 24, null, 'Sliding blade'); f.kx += t.ux * t.dir * 600; f.ky += t.uy * t.dir * 600; if (inView(f.x, f.y, 60)) burst(f.x, f.y, 10, '#a3121e', 200, 'blood'); }
                     break;
@@ -5546,23 +5649,11 @@ function updateTemple(dt) {
                         else if (now < t.open) { slow = Math.min(slow, 0.35); if (now - (f.pitBite || 0) > 700) { f.pitBite = now; damage(f, 6, null, 'Snake pit'); f.poisonUntil = now + 2500; f.poisonBy = null; } }
                     }
                     break;
-                case 'spin': {
-                    const d = Math.hypot(dx, dy);
-                    if (d < t.r) {
-                        const a = Math.atan2(dy, dx) + t.sp * dt, nd = Math.min(t.r, d + 70 * dt * (0.3 + d / t.r));
-                        f.x = t.x + Math.cos(a) * nd; f.y = t.y + Math.sin(a) * nd;
-                        if (nd > t.r * 0.82 && now - (f.spinAt || 0) > 600) { f.spinAt = now; damage(f, 10, null, 'Spinning floor'); }
-                    }
-                    break;
-                }
                 case 'flood':
                     if (Math.abs(dx) < t.s && Math.abs(dy) < t.s) {
                         if (!t.st && now > (t.ready || 0)) { t.st = 1; t.t = now; Sound.tone(90, 2, 'sine', 0.08 * Sound.volAt(t.x, t.y), 60); }
                         if (t.lvl > 0.4) { slow = Math.min(slow, 0.5); if (t.lvl > 0.8 && now - (f.drownAt || 0) > 1000) { f.drownAt = now; damage(f, 9, null, 'Drowned'); } }
                     }
-                    break;
-                case 'snake':
-                    if (Math.hypot(dx, dy) < 80 && now - t.bite > 1100) { t.bite = now; damage(f, 10, null, 'Snake'); f.poisonUntil = now + 3000; f.poisonBy = null; Sound.tone(1800, 0.15, 'sawtooth', 0.04 * Sound.volAt(t.x, t.y), 2400); }
                     break;
             }
         }
@@ -5678,13 +5769,13 @@ function templeRoute(b, gx, gy) {
     const ci = clamp(Math.floor((b.x - ox) / cs), 0, n - 1), cj = clamp(Math.floor((b.y - oy) / cs), 0, n - 1);
     const ti = clamp(Math.floor((tx - ox) / cs), 0, n - 1), tj = clamp(Math.floor((ty - oy) / cs), 0, n - 1);
     if (ci === ti && cj === tj) return exit ? { x: exit.x, y: exit.y } : { x: gx, y: gy };
-    const keyv = ci + cj * n + (ti + tj * n) * 1000;
+    const keyv = ci + cj * n + (ti + tj * n) * n * n;
     if (b.mzKey !== keyv) {
         b.mzKey = keyv;
         const prev = new Int16Array(n * n).fill(-1), q = [ti + tj * n];
         prev[ti + tj * n] = ti + tj * n;
-        while (q.length) {
-            const c = q.shift(), i = c % n, j = (c - i) / n;
+        for (let qi = 0; qi < q.length; qi++) {
+            const c = q[qi], i = c % n, j = (c - i) / n;
             if (c === ci + cj * n) break;
             const nb = [];
             if (i < n - 1 && !Wt.east[i][j]) nb.push(c + 1);
@@ -5774,14 +5865,6 @@ function drawTempleGround(L, T, R, B) {
     for (const t of Wt.traps) {
         if (!inView(t.x, t.y, 200)) continue;
         switch (t.kind) {
-            case 'spikes': {
-                const cyc = (nowMs + t.ph) % 3200, up = nowMs < t.forced || cyc > 2000, k = seeK(t.x, t.y, 150);
-                for (let a = -t.s + 14; a < t.s; a += 28) for (let b2 = -t.s + 14; b2 < t.s; b2 += 28) {
-                    if (up) { ctx.fillStyle = '#d8dde4'; ctx.beginPath(); ctx.moveTo(t.x + a, t.y + b2 - 9); ctx.lineTo(t.x + a + 6, t.y + b2 + 5); ctx.lineTo(t.x + a - 6, t.y + b2 + 5); ctx.closePath(); ctx.fill(); }
-                    else if (k > 0) { ctx.fillStyle = `rgba(40,34,26,${0.5 * k})`; ctx.beginPath(); ctx.arc(t.x + a, t.y + b2, 2.5, 0, TAU); ctx.fill(); }
-                }
-                break;
-            }
             case 'pit':
                 if (t.state === 'open') { ctx.fillStyle = '#0d0a07'; ctx.fillRect(t.x - t.s, t.y - t.s, t.s * 2, t.s * 2); ctx.fillStyle = 'rgba(60,45,25,0.8)'; ctx.fillRect(t.x - t.s, t.y - t.s, t.s * 2, 8); }
                 else {
@@ -5805,15 +5888,6 @@ function drawTempleGround(L, T, R, B) {
                     for (let q = 0; q < 9; q++) { const sx = t.x + Math.sin(q * 7.3) * t.s * 0.7, sy = t.y + Math.cos(q * 3.1) * t.s * 0.7; ctx.beginPath(); for (let k = 0; k < 7; k++) ctx.lineTo(sx + k * 6 - 18, sy + Math.sin(now * 4 + q + k) * 6); ctx.stroke(); }
                 } else { const k = seeK(t.x, t.y, 120) * 0.3; if (k > 0) { ctx.strokeStyle = `rgba(40,30,18,${k})`; ctx.lineWidth = 1.2; ctx.strokeRect(t.x - t.s, t.y - t.s, t.s * 2, t.s * 2); } }
                 break;
-            case 'spin': {
-                ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.rot);
-                ctx.fillStyle = 'rgba(70,58,40,0.35)'; ctx.beginPath(); ctx.arc(0, 0, t.r, 0, TAU); ctx.fill();
-                ctx.strokeStyle = 'rgba(50,40,26,0.55)'; ctx.lineWidth = 2;
-                for (let k = 0; k < 6; k++) { const a = k / 6 * TAU; ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(Math.cos(a + 0.6) * t.r * 0.5, Math.sin(a + 0.6) * t.r * 0.5, Math.cos(a) * t.r, Math.sin(a) * t.r); ctx.stroke(); }
-                ctx.restore();
-                ctx.fillStyle = '#9aa0a8'; for (let k = 0; k < 18; k++) { const a = k / 18 * TAU, x = t.x + Math.cos(a) * (t.r + 2), y = t.y + Math.sin(a) * (t.r + 2); ctx.beginPath(); ctx.moveTo(x + Math.cos(a) * 9, y + Math.sin(a) * 9); ctx.lineTo(x + Math.cos(a + 1.57) * 4, y + Math.sin(a + 1.57) * 4); ctx.lineTo(x - Math.cos(a + 1.57) * 4, y - Math.sin(a + 1.57) * 4); ctx.closePath(); ctx.fill(); }
-                break;
-            }
             case 'flood':
                 drawGlyph(t.drain.x, t.drain.y, t.drain.glyph, t.drain.rot, 16, me && Math.hypot(me.x - t.drain.x, me.y - t.drain.y) < 34 && t.st ? 'rgba(126,200,255,0.9)' : 'rgba(58,44,26,0.5)');
                 if (t.lvl > 0) { ctx.fillStyle = `rgba(40,110,190,${0.55 * t.lvl})`; ctx.fillRect(t.x - t.s, t.y - t.s, t.s * 2, t.s * 2); ctx.strokeStyle = `rgba(200,235,255,${0.4 * t.lvl})`; ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(t.x + Math.sin(now + k * 2) * 40, t.y + Math.cos(now * 0.7 + k) * 40, 10 + ((now * 20 + k * 15) % 30), 0, TAU); ctx.stroke(); } }
@@ -5824,29 +5898,6 @@ function drawTempleGround(L, T, R, B) {
                 ctx.beginPath(); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; ctx.moveTo(t.x, t.y); ctx.lineTo(t.x + Math.cos(a) * t.r, t.y + Math.sin(a) * t.r); } ctx.stroke();
                 for (let rr = t.r * 0.25; rr < t.r; rr += t.r * 0.22) { ctx.beginPath(); for (let k = 0; k <= 8; k++) { const a = k / 8 * TAU; ctx.lineTo(t.x + Math.cos(a) * rr, t.y + Math.sin(a) * rr); } ctx.stroke(); }
                 ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(t.x + t.r * 0.3, t.y - t.r * 0.2, 7, 0, TAU); ctx.fill();
-                break;
-            }
-            case 'sand': {
-                const gr = ctx.createRadialGradient(t.x, t.y, 0, t.x, t.y, t.r);
-                gr.addColorStop(0, 'rgba(120,96,58,0.55)'); gr.addColorStop(0.7, 'rgba(110,100,60,0.3)'); gr.addColorStop(1, 'rgba(110,100,60,0)');
-                ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, TAU); ctx.fill();
-                ctx.strokeStyle = 'rgba(110,85,50,0.5)'; ctx.lineWidth = 2;
-                for (let k = 1; k < 4; k++) { ctx.beginPath(); ctx.arc(t.x, t.y, t.r * k / 4, now * k * 0.6, now * k * 0.6 + 4); ctx.stroke(); }
-                break;
-            }
-            case 'leafpit':
-                if (t.open) { ctx.fillStyle = '#0d0a07'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r, 0, TAU); ctx.fill(); }
-                else { for (let k = 0; k < 9; k++) { const a = k * 2.4, d = (k % 3) * 12; ctx.fillStyle = k % 2 ? 'rgba(70,110,45,0.45)' : 'rgba(90,120,50,0.4)'; ctx.beginPath(); ctx.ellipse(t.x + Math.cos(a) * d, t.y + Math.sin(a) * d, 16, 8, a, 0, TAU); ctx.fill(); } }
-                break;
-            case 'snake': {
-                // (curled up in the undergrowth: you only see it close up)
-                const k = seeK(t.x, t.y, 170);
-                if (k <= 0) break;
-                ctx.globalAlpha = Math.min(1, k * 1.5);
-                ctx.strokeStyle = '#2f5420'; ctx.lineWidth = 6;
-                ctx.beginPath(); for (let k = 0; k < 14; k++) { const a = k * 0.55, r = 4 + k * 1.6; ctx.lineTo(t.x + Math.cos(a) * r, t.y + Math.sin(a) * r); } ctx.stroke();
-                ctx.fillStyle = '#244a18'; ctx.beginPath(); ctx.arc(t.x + Math.cos(now * 2) * 4, t.y + Math.sin(now * 2) * 4, 6, 0, TAU); ctx.fill();
-                ctx.globalAlpha = 1;
                 break;
             }
         }
@@ -8882,6 +8933,7 @@ function addLootBox(x, y, kind) {
 }
 
 function damageBox(o, amount, attacker) {
+    if (o.sentry) { sentryHit(o, amount, attacker); return; }
     if (o.broken) return;
     o.hp -= amount;
     o.hitAt = G.time;
@@ -8891,6 +8943,7 @@ function damageBox(o, amount, attacker) {
 }
 
 function breakBox(o) {
+    if (o.sentry) { sentryHit(o, 1e6, null); return; }
     o.broken = true;
     G.world.grid.removeBox(o);
     if (inView(o.x, o.y, 100)) {
@@ -11892,6 +11945,7 @@ const pitchDark = () => !!G && (G.zombies || G.ghostMode) && G.mode !== 'demo'; 
 function darkness() {
     if ((G.zombies || G.ghostMode) && G.mode !== 'demo') return ZOMBIE_DARK;
     if (G.world.terrain === 'cavern') return CAVERN.dark;
+    if (G.temple && G.world.temple && G.mode !== 'demo') return templeDarkness();
     if (!G.dayCycle || G.world.floor) return 0;
     const t = dayT();
     if (t < 0.45) return 0;
@@ -12012,6 +12066,11 @@ function drawLighting(camX, camY, zoom) {
         return;
     }
     if (G.world.lampGrid) G.world.lampGrid.query(G.cam.x, G.cam.y, viewW / zoom, l => light(l.x, l.y, 240, 0.85));
+    if (G.temple) {
+        const I = G.temple.idol;
+        light(I.x, I.y, 320, 0.8);
+        for (const f of G.fighters) if (!f.dead && held(f) === 'Torch') light(f.x, f.y, 420 * (0.93 + Math.sin(G.time / 80 + f.x) * 0.07), 0.9);
+    }
     if (G.world.glows) for (const q of G.world.glows) light(q.x, q.y, q.lava ? q.r * 3.2 : q.r * 6, q.lava ? 0.9 : 0.75);
     for (const q of G.particles) {
         if (q.type === 'glow' && q.size > 5) light(q.x, q.y, q.size * 5, 0.5);
@@ -12020,6 +12079,7 @@ function drawLighting(camX, camY, zoom) {
     ctx.drawImage(lightCv, 0, 0, viewW, viewH);
     drawHotGlow(hot, camX, camY, zoom, dark);
     if (G.zombies && dark > 0.9) drawZombieEyes(camX, camY, zoom);
+    if (G.temple && G.world.temple && dark > 0.3) drawSentryEyes(camX, camY, zoom);
 }
 // In the dark, the zombies close by give themselves away: two glowing eyes
 function drawZombieEyes(camX, camY, zoom) {
@@ -16451,7 +16511,7 @@ function drawBox(o) {
     const x = o.x - o.hw, y = o.y - o.hh, w = o.hw * 2, h = o.hh * 2;
     ctx.fillStyle = 'rgba(10,20,10,0.25)';
     ctx.fillRect(x + 5, y + 7, w, h);
-    if (o.type === 'box') { if (o.on) return; o.chest ? drawChest(o) : drawLootBox(o); return; }
+    if (o.type === 'box') { if (o.on) return; o.sentry ? drawSentry(o) : o.chest ? drawChest(o) : drawLootBox(o); return; }
     if (o.car && o.wreck) {
         // Burnt-out shell, burning for good
         if (o.driven) { ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.wa); ctx.drawImage(wreckSprite(o.driven, o.color), -wreckSprite(o.driven, o.color).width / 2, -wreckSprite(o.driven, o.color).height / 2); ctx.restore(); }
@@ -18211,7 +18271,7 @@ const MODES = [
     { id: 'survival', name: 'SURVIVAL', desc: 'Hunt deer, rabbits and boars to stay fed, and hunt everyone else too. Day turns to night, and wolves come out in the dark. Last one alive wins.' },
     { id: 'boss', name: 'BOSS FIGHT', desc: 'Everyone teams up against one giant boss with a minigun, rockets and a huge stomp. At half health he calls in soldiers to help him.' },
     { id: 'mech', name: 'MECH ARENA', desc: 'Five against five in giant walking mechs: a fast Striker with jump jets, a Brawler with twin miniguns or a slow Titan with rockets. Lose your mech and you eject: repair it, steal an empty one, or grab one at your hangar.' },
-    { id: 'temple', name: 'TREASURE TEMPLE', desc: 'Two teams race through a jungle and into a giant temple maze full of traps and secret passages, to grab the golden idol and carry it home.' },
+    { id: 'temple', name: 'TREASURE TEMPLE', desc: 'Two teams race into a giant, pitch-dark temple maze full of traps, secret passages and stone sentries standing guard, to grab the golden idol and carry it home.' },
     { id: 'ghost', name: 'GHOST', desc: 'Pitch dark. One invisible ghost hunts the hunters. It only shows when it shoots, but it leaves glowing footprints. Play as a hunter or the ghost.' },
     { id: 'duel', name: 'SNIPER DUEL', desc: 'You against one enemy sniper. One hit kills, first to 3 rounds. Listen for footsteps, watch for the glint of a scope, and never stay where you just fired from.' },
     { id: 'navy', name: 'BATTLESHIPS', desc: 'Two fleets at sea. Giant ships with turning cannons, deck guns, torpedoes and helicopters, up to 100 people on each. Take the wheel, man the guns, fly, or board the enemy and capture their ship.' }
@@ -18574,7 +18634,7 @@ const BRIEF = {
     boss: [['🎯', '<b>Your whole team against one giant boss.</b> He sprays a minigun and fires rockets, and stomps anyone who gets too close.'], ['🪖', 'At half health he calls in soldiers and gets faster. Everyone starts armed, with ammo and medkits around the arena.']]
 };
 BRIEF.mech = [['🤖', '<b>5 against 5, all in giant mechs.</b> Striker: fast, with jump jets (hold <b>Shift</b>). Brawler: twin miniguns. Titan: slow and tough, with a heavy gun and rockets. First team to 30 kills wins.'], ['🔧', 'When your mech is destroyed you eject on foot. Stand next to a damaged mech of yours to repair it, press <b>F</b> to climb into any empty mech (even the enemy\'s), or get a fresh one at your hangar.']];
-BRIEF.temple = [['🗿', '<b>5 against 5.</b> Grab the golden idol from the middle of the temple maze and carry it back to your camp. First to bring it home 3 times wins.'], ['⚠️', 'The jungle and the maze are full of traps, and the maze walls move. Press <b>F</b> at a cracked wall, a carved hatch or a dug-up X to find secrets and shortcuts.']];
+BRIEF.temple = [['🗿', '<b>5 against 5.</b> Grab the golden idol from the middle of a giant, pitch-dark temple maze and carry it back to your camp. First to bring it home 3 times wins.'], ['⚠️', 'Stone sentries stand guard in the dark, waiting to shoot whoever comes into sight. Their eyes glow, so look out for them. The maze is full of traps and its walls move. A torch lights up the dark. Press <b>F</b> at a cracked wall, a carved hatch or a dug-up X to find secrets and shortcuts.']];
 BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only shows for a moment when it shoots or gets hit, but it leaves glowing footprints.'], ['🔦', 'Pitch dark: every hunter has a flashlight and a gun. Hunters win if the ghost goes down; the ghost wins if no hunter is left.']];
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
