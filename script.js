@@ -5525,22 +5525,6 @@ function drawSentry(s) {
     ctx.restore();
     if (G.time - s.hitAt < 2500) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(s.x - 20, s.y - 32, 40, 5); ctx.fillStyle = '#ffb347'; ctx.fillRect(s.x - 20, s.y - 32, 40 * Math.max(0, s.hp / s.maxHp), 5); }
 }
-// In the dark you see a sentry's eyes before anything else
-function drawSentryEyes(camX, camY, zoom) {
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (const s of G.world.temple.sentries) {
-        if (s.down) continue;
-        const sx = (s.x - camX) * zoom, sy = (s.y - camY) * zoom;
-        if (sx < -30 || sy < -30 || sx > viewW + 30 || sy > viewH + 30) continue;
-        const alert = G.time < s.alert, fx = Math.cos(s.a), fy = Math.sin(s.a);
-        for (const side of [-1, 1]) {
-            const ex = sx + (fx * 8.5 - fy * 3.5 * side) * zoom, ey = sy + (fy * 8.5 + fx * 3.5 * side) * zoom;
-            ctx.fillStyle = alert ? 'rgba(255,60,40,0.35)' : 'rgba(255,170,60,0.18)'; ctx.beginPath(); ctx.arc(ex, ey, Math.max(3, 6 * zoom), 0, TAU); ctx.fill();
-            ctx.fillStyle = alert ? 'rgba(255,120,90,0.95)' : 'rgba(255,200,120,0.6)'; ctx.beginPath(); ctx.arc(ex, ey, Math.max(1.2, 2 * zoom), 0, TAU); ctx.fill();
-        }
-    }
-    ctx.restore();
-}
 // How dark it is: pitch black inside the temple (fading in over the first few metres past the walls)
 function templeDarkness() {
     const Wt = G.world.temple, x = G.cam.x, y = G.cam.y;
@@ -5570,7 +5554,7 @@ function lowerAmbush(t) {
 function updateTemple(dt) {
     const T2 = G.temple, Wt = G.world.temple, I = T2.idol, p = G.player, now = G.time;
     // (the traps sorted by where they are, so each explorer only checks the ones close by; the blades slide about so they're kept apart)
-    if (!Wt.tgrid) { Wt.tgrid = new Grid(256, 0); Wt.blades = []; for (const t of Wt.traps) if (t.kind === 'blade') Wt.blades.push(t); else Wt.tgrid.insert(t); }
+    templeGrids();
     if (T2.queue.length) { const due = T2.queue.filter(q => now >= q.at); T2.queue = T2.queue.filter(q => now < q.at); for (const q of due) templeRespawn(q.f); }
     for (const sp of T2.spots) {
         if (sp.loot && !sp.loot.gone) continue;
@@ -5944,10 +5928,30 @@ function drawVine(v) {
     for (let k = 1; k < pts.length; k += 2) { const [x, y] = pts[k], a = v.a + (k % 4 ? 1.2 : -1.2); ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * 5, y + Math.sin(a) * 5, 5, 2.6, a, 0, TAU); ctx.fill(); }
 }
 // Drawing: the jungle floor, the temple's stone floor, and every trap and secret
-function drawTempleGround(L, T, R, B) {
-    const Wt = G.world.temple, W = TEMPLE.W, now = performance.now() / 1000;
-    ctx.fillStyle = SPR.grass; ctx.fillRect(0, 0, W, W);
-    G.world.decorGrid.query((L + R) / 2, (T + B) / 2, Math.hypot(R - L, B - T) / 2, d => { const s = 128 * d.s; ctx.drawImage(SPR.patches[d.spr], d.x - s, d.y - s, s * 2, s * 2); });
+// The temple's ground never changes (jungle, paths, stone floor, carved symbols, vines on the floor), so it's painted
+// once into tiles that get reused every frame, instead of drawing tens of thousands of vines and symbols each time
+const TT = { size: 512, scale: 0.75, keep: 80 };
+function templeGrids() {
+    const Wt = G.world.temple;
+    if (Wt.sGrid) return;
+    const { ox, oy, size } = Wt;
+    Wt.sGrid = new Grid(256, 0); Wt.vGrid = new Grid(256, 0);
+    for (const g2 of Wt.glyphs) Wt.sGrid.insert(g2);
+    for (const v of Wt.vines) {
+        if (v.thick >= 0.9) Wt.vGrid.insert(v);
+        else if (v.x > ox && v.x < ox + size && v.y > oy && v.y < oy + size) Wt.sGrid.insert(v);
+    }
+    Wt.tgrid = new Grid(256, 0); Wt.blades = [];
+    for (const t of Wt.traps) if (t.kind === 'blade') Wt.blades.push(t); else Wt.tgrid.insert(t);
+}
+function bakeTempleTile(tx, ty) {
+    const Wt = G.world.temple, W = TEMPLE.W, S = TT.size, [c, g] = makeCanvas(S * TT.scale, S * TT.scale);
+    g.scale(TT.scale, TT.scale); g.translate(-tx * S, -ty * S);
+    const L = tx * S, T = ty * S, R = L + S, B = T + S, prev = ctx;
+    ctx = g;
+    try {
+    ctx.fillStyle = SPR.grass; ctx.fillRect(L, T, S, S);
+    G.world.decorGrid.query((L + R) / 2, (T + B) / 2, Math.hypot(R - L, B - T) / 2 + 200, d => { const s = 128 * d.s; ctx.drawImage(SPR.patches[d.spr], d.x - s, d.y - s, s * 2, s * 2); });
     ctx.fillStyle = 'rgba(10,40,10,0.28)'; ctx.fillRect(L, T, R - L, B - T);
     // dirt paths
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -5965,11 +5969,37 @@ function drawTempleGround(L, T, R, B) {
     const m = (Wt.n - 1) / 2, cx0 = ox + (m - 1) * cs, cy0 = oy + (m - 1) * cs;
     ctx.fillStyle = 'rgba(220,180,80,0.25)'; ctx.fillRect(cx0, cy0, cs * 3, cs * 3);
     ctx.strokeStyle = 'rgba(255,209,102,0.35)'; ctx.lineWidth = 6; ctx.strokeRect(cx0 + 30, cy0 + 30, cs * 3 - 60, cs * 3 - 60);
-    for (const g2 of Wt.glyphs) if (g2.x > L - 30 && g2.x < R + 30 && g2.y > T - 30 && g2.y < B + 30) drawGlyph(g2.x, g2.y, g2.glyph, g2.rot, g2.s, 'rgba(58,44,26,0.45)');
+    // carved symbols and the vines creeping over the floor
+    Wt.sGrid.query((L + R) / 2, (T + B) / 2, S / 2 + 230, o => { if (o.len === undefined) drawGlyph(o.x, o.y, o.glyph, o.rot, o.s, 'rgba(58,44,26,0.45)'); else drawVine(o); });
+    const a = Wt.altar;
+    ctx.fillStyle = '#6e5a3a'; ctx.fillRect(a.x - 56, a.y - 56, 112, 112); ctx.fillStyle = '#8a7450'; ctx.fillRect(a.x - 44, a.y - 44, 88, 88);
+    } finally { ctx = prev; }
+    return c;
+}
+function drawTempleGround(L, T, R, B) {
+    const Wt = G.world.temple, W = TEMPLE.W, now = performance.now() / 1000;
+    templeGrids();
+    const S = TT.size, tiles = Wt.tiles || (Wt.tiles = new Map());
+    for (let tx = Math.max(0, Math.floor(L / S)); tx <= Math.min(Math.floor(W / S), Math.floor(R / S)); tx++) {
+        for (let ty = Math.max(0, Math.floor(T / S)); ty <= Math.min(Math.floor(W / S), Math.floor(B / S)); ty++) {
+            const key = tx * 4096 + ty;
+            let c = tiles.get(key);
+            if (c) tiles.delete(key); else c = bakeTempleTile(tx, ty);
+            tiles.set(key, c);
+            ctx.drawImage(c, tx * S, ty * S, S, S);
+        }
+    }
+    // (and get one tile just off screen ready each frame, so walking along never has to paint several at once)
+    const tx0 = Math.floor(L / S) - 1, tx1 = Math.floor(R / S) + 1, ty0 = Math.floor(T / S) - 1, ty1 = Math.floor(B / S) + 1;
+    ahead: for (let tx = Math.max(0, tx0); tx <= Math.min(Math.floor(W / S), tx1); tx++) for (let ty = Math.max(0, ty0); ty <= Math.min(Math.floor(W / S), ty1); ty++) {
+        const key = tx * 4096 + ty;
+        if (!tiles.has(key)) { tiles.set(key, bakeTempleTile(tx, ty)); break ahead; }
+    }
+    while (tiles.size > TT.keep) tiles.delete(tiles.keys().next().value);
+    const { ox, oy, size } = Wt;
     // switches look like every other symbol, until you're standing right by one
     const pl = G.player;
     for (const w of Wt.switches) if (inView(w.x, w.y, 40)) { const close = pl && Math.hypot(pl.x - w.x, pl.y - w.y) < 30 && !w.wall.open; drawGlyph(w.x, w.y, w.glyph, w.rot, 18, close ? `rgba(255,209,102,${0.6 + Math.sin(now * 6) * 0.3})` : 'rgba(58,44,26,0.5)'); }
-    for (const v of Wt.vines) if (v.x > ox && v.x < ox + size && v.y > oy && v.y < oy + size && v.x > L - 200 && v.x < R + 200 && v.y > T - 200 && v.y < B + 200 && v.thick < 0.9) drawVine(v);
     // camps
     for (const t of [0, 1]) {
         const c = Wt.camps[t], col = t ? '255,75,75' : '61,139,255';
@@ -5983,7 +6013,8 @@ function drawTempleGround(L, T, R, B) {
     const nowMs = G.time, me = G.player;
     // how well you can make a hidden thing out: nothing from afar, faintly as you get close
     const seeK = (x, y, R) => me && !me.dead ? clamp(1 - Math.hypot(me.x - x, me.y - y) / R, 0, 1) : 0;
-    for (const t of Wt.traps) {
+    const vis = []; Wt.tgrid.query((L + R) / 2, (T + B) / 2, Math.hypot(R - L, B - T) / 2 + 200, t => vis.push(t));
+    for (const t of vis) {
         if (!inView(t.x, t.y, 200)) continue;
         switch (t.kind) {
             case 'pit':
@@ -6064,9 +6095,6 @@ function drawTempleGround(L, T, R, B) {
         if (!c.full || !inView(c.x, c.y, 60)) continue;
         ctx.strokeStyle = `rgba(110,70,30,${0.12 + seeK(c.x, c.y, 200) * 0.4})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(c.x - 16, c.y - 16); ctx.lineTo(c.x + 16, c.y + 16); ctx.moveTo(c.x + 16, c.y - 16); ctx.lineTo(c.x - 16, c.y + 16); ctx.stroke();
     }
-    // The altar
-    const a = Wt.altar;
-    if (inView(a.x, a.y, 120)) { ctx.fillStyle = '#6e5a3a'; ctx.fillRect(a.x - 56, a.y - 56, 112, 112); ctx.fillStyle = '#8a7450'; ctx.fillRect(a.x - 44, a.y - 44, 88, 88); }
 }
 // Over the walls: cracks on the secret ones (easier to see close up), the swinging axes, boulders and the idol
 function drawTempleProps(now) {
@@ -6088,7 +6116,7 @@ function drawTempleProps(now) {
     }
     // Vines on the walls and through the jungle (over the walls, under the people)
     const camL = G.cam.x - viewW / 2 / G.zoom - 200, camR = G.cam.x + viewW / 2 / G.zoom + 200, camT = G.cam.y - viewH / 2 / G.zoom - 200, camB = G.cam.y + viewH / 2 / G.zoom + 200;
-    for (const v of Wt.vines) if (v.thick >= 0.9 && v.x > camL && v.x < camR && v.y > camT && v.y < camB) drawVine(v);
+    Wt.vGrid.query(G.cam.x, G.cam.y, Math.max(camR - camL, camB - camT) / 2 + 10, v => { if (v.x > camL && v.x < camR && v.y > camT && v.y < camB) drawVine(v); });
     // Walls about to move: dust trickling off them and a dark red edge
     if (T2 && T2.next) for (const o of T2.next) {
         if (!inView(o.x, o.y, 120)) continue;
@@ -6096,7 +6124,8 @@ function drawTempleProps(now) {
         else { ctx.fillStyle = `rgba(140,30,20,${0.18 + Math.sin(now * 12) * 0.1})`; ctx.fillRect(o.x - o.hw, o.y - o.hh, o.hw * 2, o.hh * 2); }
         if (Math.random() < 0.3) G.particles.push({ type: 'smoke', x: o.x + rand(-o.hw, o.hw), y: o.y + rand(-o.hh, o.hh), vx: 0, vy: 0, life: 0.6, max: 0.6, size: rand(4, 8), color: '190,170,130' });
     }
-    for (const t of Wt.traps) {
+    const vis = []; Wt.tgrid.query(G.cam.x, G.cam.y, Math.max(camR - camL, camB - camT) / 2 + 300, t => vis.push(t)); vis.push(...Wt.blades);
+    for (const t of vis) {
         if (t.kind !== 'axe' || !inView(t.x, t.y, 200)) continue;
         const sw = Math.sin(G.time / 420 + t.ph), hx = t.x + t.ax * sw * t.len, hy = t.y + t.ay * sw * t.len;
         // the chain from the ceiling beam, and the blade
@@ -6108,7 +6137,7 @@ function drawTempleProps(now) {
         ctx.fillStyle = '#7a808a'; ctx.fillRect(-20, 4, 40, 6);
         ctx.restore();
     }
-    for (const t of Wt.traps) {
+    for (const t of vis) {
         if (!inView(t.x, t.y, 260)) continue;
         switch (t.kind) {
             case 'blade': {
@@ -12243,6 +12272,9 @@ function drawLighting(camX, camY, zoom) {
         const I = G.temple.idol;
         light(I.x, I.y, 320, 0.8);
         for (const f of G.fighters) if (!f.dead && held(f) === 'Torch') light(f.x, f.y, 420 * (0.93 + Math.sin(G.time / 80 + f.x) * 0.07), 0.9);
+        // a sentry's eyes shine out of the dark (brighter once it has seen you)
+        const vw = viewW / zoom / 2 + 40, vh = viewH / zoom / 2 + 40;
+        for (const q of G.world.temple.sentries) if (!q.down && Math.abs(q.x - G.cam.x) < vw && Math.abs(q.y - G.cam.y) < vh) light(q.x + Math.cos(q.a) * 9, q.y + Math.sin(q.a) * 9, G.time < q.alert ? 26 : 18, G.time < q.alert ? 1 : 0.75);
     }
     if (G.world.glows) for (const q of G.world.glows) light(q.x, q.y, q.lava ? q.r * 3.2 : q.r * 6, q.lava ? 0.9 : 0.75);
     for (const q of G.particles) {
@@ -12252,7 +12284,6 @@ function drawLighting(camX, camY, zoom) {
     ctx.drawImage(lightCv, 0, 0, viewW, viewH);
     drawHotGlow(hot, camX, camY, zoom, dark);
     if (G.zombies && dark > 0.9) drawZombieEyes(camX, camY, zoom);
-    if (G.temple && G.world.temple && dark > 0.3) drawSentryEyes(camX, camY, zoom);
 }
 // In the dark, the zombies close by give themselves away: two glowing eyes
 function drawZombieEyes(camX, camY, zoom) {
