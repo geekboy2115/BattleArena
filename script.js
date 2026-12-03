@@ -5022,11 +5022,11 @@ function generateTemple() {
     const secrets = [];
     const inner = [...Object.values(walls.e), ...Object.values(walls.s)].filter(o => { const [i, j] = o.cell; return !inCenter(i, j) && !(o.cell[2] === 'e' ? inCenter(i + 1, j) : inCenter(i, j + 1)); });
     const pool = shuffle(inner);
-    // Cracked walls (F opens them), some of them hidden behind vines
-    for (const o of pool.splice(0, sc(110))) { o.secret = true; o.open = false; o.vines = Math.random() < 0.5; secrets.push(o); }
+    // Cracked walls (F opens them)
+    for (const o of pool.splice(0, sc(110))) { o.secret = true; o.open = false; secrets.push(o); }
     // Hidden walls with no crack at all: only a symbol switch somewhere close by opens them
     const switched = pool.splice(0, sc(28));
-    for (const o of switched) { o.secret = true; o.hiddenSecret = true; o.open = false; o.vines = Math.random() < 0.4; secrets.push(o); }
+    for (const o of switched) { o.secret = true; o.hiddenSecret = true; o.open = false; secrets.push(o); }
     // Moving walls: some stand now and will slide away, others are gaps now that a wall will slide across
     const movers = [];
     for (const o of pool.splice(0, sc(40))) { o.mover = true; o.up = true; movers.push(o); }
@@ -5224,18 +5224,6 @@ function generateTemple() {
         o.tunnel = { a: { x: (near.x + o.x) / 2, y: (near.y + o.y) / 2, glyph: randInt(0, 6), rot: rand(0, TAU) }, b: { x: far.x - 40, y: far.y - 40, glyph: randInt(0, 6), rot: rand(0, TAU) }, behind: true };
     }
     for (const ps of passages) for (const h of [ps.a, ps.b]) { h.glyph = randInt(0, 6); h.rot = rand(0, TAU); }
-    // Vines: hanging down the temple walls, creeping across the floor, and all through the jungle
-    const vines = [];
-    for (const o of obstacles) if (o.temple && (o.vines || Math.random() < 0.7)) {
-        const long = o.hw > o.hh, L2 = (long ? o.hw : o.hh) * 2, nV = Math.max(1, Math.round(L2 / 90));
-        for (let k = 0; k < nV; k++) { const t = (k + 0.5) / nV - 0.5; vines.push({ x: long ? o.x + t * L2 : o.x + rand(-6, 6), y: long ? o.y + rand(-6, 6) : o.y + t * L2, a: long ? Math.PI / 2 + rand(-0.4, 0.4) : rand(-0.4, 0.4) + (Math.random() < 0.5 ? 0 : Math.PI), len: rand(40, o.vines ? 110 : 80), seed: Math.random() * 100, thick: o.vines ? 1 : 0.7 }); }
-    }
-    for (const o of secrets) if (o.vines) for (let k = 0; k < 5; k++) vines.push({ x: o.x + rand(-o.hw, o.hw), y: o.y + rand(-o.hh, o.hh), a: rand(0, TAU), len: rand(50, 90), seed: Math.random() * 100, thick: 1.2 });
-    for (let k = 0; k < sc(1300); k++) vines.push({ x: ox + rand(0, size), y: oy + rand(0, size), a: rand(0, TAU), len: rand(60, 170), seed: Math.random() * 100, thick: 0.8 });
-    // (vines creep over traps and hatches too, so they're even harder to spot)
-    for (const t of traps) if (Math.random() < 0.55) for (let k = 0; k < 2; k++) vines.push({ x: t.x + rand(-50, 50), y: t.y + rand(-50, 50), a: rand(0, TAU), len: rand(60, 120), seed: Math.random() * 100, thick: 0.85 });
-    for (const ps of passages) for (const h of [ps.a, ps.b]) if (Math.random() < 0.6) vines.push({ x: h.x + rand(-30, 30), y: h.y + rand(-30, 30), a: rand(0, TAU), len: rand(50, 90), seed: Math.random() * 100, thick: 0.85 });
-    for (let k = 0; k < 1500 * W * W / 81e6; k++) { const x = rand(150, W - 150), y = rand(150, W - 150); if (!inTemple(x, y, 40)) vines.push({ x, y, a: rand(0, TAU), len: rand(80, 200), seed: Math.random() * 100, thick: 1 }); }
     // The map picture
     const [mm, g] = makeCanvas(200, 200), k2 = 200 / W;
     g.fillStyle = '#2f5a28'; g.fillRect(0, 0, 200, 200);
@@ -5248,7 +5236,7 @@ function generateTemple() {
     const decorGrid = new Grid(512, 900);
     for (const d of decor) decorGrid.insert(d);
     return { obstacles, grid, decorGrid, buildings: [], biomes: [], roads: [], lootSpots, minimap: mm, city: null, stairs: [], floor: null, terrain: 'temple',
-        temple: { ox, oy, size, n, cs, east, south, secrets, traps, passages, spots, camps, ents, paths, chests, switches, glyphs, vines, movers, sentries, altar: { x: W / 2, y: W / 2 } } };
+        temple: { ox, oy, size, n, cs, east, south, secrets, traps, passages, spots, camps, ents, paths, chests, switches, glyphs, movers, sentries, altar: { x: W / 2, y: W / 2 } } };
 }
 function setupTemple(setup) {
     const Wt = G.world.temple, T2 = G.temple = {
@@ -5916,31 +5904,16 @@ function drawGlyph(x, y, kind, rot, s, col) {
     }
     ctx.stroke(); ctx.restore();
 }
-// A vine: a wavy green stem with leaves
-function drawVine(v) {
-    const n2 = Math.max(4, Math.round(v.len / 14)), ux = Math.cos(v.a), uy = Math.sin(v.a);
-    ctx.strokeStyle = `rgba(48,92,34,${0.55 + v.thick * 0.3})`; ctx.lineWidth = 2.5 * v.thick + 1; ctx.lineCap = 'round';
-    ctx.beginPath();
-    const pts = [];
-    for (let k = 0; k <= n2; k++) { const t = k / n2, w = Math.sin(t * 6 + v.seed) * 7; const x = v.x + ux * v.len * t - uy * w, y = v.y + uy * v.len * t + ux * w; pts.push([x, y]); ctx.lineTo(x, y); }
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(70,128,46,0.85)';
-    for (let k = 1; k < pts.length; k += 2) { const [x, y] = pts[k], a = v.a + (k % 4 ? 1.2 : -1.2); ctx.beginPath(); ctx.ellipse(x + Math.cos(a) * 5, y + Math.sin(a) * 5, 5, 2.6, a, 0, TAU); ctx.fill(); }
-}
 // Drawing: the jungle floor, the temple's stone floor, and every trap and secret
-// The temple's ground never changes (jungle, paths, stone floor, carved symbols, vines on the floor), so it's painted
-// once into tiles that get reused every frame, instead of drawing tens of thousands of vines and symbols each time
-const TT = { size: 512, scale: 0.75, keep: 80 };
+// The temple's ground never changes (jungle, paths, stone floor, carved symbols), so it's painted
+// once into tiles that get reused every frame, instead of drawing thousands of symbols each time
+const TT = { size: 512, scale: 0.5, keep: 48 };
 function templeGrids() {
     const Wt = G.world.temple;
     if (Wt.sGrid) return;
     const { ox, oy, size } = Wt;
-    Wt.sGrid = new Grid(256, 0); Wt.vGrid = new Grid(256, 0);
+    Wt.sGrid = new Grid(256, 0);
     for (const g2 of Wt.glyphs) Wt.sGrid.insert(g2);
-    for (const v of Wt.vines) {
-        if (v.thick >= 0.9) Wt.vGrid.insert(v);
-        else if (v.x > ox && v.x < ox + size && v.y > oy && v.y < oy + size) Wt.sGrid.insert(v);
-    }
     Wt.tgrid = new Grid(256, 0); Wt.blades = [];
     for (const t of Wt.traps) if (t.kind === 'blade') Wt.blades.push(t); else Wt.tgrid.insert(t);
 }
@@ -5969,8 +5942,8 @@ function bakeTempleTile(tx, ty) {
     const m = (Wt.n - 1) / 2, cx0 = ox + (m - 1) * cs, cy0 = oy + (m - 1) * cs;
     ctx.fillStyle = 'rgba(220,180,80,0.25)'; ctx.fillRect(cx0, cy0, cs * 3, cs * 3);
     ctx.strokeStyle = 'rgba(255,209,102,0.35)'; ctx.lineWidth = 6; ctx.strokeRect(cx0 + 30, cy0 + 30, cs * 3 - 60, cs * 3 - 60);
-    // carved symbols and the vines creeping over the floor
-    Wt.sGrid.query((L + R) / 2, (T + B) / 2, S / 2 + 230, o => { if (o.len === undefined) drawGlyph(o.x, o.y, o.glyph, o.rot, o.s, 'rgba(58,44,26,0.45)'); else drawVine(o); });
+    // carved symbols
+    Wt.sGrid.query((L + R) / 2, (T + B) / 2, S / 2 + 230, o => drawGlyph(o.x, o.y, o.glyph, o.rot, o.s, 'rgba(58,44,26,0.45)'));
     const a = Wt.altar;
     ctx.fillStyle = '#6e5a3a'; ctx.fillRect(a.x - 56, a.y - 56, 112, 112); ctx.fillStyle = '#8a7450'; ctx.fillRect(a.x - 44, a.y - 44, 88, 88);
     } finally { ctx = prev; }
@@ -6101,7 +6074,7 @@ function drawTempleProps(now) {
     const Wt = G.world.temple, T2 = G.temple, p = G.player;
     for (const o of Wt.secrets) {
         if (o.open || o.hiddenSecret || !inView(o.x, o.y, 160)) continue;
-        const dd = p ? Math.hypot(p.x - o.x, p.y - o.y) - Math.max(o.hw, o.hh) : 1e9, see = o.vines ? 22 : 55;
+        const dd = p ? Math.hypot(p.x - o.x, p.y - o.y) - Math.max(o.hw, o.hh) : 1e9, see = 55;
         if (dd > see) continue;
         const near = dd < see * 0.5;
         ctx.strokeStyle = `rgba(40,28,14,${near ? 0.8 : 0.4})`; ctx.lineWidth = near ? 2.2 : 1.4;
@@ -6116,7 +6089,6 @@ function drawTempleProps(now) {
     }
     // Vines on the walls and through the jungle (over the walls, under the people)
     const camL = G.cam.x - viewW / 2 / G.zoom - 200, camR = G.cam.x + viewW / 2 / G.zoom + 200, camT = G.cam.y - viewH / 2 / G.zoom - 200, camB = G.cam.y + viewH / 2 / G.zoom + 200;
-    Wt.vGrid.query(G.cam.x, G.cam.y, Math.max(camR - camL, camB - camT) / 2 + 10, v => { if (v.x > camL && v.x < camR && v.y > camT && v.y < camB) drawVine(v); });
     // Walls about to move: dust trickling off them and a dark red edge
     if (T2 && T2.next) for (const o of T2.next) {
         if (!inView(o.x, o.y, 120)) continue;
