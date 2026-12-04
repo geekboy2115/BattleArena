@@ -4668,7 +4668,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -4761,11 +4761,11 @@ function newState(mode, setup) {
     } else {
         if (mode === 'playing') addPlayer(findSpawn(null, 0), null);
         const avoid = G.player ? [G.player] : null;
-        if (G.player && (zombies || ghostMode)) G.player.team = 0;
+        if (G.player && (zombies || ghostMode || disaster)) G.player.team = 0;
         for (let i = 0; i < cpuCount; i++) {
             const s = findSpawn(avoid, 600);
             const same = zombies || ghostMode;
-            const b = createFighter(s.x, s.y, { name: botName(i), color: same ? SURVIVOR_COLOR : pick(BOT_COLORS), team: same ? 0 : null });
+            const b = createFighter(s.x, s.y, { name: botName(i), color: same ? SURVIVOR_COLOR : pick(BOT_COLORS), team: same || disaster ? 0 : null });
             if (G.epic) b.chasesDrops = Math.random() < 0.8;
             G.fighters.push(b);
         }
@@ -7210,7 +7210,7 @@ function updateOutbreak(dt) {
         if (f.dead) continue;
         if (G.zombies) {
             if (f.zombie) { b++; f.hp = Math.min(f.maxHp, f.hp + ZOMBIE.regen * dt); } else a++;
-        } else if (f.soldier) b++;
+        } else if (f.soldier || f.infected) b++;
         else {
             if (!f.sailor) a++;
             // Out of the fight for a while, the group patches itself up
@@ -7222,7 +7222,14 @@ function updateOutbreak(dt) {
     G.sides = { a, b };
     if (G.mode !== 'playing' || G.result) return;
     const p = G.player;
-    if (G.zombies && (a === 0 || b === 0)) {
+    if (G.disaster && G.disaster.alerted && (a === 0 || parasitesLeft() === 0)) {
+        // Disaster: everyone's one team. Wipe out every parasite to win; if they take everyone over, it's over
+        // (if a parasite has you, you're on their side now)
+        const saved = a > 0, won = p.infected ? !saved : saved;
+        G.result = { won, place: 1, title: saved ? 'OUTBREAK STOPPED!' : 'THE PARASITES TOOK OVER', sub: saved ? `Every parasite is dead. ${a} survivor${a === 1 ? '' : 's'} made it.` : 'Every last person in the city is infected.' };
+        G.overAt = G.time + 2400;
+        if (won) startVictory(G.result.sub);
+    } else if (G.zombies && (a === 0 || b === 0)) {
         // You're on whichever side you're on now: the horde can win with you in it
         const zombieWin = a === 0;
         G.result = { won: true, place: 1, title: zombieWin ? 'THE HORDE WINS' : 'SURVIVED!', sub: zombieWin ? 'Every last survivor has been turned.' : 'The last zombie is down. The outbreak is over.' };
@@ -8412,6 +8419,10 @@ function killFighter(t, killer, weapon) {
         t.cook = null;
         if (left > 0) launchThrowable(t, t.x + Math.cos(t.angle) * 60, t.y + Math.sin(t.angle) * 60, key, left);
     }
+    // Disaster: a parasite (or someone it already controls) doesn't kill you: it takes over your body
+    if (G.disaster && !t.infected && killer && (killer.kind === 'parasite' || killer.infected)) { infectFighter(t, killer.kind === 'parasite' ? killer : null, killer); return; }
+    // ...and when someone infected is killed, the parasite climbs back out to find another body
+    if (t.infected) releaseParasite(t, killer);
     // Zombies: survivors don't die, they turn. Zombies that go down stay down.
     if (G.zombies && !t.zombie) {
         if (killer && killer !== t) killer.kills++;
@@ -8988,7 +8999,7 @@ function botThink(b) {
         if (car.state === 'drive' && d < bestD && lineOfSight(b, car)) { bestD = d; enemy = car.gunner; }
     }
     // Disaster: a parasite close by comes first
-    if (G.disaster) { const a = nearestAnimal(b, 650); if (a && (!enemy || dist(b, a) < bestD + 200)) { enemy = a; bestD = dist(b, a); } }
+    if (G.disaster && !b.infected) { const a = nearestAnimal(b, 900); if (a && (!enemy || dist(b, a) < bestD + 200)) { enemy = a; bestD = dist(b, a); } }
     // Survival: a hungry bot with nobody to fight goes hunting
     if (!enemy && G.survival && b.hunger < 70) { const a = nearestAnimal(b, 700); if (a) { enemy = a; bestD = dist(b, a); } }
     // Survival: rest when worn out, drink when thirsty (a bucket, or walk to the nearest pond)
@@ -11095,6 +11106,7 @@ function animalTarget() { return Math.round(clamp(40 + G.cpuCount * 0.4, 40, 160
 
 function addAnimal(kind, x, y) {
     const A = ANIMALS[kind];
+    if (kind === 'parasite') { const a = addAnimal('wolf', x, y); Object.assign(a, { kind, name: 'Parasite', color: A.color, form: pick(['spider', 'snake', 'blob']), trail: [], step: 0 }); return a; }
     const a = { animal: true, kind, name: A.name, team: 'animal', x, y, vx: 0, vy: 0, r: A.r, hp: A.hp, maxHp: A.hp, armor: 0, dead: false, hidden: false,
         heading: rand(0, TAU), mode: 'walk', timer: rand(1, 4), step: 0, hitAt: -9999, lastShot: -9999, lastHurt: -9999, kills: 0, biteAt: 0, angryUntil: 0, foe: null,
         buck: kind === 'deer' && Math.random() < 0.4, color: A.color };
@@ -11198,7 +11210,7 @@ function damageAnimal(a, amount, attacker) {
     a.hitAt = G.time;
     a.lastHurt = G.time;
     if (a.kind === 'parasite') {
-        if (a.contained) { a.hp += amount; return; }
+        if (a.contained || a.host) { a.hp += amount; return; }
         burst(a.x, a.y, 5, '#8a2a9a', 140, 'blood');
         if (attacker && attacker.isPlayer) G.hitMarker = 1;
         if (attacker && !attacker.animal) a.foe = attacker;
@@ -11228,7 +11240,7 @@ function killAnimal(a, by) {
 // click, with a kick to every shot), and now and then a bigger gun.
 // The Parasite: slimy creatures that crawl out and hunt anyone they can find. They grow slowly all the time, and a lot
 // every time they eat someone. A small one is quick and easy to kill; a big one is slow, tough and bites hard.
-const PARASITE = { start: 3, startR: 13, maxR: 120, grow: 0.25, eat: 10, hatch: 35000, max: 9, hpBase: 20, hpPer: 4.5, sense: 650 };
+const PARASITE = { start: 3, startR: 12, maxR: 120, grow: 0.2, eat: 9, hatch: 30000, hatches: 0, swarm: 150, pour: 45, max: 10, hpBase: 15, hpPer: 5.5, sense: 800 };
 ANIMALS.parasite = { name: 'Parasite', hp: 60, r: 13, walk: 90, run: 260, meat: 0, shy: 0, color: '#6b2a5e', weight: 0, bite: 8, hunter: true, aggro: 900 };
 const PISTOLS = { 'Pistol': true, 'Revolver': true, 'Dual Shock': true, 'Shock Pistol': true };
 const PISTOL_LOOT = ['Pistol', 'Pistol', 'Revolver', 'Dual Shock'];
@@ -11241,7 +11253,7 @@ function setupDisaster() {
         if (G.world.city) {
             // They're kept in tanks in a restricted lab in the middle of the city... for now
             const lab = buildLab();
-            for (const tk of lab.tanks) { const a = addAnimal('parasite', tk.x, tk.y); a.r = PARASITE.startR + rand(0, 5); a.maxHp = a.hp = PARASITE.hpBase + a.r * PARASITE.hpPer; a.pulse = rand(0, 10); a.ate = 0; a.seed = Math.random() * 100; a.contained = true; }
+            for (const tk of lab.tanks) { const a = addAnimal('parasite', tk.x, tk.y); a.r = PARASITE.startR + rand(0, 3); a.maxHp = a.hp = PARASITE.hpBase + a.r * PARASITE.hpPer; a.pulse = rand(0, 10); a.ate = 0; a.seed = Math.random() * 100; a.contained = true; }
         } else {
             for (let i = PARASITE.start + Math.floor(G.cpuCount / 40); i > 0; i--) { const a = spawnParasite(PARASITE.startR + rand(0, 6)); if (a) a.contained = true; }
         }
@@ -11285,10 +11297,66 @@ function buildLab() {
     w.lab = lab;
     return lab;
 }
+// The giant tower in the middle of the city: the lab is its ground floor. Seen from above it's a huge stepped glass
+// skyscraper, octagonal tiers rising to a spire with a blinking beacon, neon rings on every tier and searchlights
+// sweeping the sky. The roof fades away while you're inside so you can see the lab; in the alarm it all turns red.
+function drawTower(p) {
+    const lab = G.world.lab, { x0, y0, x1, y1, cx, cy } = lab;
+    const inside = p && p.x > x0 && p.x < x1 && p.y > y0 && p.y < y1;
+    lab.alpha = lerp(lab.alpha === undefined ? 1 : lab.alpha, inside ? 0.08 : 1, 0.15);
+    const A = lab.alpha, alarm = G.disaster && G.disaster.alarmUntil > G.time, blink = Math.sin(G.time / 110) > 0;
+    const glow = alarm ? (blink ? '#ff2a2a' : '#7a1010') : '#00e5ff', t = G.time / 1000;
+    const R0 = Math.max(x1 - x0, y1 - y0) / 2 + 75;
+    const oct = (r, ox = 0, oy = 0) => { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = Math.PI / 8 + i * TAU / 8; const x = cx + ox + Math.cos(a) * r, y = cy + oy + Math.sin(a) * r; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); } ctx.closePath(); };
+    ctx.save();
+    ctx.globalAlpha = A;
+    // its huge shadow across the city
+    ctx.fillStyle = 'rgba(5,5,15,0.4)'; oct(R0, 120, 160); ctx.fill();
+    // the tiers, each smaller and higher
+    const tiers = [[1, '#141c2a', '#1f2b3e'], [0.74, '#1b2536', '#2a3950'], [0.5, '#233046', '#34476a'], [0.3, '#2c3b55', '#40577f']];
+    for (const [k, c0, c1] of tiers) {
+        const r = R0 * k, sh = (1 - k) * 30;
+        ctx.fillStyle = 'rgba(0,0,0,0.35)'; oct(r, sh * 0.6, sh * 0.8); ctx.fill();
+        const g = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r); g.addColorStop(0, c1); g.addColorStop(1, c0);
+        ctx.fillStyle = g; oct(r); ctx.fill();
+        // glass panes
+        ctx.save(); oct(r); ctx.clip();
+        ctx.strokeStyle = 'rgba(140,200,255,0.12)'; ctx.lineWidth = 2; ctx.beginPath();
+        for (let x = cx - r; x < cx + r; x += 28) { ctx.moveTo(x, cy - r); ctx.lineTo(x, cy + r); }
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.fillRect(cx - r, cy - r, r * 0.8, r * 2);
+        ctx.restore();
+        // a neon ring round the tier
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = glow;
+        ctx.globalAlpha = A * 0.25; ctx.lineWidth = 12; oct(r - 4); ctx.stroke();
+        ctx.globalAlpha = A * 0.95; ctx.lineWidth = 3; oct(r - 4); ctx.stroke();
+        ctx.restore();
+    }
+    // the spire and its beacon
+    ctx.fillStyle = '#9aa8ba'; ctx.beginPath(); ctx.arc(cx, cy, R0 * 0.12, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#d9e2ec'; ctx.beginPath(); ctx.arc(cx - 4, cy - 4, R0 * 0.07, 0, TAU); ctx.fill();
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const bk = alarm ? (blink ? 1 : 0.2) : 0.5 + 0.5 * Math.sin(t * 3);
+    ctx.fillStyle = alarm ? `rgba(255,40,40,${0.5 * bk})` : `rgba(255,60,90,${0.4 * bk})`; ctx.beginPath(); ctx.arc(cx, cy, 34, 0, TAU); ctx.fill();
+    ctx.fillStyle = `rgba(255,220,220,${bk})`; ctx.beginPath(); ctx.arc(cx, cy, 7, 0, TAU); ctx.fill();
+    // searchlights sweeping round
+    for (let i = 0; i < 2; i++) {
+        const a = t * 0.6 + i * Math.PI, L2 = R0 * 2.6;
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, L2); g.addColorStop(0, alarm ? 'rgba(255,60,60,0.35)' : 'rgba(170,240,255,0.3)'); g.addColorStop(1, 'rgba(170,240,255,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, L2, a - 0.12, a + 0.12); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    // its name on the top tier
+    ctx.font = '700 30px "Black Ops One", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(5,8,20,0.8)'; ctx.strokeText('HELIX TOWER', cx, cy + R0 * 0.6);
+    ctx.fillStyle = alarm ? '#ff5050' : '#7ff3ff'; ctx.fillText('HELIX TOWER', cx, cy + R0 * 0.6);
+    ctx.restore();
+}
 // The alert: alarms, the blast doors open, the tanks shatter and the parasites get out
 function labBreach() {
     const D = G.disaster, lab = G.world.lab;
     D.alerted = true; D.alarmUntil = G.time + 9000; D.sirenAt = G.time;
+    D.swarmLeft = Math.max(0, PARASITE.swarm - G.animals.length); D.swarmAt = G.time + 400;
     D.nextHatch = G.time + PARASITE.hatch;
     if (lab) {
         for (const d of lab.doors) { G.world.grid.removeBox(d); G.world.obstacles.splice(G.world.obstacles.indexOf(d), 1); d.open = true; }
@@ -11301,7 +11369,7 @@ function labBreach() {
         if (lab) { const an = Math.atan2(lab.cy - a.y, lab.cx - a.x) + rand(-0.5, 0.5); a.x += Math.cos(an) * 62; a.y += Math.sin(an) * 62; a.heading = an; }
     }
     G.flash = 0.5; G.flashColor = '255,40,40';
-    if (G.mode === 'playing') showBanner('⚠ CONTAINMENT BREACH', true, 'The parasites have escaped the restricted lab! They grow every time they eat someone.');
+    if (G.mode === 'playing') showBanner('⚠ CONTAINMENT BREACH', true, 'The parasites have escaped the Helix Tower! Kill them all before they eat everyone.');
 }
 function spawnParasite(r) {
     let s = null;
@@ -11314,19 +11382,37 @@ function spawnParasite(r) {
     a.r = r; a.maxHp = a.hp = PARASITE.hpBase + r * PARASITE.hpPer; a.pulse = rand(0, 10); a.ate = 0; a.seed = Math.random() * 100;
     return a;
 }
+// Parasites still out there, plus the ones yet to hatch in the tower
+function parasitesLeft() {
+    const D = G.disaster;
+    let n = D.swarmLeft || 0;
+    for (const a of G.animals) if (!a.dead && a.kind === 'parasite') n++;
+    return n + (D.kind === 'parasite' && D.alerted ? Math.max(0, PARASITE.hatches - (D.hatched || 0)) : 0);
+}
 function updateDisaster(dt) {
     const D = G.disaster;
     if (D.kind === 'parasite' && !D.alerted && G.time >= D.alertAt) labBreach();
     // the siren wails while the alarm's on
     if (D.alarmUntil > G.time && G.time >= D.sirenAt) { D.sirenAt = G.time + 700; D.hi = !D.hi; Sound.tone(D.hi ? 880 : 620, 0.6, 'sawtooth', 0.05, D.hi ? 620 : 880); }
-    if (D.kind === 'parasite' && G.time >= D.nextHatch) {
-        D.nextHatch = G.time + PARASITE.hatch;
-        if (G.animals.filter(a => !a.dead).length < PARASITE.max && spawnParasite(PARASITE.startR) && G.mode === 'playing') addFloat(G.player ? G.player.x : 0, G.player ? G.player.y - 80 : 0, 'A new parasite has hatched in the lab', '#ff8ae0', true);
+    // the swarm pours out of the tower's doors, one after another
+    while (D.swarmLeft > 0 && G.time >= D.swarmAt) {
+        D.swarmLeft--; D.swarmAt += PARASITE.pour;
+        const lab = G.world.lab;
+        let x, y, an;
+        if (lab) { const d = pick(lab.doors); an = Math.atan2(d.y - lab.cy, d.x - lab.cx); x = d.x + Math.cos(an) * 30 + rand(-40, 40) * Math.abs(Math.sin(an)); y = d.y + Math.sin(an) * 30 + rand(-40, 40) * Math.abs(Math.cos(an)); }
+        else { const sp = findSpawn(null, 0); x = sp.x; y = sp.y; an = rand(0, TAU); }
+        const a = addAnimal('parasite', x, y);
+        a.r = PARASITE.startR + rand(-2, 3); a.maxHp = a.hp = PARASITE.hpBase + a.r * PARASITE.hpPer; a.pulse = rand(0, 10); a.ate = 0; a.seed = Math.random() * 100; a.heading = an + rand(-0.6, 0.6);
+    }
+    if (D.kind === 'parasite' && G.time >= D.nextHatch && (D.hatched || 0) < PARASITE.hatches) {
+        D.nextHatch = G.time + PARASITE.hatch; D.hatched = (D.hatched || 0) + 1;
+        if (spawnParasite(PARASITE.startR) && G.mode === 'playing') addFloat(G.player ? G.player.x : 0, G.player ? G.player.y - 80 : 0, 'A new parasite has hatched in the tower', '#ff8ae0', true);
     }
 }
 function updateParasite(a, dt) {
     const P = PARASITE, W = CONFIG.WORLD_SIZE;
     if (a.contained) { a.pulse += dt; a.heading += dt * 0.3; return; }  // (floating in its tank, waiting)
+    if (a.host) { if (a.host.dead || a.host.infected !== a) a.host = null; else { a.x = a.host.x; a.y = a.host.y; a.pulse += dt; a.heading = a.host.angle; return; } }  // (riding someone it controls)
     // Growing all the time (its health grows with it)
     a.r = Math.min(P.maxR, a.r + P.grow * dt);
     const want = P.hpBase + a.r * P.hpPer;
@@ -11334,27 +11420,27 @@ function updateParasite(a, dt) {
     a.pulse += dt * (1.5 + 40 / a.r);
     // Hunt whoever's closest (or whoever just shot it)
     let t = null, td = Infinity;
-    G.fgrid.query(a.x, a.y, P.sense + a.r * 3, f => { if (f.dead || f.car) return; const d = Math.hypot(f.x - a.x, f.y - a.y); if (d < td) { td = d; t = f; } });
-    if (a.foe && !a.foe.dead && !a.foe.car) { const d = Math.hypot(a.foe.x - a.x, a.foe.y - a.y); if (d < 900) { t = a.foe; td = d; } }
-    let speed = clamp(270 - a.r * 1.4, 105, 270);
+    G.fgrid.query(a.x, a.y, P.sense + a.r * 3, f => { if (f.dead || f.car || f.infected) return; const d = Math.hypot(f.x - a.x, f.y - a.y); if (d < td) { td = d; t = f; } });
+    if (a.foe && !a.foe.dead && !a.foe.car && !a.foe.infected) { const d = Math.hypot(a.foe.x - a.x, a.foe.y - a.y); if (d < 900) { t = a.foe; td = d; } }
+    let speed = clamp(370 - a.r * 1.2, 200, 370);
     if (t) {
         const want2 = Math.atan2(t.y - a.y, t.x - a.x);
-        a.heading += clamp(angleDiff(a.heading, want2), -4 * dt, 4 * dt);
+        if (td < 170 + a.r) speed *= 1.6;  // (close in: it lunges)
+        a.heading += clamp(angleDiff(a.heading, want2), -7 * dt, 7 * dt);
         if (td < a.r * 0.8 + t.r + 6) {
             // Got them: it latches on and feeds
             speed = 0;
             if (G.time >= a.biteAt) {
-                a.biteAt = G.time + 600; a.chompAt = G.time;
-                damage(t, 4 + a.r * 0.15, a, 'Parasite');
+                a.biteAt = G.time + 550; a.chompAt = G.time;
+                damage(t, 9 + a.r * 0.18, a, 'Parasite');
                 burst(t.x, t.y, 5, '#a3121e', 120, 'blood');
-                if (t.dead) parasiteEat(a, t);
             }
         }
     } else {
         // (nobody close: it sniffs out the nearest person anywhere and crawls their way)
         if (!a.prey || a.prey.dead || G.time >= (a.smellAt || 0)) {
             a.smellAt = G.time + 1500; a.prey = null; let bd = Infinity;
-            for (const f of G.fighters) if (!f.dead && !f.car) { const d = (f.x - a.x) ** 2 + (f.y - a.y) ** 2; if (d < bd) { bd = d; a.prey = f; } }
+            for (const f of G.fighters) if (!f.dead && !f.car && !f.infected) { const d = (f.x - a.x) ** 2 + (f.y - a.y) ** 2; if (d < bd) { bd = d; a.prey = f; } }
         }
         a.timer -= dt;
         if (a.prey) { const want2 = Math.atan2(a.prey.y - a.y, a.prey.x - a.x) + Math.sin(G.time / 900 + (a.seed || 0)) * 0.5; a.heading += clamp(angleDiff(a.heading, want2), -2 * dt, 2 * dt); speed *= 0.7; }
@@ -11363,7 +11449,46 @@ function updateParasite(a, dt) {
     // Crawl (it squeezes through gaps: only its core bumps into things)
     // (it squeezes through cracks, vents and under doors: walls don't stop it, only the edge of the world)
     if (speed) { a.x = clamp(a.x + Math.cos(a.heading) * speed * dt, 60, W - 60); a.y = clamp(a.y + Math.sin(a.heading) * speed * dt, 60, W - 60); }
+    a.step += speed * dt / Math.max(8, a.r) * 1.6;
+    // (a snake's body follows the path its head took)
+    if (a.form === 'snake') { const tr = a.trail, last = tr[0]; if (!last || Math.hypot(last.x - a.x, last.y - a.y) > a.r * 0.35) { tr.unshift({ x: a.x, y: a.y }); if (tr.length > 16) tr.pop(); } }
     a.vx = Math.cos(a.heading) * speed; a.vy = Math.sin(a.heading) * speed;
+}
+// A parasite takes over someone's body: they switch sides and fight for the parasites, with it riding on them.
+// (an infected person's victim gets a new little parasite of their own)
+function infectFighter(t, para, by) {
+    if (!para) {
+        para = addAnimal('parasite', t.x, t.y);
+        para.r = PARASITE.startR; para.maxHp = para.hp = PARASITE.hpBase + para.r * PARASITE.hpPer; para.pulse = rand(0, 10); para.ate = 0; para.seed = Math.random() * 100;
+    } else {
+        para.r = Math.min(PARASITE.maxR, para.r + PARASITE.eat);
+        para.maxHp = PARASITE.hpBase + para.r * PARASITE.hpPer; para.hp = para.maxHp;
+        para.ate++; para.eatAt = G.time;
+    }
+    para.host = t; para.prey = null; para.foe = null;
+    t.infected = para; t.team = 1;
+    t.hp = t.maxHp; t.hitFlash = 1; t.healing = null;
+    t.mode = 'wander'; t.target = t.goal = null; t.nextThink = G.time + 500;
+    if (by && by !== t) by.kills = (by.kills || 0) + 1;
+    burst(t.x, t.y, 14, '#8a2a9a', 220, 'blood');
+    if (inView(t.x, t.y, 100)) { G.particles.push({ type: 'ring', x: t.x, y: t.y, vx: 0, vy: 0, life: 0.5, max: 0.5, size: 60, color: '#d46ad0' }); addFloat(t.x, t.y - 50, 'INFECTED!', '#ff5ad1', true); }
+    Sound.tone(90, 0.4, 'sawtooth', 0.12 * Sound.volAt(t.x, t.y), 40);
+    if (G.mode !== 'demo') addKillfeed(t, by && by.kind === 'parasite' ? null : by, 'infected');
+    if (t.isPlayer && G.mode === 'playing') {
+        G.timeScale = 0.3; G.flash = 0.6; G.flashColor = '200,60,200';
+        showBanner('YOU HAVE BEEN INFECTED', true, 'A parasite controls your body now. Infect the survivors!');
+    }
+}
+// Someone infected was killed: the parasite crawls back out of them and goes looking for a new body
+function releaseParasite(t, killer) {
+    const a = t.infected;
+    t.infected = null;
+    if (!a || a.dead) return;
+    a.host = null; a.x = t.x; a.y = t.y; a.hp = a.maxHp;
+    a.foe = killer && !killer.animal && !killer.infected ? killer : null;
+    a.biteAt = G.time + 700;
+    burst(t.x, t.y, 12, '#8a2a9a', 200, 'blood');
+    if (inView(t.x, t.y, 100)) addFloat(t.x, t.y - 50, 'THE PARASITE CRAWLS OUT!', '#ff8ae0', true);
 }
 // It swallows the person whole and swells up
 function parasiteEat(a, t) {
@@ -11386,80 +11511,122 @@ function killParasite(a, by) {
 // Drawing a parasite: a pulsing purple blob with glowing veins and pustules, writhing tentacles all round, a cluster of
 // glowing yellow eyes and a mouth full of teeth that gapes open when it bites
 function drawParasite(a) {
-    const r = a.r, t = G.time / 1000, ph = a.pulse || 0, sd = a.seed || 0, hd = a.heading;
-    const chomp = clamp(1 - (G.time - (a.chompAt || -1e9)) / 350, 0, 1), swell = clamp(1 - (G.time - (a.eatAt || -1e9)) / 900, 0, 1);
-    const R0 = r * (1 + swell * 0.25);
+    const r = a.r, swell = clamp(1 - (G.time - (a.eatAt || -1e9)) / 900, 0, 1), R0 = r * (1 + swell * 0.25);
     ctx.save();
-    ctx.translate(a.x, a.y);
-    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(4, R0 * 0.35, R0 * 1.25, R0 * 0.55, 0, 0, TAU); ctx.fill();
-    // tentacles
-    const n = 6 + Math.floor(r / 10);
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (let i = 0; i < n; i++) {
-        const base = i / n * TAU + Math.sin(t * 0.6 + i + sd) * 0.25, len = R0 * (0.8 + 0.35 * Math.sin(i * 2.3 + sd));
-        ctx.beginPath();
-        for (let k = 0; k <= 6; k++) {
-            const q = k / 6, w = Math.sin(t * 5 + i * 1.7 + q * 4 + ph) * R0 * 0.22 * q, d = R0 * 0.75 + len * q;
-            const x = Math.cos(base) * d - Math.sin(base) * w, y = Math.sin(base) * d + Math.cos(base) * w;
-            k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-        }
-        ctx.strokeStyle = '#2a0a24'; ctx.lineWidth = Math.max(3, R0 * 0.2); ctx.stroke();
-        ctx.strokeStyle = '#7a2a6e'; ctx.lineWidth = Math.max(1.5, R0 * 0.12); ctx.stroke();
+    if (a.form === 'snake') drawParasiteSnake(a, R0);
+    else {
+        ctx.translate(a.x, a.y);
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(4, R0 * 0.35, R0 * 1.25, R0 * 0.55, 0, 0, TAU); ctx.fill();
+        if (a.form === 'spider') drawParasiteSpider(a, R0); else drawParasiteBlob(a, R0);
+        ctx.translate(-a.x, -a.y);
     }
-    // the body
+    // a flash when hit, and its health while it's hurt
+    if (G.time - a.hitAt < 120) { ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.arc(a.x, a.y, R0, 0, TAU); ctx.fill(); }
+    if (G.time - a.lastHurt < 2500) {
+        const w = Math.max(40, R0 * 1.4);
+        ctx.fillStyle = 'rgba(18,10,38,0.75)'; roundRect(ctx, a.x - w / 2 - 2, a.y - R0 - 26, w + 4, 9, 3); ctx.fill();
+        ctx.fillStyle = '#c95ad6'; ctx.fillRect(a.x - w / 2, a.y - R0 - 24, w * clamp(a.hp / a.maxHp, 0, 1), 5);
+    }
+    ctx.restore();
+}
+// glowing eyes in a little cluster at (x, y) facing hd
+function parasiteEyes(n, x, y, hd, size, col = '#ffe45a') {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < n; i++) {
+        const side = (i - (n - 1) / 2) * 0.5, ex = x + Math.cos(hd + Math.PI / 2) * side * size * 2.6, ey = y + Math.sin(hd + Math.PI / 2) * side * size * 2.6;
+        ctx.fillStyle = 'rgba(255,220,60,0.3)'; ctx.beginPath(); ctx.arc(ex, ey, size * 2, 0, TAU); ctx.fill();
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(ex, ey, size, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+}
+// A spider: a fat striped abdomen, a smaller head with fangs and a cluster of glowing eyes, eight jointed legs that scuttle
+function drawParasiteSpider(a, R) {
+    const hd = a.heading, st = a.step || 0, chomp = clamp(1 - (G.time - (a.chompAt || -1e9)) / 350, 0, 1);
+    ctx.rotate(hd);
+    // legs: four each side, bent at the knee, stepping in turn
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const sd of [-1, 1]) for (let i = 0; i < 4; i++) {
+        const base = -0.2 + i * 0.32, ph = st * 2 + i * 1.6 + (sd > 0 ? Math.PI : 0), swing = Math.sin(ph) * 0.28;
+        const hx = R * (0.25 - i * 0.18), hy = sd * R * 0.3;
+        const kneeA = sd * (1.1 + i * 0.15) + swing * sd - base * 0.3, kx = hx + Math.cos(kneeA - (i - 1.5) * 0.5 * sd) * R * 0.9, ky = hy + Math.sin(kneeA) * R * 0.9;
+        const fx = kx + Math.cos((i - 1.5) * 0.7 + swing) * R * 0.55 * (i < 2 ? 1 : -1), fy = ky + sd * R * 0.45;
+        ctx.strokeStyle = '#1a0614'; ctx.lineWidth = Math.max(2.5, R * 0.16);
+        ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(kx, ky); ctx.lineTo(fx, fy); ctx.stroke();
+        ctx.strokeStyle = '#5a1e50'; ctx.lineWidth = Math.max(1.2, R * 0.08);
+        ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(kx, ky); ctx.lineTo(fx, fy); ctx.stroke();
+    }
+    // abdomen with stripes
+    const g = ctx.createRadialGradient(-R * 0.65, -R * 0.2, R * 0.1, -R * 0.5, 0, R * 0.85);
+    g.addColorStop(0, '#a03a8a'); g.addColorStop(1, '#2e0a2a');
+    ctx.fillStyle = '#16040f'; ctx.beginPath(); ctx.ellipse(-R * 0.5, 0, R * 0.82, R * 0.66, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(-R * 0.5, 0, R * 0.76, R * 0.6, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,110,210,0.55)'; ctx.lineWidth = Math.max(1, R * 0.07);
+    for (const k of [-0.75, -0.45, -0.15]) { ctx.beginPath(); ctx.arc(R * k, 0, R * 0.45, Math.PI * 0.6, Math.PI * 1.4); ctx.stroke(); }
+    // head
+    ctx.fillStyle = '#16040f'; ctx.beginPath(); ctx.arc(R * 0.35, 0, R * 0.42, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#5e1a52'; ctx.beginPath(); ctx.arc(R * 0.35, 0, R * 0.36, 0, TAU); ctx.fill();
+    // fangs (they snap together when it bites)
+    ctx.fillStyle = '#f3ead8'; const fo = 0.25 - chomp * 0.15;
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(R * 0.62, sd * R * fo); ctx.lineTo(R * 0.95, sd * R * (fo - 0.05)); ctx.lineTo(R * 0.66, sd * R * (fo + 0.12)); ctx.fill(); }
+    ctx.rotate(-hd);
+    parasiteEyes(4, Math.cos(hd) * R * 0.45, Math.sin(hd) * R * 0.45, hd, Math.max(1.4, R * 0.07), '#ff4a4a');
+}
+// A snake: a long scaly body that follows its head's path, a diamond pattern down its back, a wide head with
+// glowing eyes, fangs and a flicking forked tongue
+function drawParasiteSnake(a, R) {
+    const tr = a.trail.length ? a.trail : [{ x: a.x, y: a.y }], pts = [{ x: a.x, y: a.y }, ...tr];
+    const t = G.time / 1000, chomp = clamp(1 - (G.time - (a.chompAt || -1e9)) / 350, 0, 1);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // shadow, then the body from the tail up
+    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = R * 0.9;
+    ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x + 4, q.y + 6) : ctx.moveTo(q.x + 4, q.y + 6)); ctx.stroke();
+    for (let i = pts.length - 1; i >= 0; i--) {
+        const q = pts[i], k = 1 - i / (pts.length + 2), w = R * (0.35 + 0.55 * k) * (1 + Math.sin(t * 6 + i) * 0.04);
+        ctx.fillStyle = '#18040f'; ctx.beginPath(); ctx.arc(q.x, q.y, w + 1.5, 0, TAU); ctx.fill();
+        ctx.fillStyle = i % 2 ? '#6e2262' : '#83307a'; ctx.beginPath(); ctx.arc(q.x, q.y, w, 0, TAU); ctx.fill();
+        if (i % 2 === 0 && i > 0) { ctx.fillStyle = 'rgba(255,120,220,0.5)'; ctx.beginPath(); ctx.moveTo(q.x, q.y - w * 0.5); ctx.lineTo(q.x + w * 0.4, q.y); ctx.lineTo(q.x, q.y + w * 0.5); ctx.lineTo(q.x - w * 0.4, q.y); ctx.closePath(); ctx.fill(); }
+    }
+    // the head
+    const hd = a.heading;
+    ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(hd);
+    if (Math.sin(t * 7 + (a.seed || 0)) > 0.3 || chomp > 0) {
+        ctx.strokeStyle = '#ff3a6a'; ctx.lineWidth = Math.max(1.2, R * 0.06);
+        const L = R * 1.4; ctx.beginPath(); ctx.moveTo(R * 0.8, 0); ctx.lineTo(L, 0); ctx.lineTo(L + R * 0.25, -R * 0.15); ctx.moveTo(L, 0); ctx.lineTo(L + R * 0.25, R * 0.15); ctx.stroke();
+    }
+    ctx.fillStyle = '#18040f'; ctx.beginPath(); ctx.ellipse(R * 0.2, 0, R * 0.95, R * 0.75, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#93368a'; ctx.beginPath(); ctx.ellipse(R * 0.2, 0, R * 0.88, R * 0.68, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#f3ead8';
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(R * 0.8, sd * R * 0.25); ctx.lineTo(R * (1.05 + chomp * 0.2), sd * R * 0.18); ctx.lineTo(R * 0.85, sd * R * 0.4); ctx.fill(); }
+    ctx.restore();
+    parasiteEyes(2, a.x + Math.cos(hd) * R * 0.45, a.y + Math.sin(hd) * R * 0.45, hd, Math.max(1.6, R * 0.12));
+}
+// A blob: a wobbling see-through lump of purple slime with things floating inside, a ring of eyes and a gaping mouth
+function drawParasiteBlob(a, R) {
+    const t = G.time / 1000, ph = a.pulse || 0, sd = a.seed || 0, hd = a.heading, chomp = clamp(1 - (G.time - (a.chompAt || -1e9)) / 350, 0, 1);
     const blob = (k0) => {
         ctx.beginPath();
-        for (let k = 0; k <= 20; k++) {
-            const an = k / 20 * TAU, rad = R0 * k0 * (1 + 0.07 * Math.sin(ph * 2 + k * 1.7 + sd) + 0.05 * Math.sin(t * 3 + k * 2.9));
+        for (let k = 0; k <= 14; k++) {
+            const an = k / 14 * TAU, rad = R * k0 * (1 + 0.1 * Math.sin(ph * 2 + k * 1.7 + sd) + 0.06 * Math.sin(t * 4 + k * 2.9)) * (1 + 0.1 * Math.cos(an - hd));
             k ? ctx.lineTo(Math.cos(an) * rad, Math.sin(an) * rad) : ctx.moveTo(Math.cos(an) * rad, Math.sin(an) * rad);
         }
         ctx.closePath();
     };
-    ctx.fillStyle = '#1e0618'; blob(1.06); ctx.fill();
-    const grd = ctx.createRadialGradient(-R0 * 0.3, -R0 * 0.35, R0 * 0.1, 0, 0, R0);
-    grd.addColorStop(0, '#d45aa8'); grd.addColorStop(0.45, '#7e2468'); grd.addColorStop(1, '#3a0c34');
-    ctx.fillStyle = grd; blob(1); ctx.fill();
-    // glowing veins
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = `rgba(255,110,210,${0.35 + 0.15 * Math.sin(ph * 3)})`; ctx.lineWidth = Math.max(1, R0 * 0.05);
-    for (let i = 0; i < 4; i++) {
-        const an = sd + i * 1.6; ctx.beginPath(); ctx.moveTo(Math.cos(an) * R0 * 0.2, Math.sin(an) * R0 * 0.2);
-        ctx.quadraticCurveTo(Math.cos(an + 0.6) * R0 * 0.6, Math.sin(an + 0.6) * R0 * 0.6, Math.cos(an + 0.2) * R0 * 0.9, Math.sin(an + 0.2) * R0 * 0.9); ctx.stroke();
-    }
-    ctx.restore();
-    // pustules
-    ctx.fillStyle = 'rgba(240,170,220,0.55)';
-    for (let i = 0; i < 5; i++) { const an = sd * 3 + i * 2.1, d = R0 * (0.35 + (i % 3) * 0.15); ctx.beginPath(); ctx.arc(Math.cos(an) * d, Math.sin(an) * d, R0 * 0.07 * (1 + 0.2 * Math.sin(ph * 4 + i)), 0, TAU); ctx.fill(); }
-    // mouth (toward where it's heading) with teeth
-    const mx = Math.cos(hd) * R0 * 0.42, my = Math.sin(hd) * R0 * 0.42, open = 0.35 + 0.15 * Math.sin(ph * 2) + chomp * 0.6;
-    ctx.save(); ctx.translate(mx, my); ctx.rotate(hd + Math.PI / 2);
-    ctx.fillStyle = '#16020e'; ctx.beginPath(); ctx.ellipse(0, 0, R0 * 0.34, R0 * 0.22 * open + 1, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#5a0a1e'; ctx.beginPath(); ctx.ellipse(0, R0 * 0.04 * open, R0 * 0.2, R0 * 0.1 * open, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(40,6,36,0.9)'; blob(1.06); ctx.fill();
+    const g = ctx.createRadialGradient(-R * 0.3, -R * 0.35, R * 0.1, 0, 0, R);
+    g.addColorStop(0, 'rgba(230,120,210,0.95)'); g.addColorStop(0.5, 'rgba(150,40,140,0.9)'); g.addColorStop(1, 'rgba(70,12,70,0.95)');
+    ctx.fillStyle = g; blob(1); ctx.fill();
+    // things floating inside the slime
+    ctx.fillStyle = 'rgba(40,8,30,0.45)';
+    for (let i = 0; i < 3; i++) { const an = sd + i * 2.1 + t * 0.3, d = R * 0.4; ctx.beginPath(); ctx.arc(Math.cos(an) * d, Math.sin(an) * d, R * 0.12, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); ctx.ellipse(-R * 0.35, -R * 0.4, R * 0.25, R * 0.13, -0.5, 0, TAU); ctx.fill();
+    // mouth
+    const open = 0.4 + chomp * 0.6;
+    ctx.save(); ctx.translate(Math.cos(hd) * R * 0.45, Math.sin(hd) * R * 0.45); ctx.rotate(hd + Math.PI / 2);
+    ctx.fillStyle = '#16020e'; ctx.beginPath(); ctx.ellipse(0, 0, R * 0.3, R * 0.18 * open + 1, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = '#f3ead8';
-    for (let i = -3; i <= 3; i++) {
-        const tx = i * R0 * 0.09, h = R0 * 0.09;
-        ctx.beginPath(); ctx.moveTo(tx - h * 0.45, -R0 * 0.2 * open); ctx.lineTo(tx + h * 0.45, -R0 * 0.2 * open); ctx.lineTo(tx, -R0 * 0.2 * open + h); ctx.fill();
-        ctx.beginPath(); ctx.moveTo(tx - h * 0.45, R0 * 0.2 * open); ctx.lineTo(tx + h * 0.45, R0 * 0.2 * open); ctx.lineTo(tx, R0 * 0.2 * open - h); ctx.fill();
-    }
+    for (let i = -2; i <= 2; i++) { const tx = i * R * 0.11, h = R * 0.1; ctx.beginPath(); ctx.moveTo(tx - h * 0.4, -R * 0.17 * open); ctx.lineTo(tx + h * 0.4, -R * 0.17 * open); ctx.lineTo(tx, -R * 0.17 * open + h); ctx.fill(); }
     ctx.restore();
-    // glowing eyes behind the mouth
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    const ne = 3 + Math.min(3, Math.floor(r / 30));
-    for (let i = 0; i < ne; i++) {
-        const side = (i - (ne - 1) / 2) * 0.42, ex = Math.cos(hd + side) * R0 * 0.72 - Math.cos(hd) * R0 * 0.05, ey = Math.sin(hd + side) * R0 * 0.72 - Math.sin(hd) * R0 * 0.05;
-        const er = Math.max(1.8, R0 * 0.075);
-        ctx.fillStyle = 'rgba(255,220,60,0.35)'; ctx.beginPath(); ctx.arc(ex, ey, er * 2.2, 0, TAU); ctx.fill();
-        ctx.fillStyle = '#ffe45a'; ctx.beginPath(); ctx.arc(ex, ey, er, 0, TAU); ctx.fill();
-    }
-    ctx.restore();
-    // a flash when hit, and its health while it's hurt
-    if (G.time - a.hitAt < 120) { ctx.fillStyle = 'rgba(255,255,255,0.45)'; blob(1); ctx.fill(); }
-    if (G.time - a.lastHurt < 2500) {
-        const w = Math.max(40, R0 * 1.4);
-        ctx.fillStyle = 'rgba(18,10,38,0.75)'; roundRect(ctx, -w / 2 - 2, -R0 - 26, w + 4, 9, 3); ctx.fill();
-        ctx.fillStyle = '#c95ad6'; ctx.fillRect(-w / 2, -R0 - 24, w * clamp(a.hp / a.maxHp, 0, 1), 5);
-    }
-    ctx.restore();
+    parasiteEyes(3, Math.cos(hd) * R * 0.05, Math.sin(hd) * R * 0.05, hd, Math.max(1.5, R * 0.09));
 }
 
 // The lab's floor: white tiles, a yellow-and-black hazard band inside the walls, a biohazard sign in the middle and
@@ -11567,7 +11734,7 @@ function drawDisasterOverlay() {
 function nearestAnimal(b, range) {
     let best = null, bd = range;
     G.agrid.query(b.x, b.y, range, a => {
-        if (a.dead || a.contained) return;
+        if (a.dead || a.contained || a.host) return;
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         if (d < bd && lineOfSight(b, a)) { bd = d; best = a; }
     });
@@ -11586,7 +11753,7 @@ function updateHunger(f, dt) {
 function drawAnimals(L, T, R, B) {
     const night = darkness() > 0.2;
     for (const a of G.animals) {
-        if (a.kind === 'parasite') { if (!a.dead && a.x > L - a.r * 2.5 && a.x < R + a.r * 2.5 && a.y > T - a.r * 2.5 && a.y < B + a.r * 2.5) drawParasite(a); continue; }
+        if (a.kind === 'parasite') { if (!a.dead && !a.host && a.x > L - a.r * 2.5 && a.x < R + a.r * 2.5 && a.y > T - a.r * 2.5 && a.y < B + a.r * 2.5) drawParasite(a); continue; }
         if (a.dead || a.x < L - 60 || a.x > R + 60 || a.y < T - 60 || a.y > B + 60) continue;
         const r = a.r, leg = Math.sin(a.step) * r * 0.35;
         ctx.save();
@@ -14559,7 +14726,7 @@ function updateBullets(dt) {
             if (!hit && G.drones && G.drones.length && bulletHitsDrone(b)) { b.dead = true; break; }
             if (!hit && (G.survival || G.disaster) && !G.world.floor) {
                 let prey = null;
-                G.agrid.query(b.x, b.y, 40 + (G.disaster ? PARASITE.maxR : 0), a => { if (!prey && !a.dead && (b.x - a.x) ** 2 + (b.y - a.y) ** 2 < (a.r + 4) ** 2) prey = a; });
+                G.agrid.query(b.x, b.y, 40 + (G.disaster ? PARASITE.maxR : 0), a => { if (a.host || a.contained || (b.owner && b.owner.infected)) return; if (!prey && !a.dead && (b.x - a.x) ** 2 + (b.y - a.y) ** 2 < (a.r + 4) ** 2) prey = a; });
                 if (prey) { b.dead = true; damageAnimal(prey, b.dmg, b.owner); break; }
             }
             if (hit) {
@@ -14952,6 +15119,7 @@ function render() {
         drawRoof(b);
     }
     drawFallingRoofs();
+    if (G.world.lab) drawTower(p);
     if (G.revolution) drawDecks(L, T, R, B);
 
     if (G.navy) drawNavyLabels();
@@ -16057,8 +16225,13 @@ const SKINS = ['#f3cfa8', '#e6b48a', '#c98f62', '#a86e46', '#7a4b2e', '#5a3422']
 const HAIRS = ['#2a1d14', '#4a2f1c', '#141018', '#7a4a22', '#c9a050', '#6a3a1a', '#3a3a3a'];
 const ZOMBIE_SKIN = ['#9fbf6a', shade('#9fbf6a', -0.35)], GHOST_SKIN = ['#e8f8ff', shade('#e8f8ff', -0.35)];
 // [skin, its darker outline] (and their hair), picked once per person from their name so they always look the same
+const INFECTED_SKIN = ['#a58fae', shade('#a58fae', -0.4)];
 function looksOf(f) {
     if (f.zombie) return ZOMBIE_SKIN;
+    if (f.infected) { looksOfBase(f); return INFECTED_SKIN; }
+    return looksOfBase(f);
+}
+function looksOfBase(f) {
     if (f.ghost) return GHOST_SKIN;
     if (!f._skin) {
         let h = 7; for (const ch of String(f.name || '') + (f.color || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -16090,6 +16263,28 @@ function drawFighter(f) {
     // A shield: a glowing blue outline all the way round them (purple for the reflector), brighter when it's hit
     if (f.shield > 0 && !lowDetail) drawShieldOutline(f, w, r, ca, sa);
     paintFigure(f, w, r, ca, sa);
+    if (f.infected && !f.infected.dead) drawRider(f, f.infected, r);
+    ctx.restore();
+}
+// The parasite riding on someone it controls: clinging to their shoulders and back of the head
+function drawRider(f, a, r) {
+    const R = Math.min(a.r * 0.55, r * 0.85), t = G.time / 1000;
+    ctx.save();
+    ctx.translate(0, -r * 1.05);
+    if (a.form === 'snake') {
+        // coiled round their neck and shoulders
+        for (let i = 9; i >= 0; i--) {
+            const an = Math.PI * 1.1 + i * 0.36 + Math.sin(t * 3) * 0.05, w = R * (0.32 + 0.03 * (9 - i));
+            const x = Math.cos(an) * r * 0.75, y = Math.sin(an) * r * 0.35;
+            ctx.fillStyle = '#18040f'; ctx.beginPath(); ctx.arc(x, y, w + 1.2, 0, TAU); ctx.fill();
+            ctx.fillStyle = i % 2 ? '#6e2262' : '#83307a'; ctx.beginPath(); ctx.arc(x, y, w, 0, TAU); ctx.fill();
+        }
+        parasiteEyes(2, Math.cos(Math.PI * 1.1) * r * 0.75, Math.sin(Math.PI * 1.1) * r * 0.35, Math.PI, Math.max(1.3, R * 0.11));
+    } else {
+        const save = a.heading; a.heading = -Math.PI / 2 + Math.sin(t * 2) * 0.15;
+        a.form === 'spider' ? drawParasiteSpider(a, R) : drawParasiteBlob(a, R);
+        a.heading = save;
+    }
     ctx.restore();
 }
 function paintFigure(f, w, r, ca, sa) {
@@ -16256,6 +16451,15 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
         if (f.zombie) {
             ctx.fillStyle = '#ff3b2f';
             ctx.beginPath(); ctx.arc(ex - r * 0.17, hy + 1, 2.6, 0, TAU); ctx.arc(ex + r * 0.17, hy + 1, 2.6, 0, TAU); ctx.fill();
+        } else if (f.infected) {
+            // dark veins spreading over the face, and eyes glowing purple
+            ctx.strokeStyle = 'rgba(90,20,90,0.7)'; ctx.lineWidth = 1.2; ctx.beginPath();
+            ctx.moveTo(-hr * 0.6, hy + hr * 0.5); ctx.lineTo(-hr * 0.3, hy + hr * 0.1); ctx.lineTo(-hr * 0.45, hy - hr * 0.2);
+            ctx.moveTo(hr * 0.5, hy + hr * 0.6); ctx.lineTo(hr * 0.25, hy + hr * 0.2); ctx.stroke();
+            ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,90,220,0.45)';
+            ctx.beginPath(); ctx.arc(ex - r * 0.16, hy + 2, 4.5, 0, TAU); ctx.arc(ex + r * 0.16, hy + 2, 4.5, 0, TAU); ctx.fill();
+            ctx.fillStyle = '#ff9af0'; ctx.beginPath(); ctx.arc(ex - r * 0.16, hy + 2, 2, 0, TAU); ctx.arc(ex + r * 0.16, hy + 2, 2, 0, TAU); ctx.fill();
+            ctx.restore();
         } else {
             ctx.fillStyle = '#1a1420';
             ctx.beginPath(); ctx.arc(ex - r * 0.16, hy + 2, 1.9, 0, TAU); ctx.arc(ex + r * 0.16, hy + 2, 1.9, 0, TAU); ctx.fill();
@@ -16978,7 +17182,9 @@ function updateHUD() {
     } else if (G.noZone) {
         const { a, b } = G.sides;
         const chip = (n, color, label, mine) => `<div class="ts${mine ? ' mine' : ''}${n === 0 ? ' out' : ''}"><i style="background:${color}"></i><b>${n}</b><span>${label}</span></div>`;
-        setHTML(hud.teamScore, 'teams', G.zombies
+        setHTML(hud.teamScore, 'teams', G.disaster
+            ? chip(a, '#7ff3ff', 'Your team', true) + '<em>vs</em>' + chip(parasitesLeft(), '#c95ad6', 'Parasites', false)
+            : G.zombies
             ? chip(a, SURVIVOR_COLOR, 'Survivors', !p.zombie) + '<em>vs</em>' + chip(b, ZOMBIE.color, 'Zombies', p.zombie)
             : chip(a, '#fff7ec', 'Running', true) + chip(G.escaped, '#7dffb0', 'Escaped', false) + '<em>vs</em>' + chip(b, '#9aa86a', 'Soldiers', false));
     }
@@ -16986,6 +17192,7 @@ function updateHUD() {
     let zt;
     if (G.navy) zt = navyStatus(p);
     else if (G.duel) { const D = G.duel, rt = Math.max(0, (D.roundStart + DUEL.shrinkAt - G.time) / 1000); zt = `Round ${D.round} · You ${D.score[0]} - ${D.score[1]} Sniper · ${rt > 0 ? `circle closes in ${fmtTime(rt)}` : 'circle closing!'}${p.duelSneak ? ' · quiet' : ''}`; }
+    else if (G.disaster) zt = G.disaster.alerted ? `Kill every parasite · ${parasitesLeft()} left` : 'Something is stirring in the Helix Tower...';
     else if (G.zombies) zt = p.zombie ? 'Hunt the survivors' : 'Survive the horde';
     else if (G.ghostMode) zt = p.ghost ? `Haunt them all · ${G.fighters.filter(f => !f.dead && !f.ghost).length} hunters left` : 'Find the ghost · follow its glowing footprints';
     else if (G.revolution) zt = p.dead ? (G.revolution.queue.some(q => q.f === p) ? `Respawning in ${Math.ceil((G.revolution.queue.find(q => q.f === p).at - G.time) / 1000)}s` : 'Dead: spectating') : `Wipe out the ${revoName(1 - p.team)} · ${fmtTime(Math.max(0, (REVO.timeLimit - G.time) / 1000))} left`;
@@ -17288,7 +17495,7 @@ const MODES = [
     { id: 'zombies', name: 'ZOMBIES', desc: 'Pitch dark: all you have is your flashlight, and the zombies\' glowing eyes. Pick how many survivors and zombies. Anyone the horde takes down turns into a zombie. Zombies that die stay dead.' },
     { id: 'war', name: 'TEAMS', desc: 'Teams battle it out. Arm your squad from big supply crates and wipe out the other teams.' },
     { id: 'ffa', name: 'FREE FOR ALL', desc: 'Every player for themselves. Last one standing wins.' },
-    { id: 'disaster', name: 'DISASTER', desc: 'A disaster strikes a very futuristic city. First up: a parasite outbreak. An alert sounds, the parasites break out of a restricted lab, and they grow every time they eat someone. Mostly pistols.' },
+    { id: 'disaster', name: 'DISASTER', desc: 'Everyone is one team against a disaster in a very futuristic city. First up: a parasite outbreak. An alert sounds, a swarm of 150 fast, deadly parasites pours out of the giant Helix Tower, and they grow every time they eat someone. Kill them all. Mostly pistols.' },
     { id: 'survival', name: 'SURVIVAL', desc: 'Hunt deer, rabbits and boars to stay fed, and hunt everyone else too. Day turns to night, and wolves come out in the dark. Last one alive wins.' },
     { id: 'ghost', name: 'GHOST', desc: 'Pitch dark. One invisible ghost hunts the hunters. It only shows when it shoots, but it leaves glowing footprints. Play as a hunter or the ghost.' },
     { id: 'duel', name: 'SNIPER DUEL', desc: 'You against one enemy sniper. One hit kills, first to 3 rounds. Listen for footsteps, watch for the glint of a scope, and never stay where you just fired from.' },
@@ -17535,7 +17742,7 @@ const BRIEF = {
     survival: [['🎯', '<b>Last one alive wins.</b> Hunt deer, rabbits and boars for meat, drink at ponds, and rest when you are tired.'], ['🐺', 'Day turns to night, and wolf packs come out in the dark.']],
     revolution: [['🎯', '<b>Wipe out the other side or bring down their castle.</b> Each castle has healing rooms, an armory, towers and wall cannons.'], ['💥', 'Load ammo into your boss strike pad and launch it at the enemy castle. No respawns.']],
 };
-BRIEF.disaster = [['☣️', '<b>Last one alive wins, but you are not alone.</b> Parasites are kept in a restricted lab in the middle of a futuristic city. Soon an alert goes off and they break out.'], ['🔫', 'Mostly pistols: every click fires, as fast as you can click, but each shot kicks. Parasites grow when they eat someone, so kill them while they are small.']];
+BRIEF.disaster = [['☣️', '<b>Everyone is one team: kill every parasite.</b> They are kept in a restricted lab at the bottom of the giant Helix Tower in the middle of the city. Soon an alert goes off and a swarm of 150 breaks out, fast and deadly.'], ['🔫', 'Mostly pistols: every click fires, as fast as you can click, but each shot kicks. Parasites grow when they eat someone, so kill them while they are small.']];
 BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only shows for a moment when it shoots or gets hit, but it leaves glowing footprints.'], ['🔦', 'Pitch dark: every hunter has a flashlight and a gun. Hunters win if the ghost goes down; the ghost wins if no hunter is left.']];
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
@@ -17780,7 +17987,7 @@ function startGame(map = lastMap) {
     else if (G.hightech && war) showBanner(`HIGH TECH TEAMS: ${G.war.teams} TEAMS OF ${G.war.size}`, true, 'Find quantum guns in the crates and grab a mech!');
     else if (war) showBanner(`TEAMS: ${G.war.teams} TEAMS OF ${G.war.size}`, false, 'Grab guns from the supply crates near your base');
     else if (G.zombies) { const z = G.fighters.filter(f => f.zombie).length; showBanner('ZOMBIES', true, `${z} zombies are out there. Survive with ${G.fighters.length - z - 1} other survivors.`); }
-    else if (G.disaster) showBanner('DISASTER', true, 'Something is stirring in the restricted lab in the middle of the city...');
+    else if (G.disaster) showBanner('DISASTER', true, 'Everyone is one team. Something is stirring in the Helix Tower in the middle of the city...');
     else if (G.survival) showBanner('SURVIVAL', true, 'Hunt for meat (C to eat), find water (V to drink), rest when tired (B). Everyone moves when the countdown ends!');
     else if (G.early) showBanner('EARLY WARFARE', true, `${G.alive} players. Swords, spears, bows and crossbows only!`);
     else if (G.hightech) showBanner('HIGH TECH WARFARE', true, `${G.alive} players. Find a quantum gun, grab a tech vehicle!`);
