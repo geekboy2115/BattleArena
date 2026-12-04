@@ -453,8 +453,25 @@ let ctx = canvas.getContext('2d');  // let: menu previews borrow the vehicle dra
 let viewW = 0, viewH = 0, dpr = 1;
 let vignette = null, hurtVignette = null;
 
+// Auto quality: if the screen can't keep up (frames coming slowly), draw fewer pixels and let the browser stretch
+// the picture, until it runs smoothly again; and if there's room to spare later, sharpen it back up
+const QUALITY = { scale: 1, cap: 1, ms: 0, n: 0, good: 0, raisedAt: -1e9 };
+function autoQuality(ms, now) {
+    if (ms > 250) return;  // (the tab was in the background)
+    QUALITY.ms += ms; QUALITY.n++;
+    if (QUALITY.ms < 1000) return;
+    const avg = QUALITY.ms / QUALITY.n;
+    QUALITY.ms = 0; QUALITY.n = 0;
+    if (avg > 24 && QUALITY.scale > 0.5) {
+        // (if sharpening it back up made it slow again, stay at this level from now on)
+        if (now - QUALITY.raisedAt < 4000) QUALITY.cap = QUALITY.scale * 0.75;
+        QUALITY.scale = Math.max(0.5, QUALITY.scale * 0.75); QUALITY.good = 0; resize();
+    } else if (avg < 18 && QUALITY.scale < QUALITY.cap - 0.01) {
+        if (++QUALITY.good >= 8) { QUALITY.scale = Math.min(QUALITY.cap, QUALITY.scale / 0.75); QUALITY.good = 0; QUALITY.raisedAt = now; resize(); }
+    } else QUALITY.good = 0;
+}
 function resize() {
-    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dpr = Math.min(window.devicePixelRatio || 1, 2) * QUALITY.scale;
     viewW = window.innerWidth;
     viewH = window.innerHeight;
     canvas.width = Math.floor(viewW * dpr);
@@ -19148,6 +19165,7 @@ function showGameOver() {
 let last = performance.now();
 function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
+    autoQuality(now - last, now);
     last = now;
     // (playing on a friend's game: their computer runs it and you watch their picture of your view)
     // (the aim stick still has to send where you're aiming and when you fire: that's what touchFrame does while you watch)
