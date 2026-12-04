@@ -1241,6 +1241,7 @@ function generateWorld(type = 'ordinary', opts = {}) {
     if (type === 'haunted') return generateHaunted();
     if (type === 'neon') return generateNeon();
     if (type === 'sea') return generateSea();
+    if (type === 'future') return futurize(generateWorld('city', opts));
     // Wasteland (the sniping map): open ground with long sightlines, a few lone trees and wreckage strewn about
     const waste = type === 'wasteland';
     const city = type !== 'ordinary' && !waste, rusty = type === 'rusty';
@@ -4654,7 +4655,7 @@ function findSpawn(avoid, minDist) {
 function newState(mode, setup) {
     CONFIG.WORLD_SIZE = 12000;
     const W = CONFIG.WORLD_SIZE;
-    const zombies = setup.type === 'zombies', survival = setup.type === 'survival';
+    const zombies = setup.type === 'zombies', survival = setup.type === 'survival', disaster = setup.type === 'disaster';
     const hightech = setup.type === 'hightech' || setup.warfare === 'hightech', heavy = setup.warfare === 'heavy', early = setup.warfare === 'early' && !hightech;
     const revolution = setup.type === 'revolution';
     const ghostMode = setup.type === 'ghost', duel = setup.type === 'duel' && mode === 'playing', navy = setup.type === 'navy';
@@ -4667,7 +4668,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -4776,6 +4777,7 @@ function newState(mode, setup) {
     if (hightech && setup.map !== 'wasteland') gearUpHighTech();
     if (revolution) for (const f of G.fighters) f.hp = f.maxHp = REVO.hp;
     if (duel) setupDuel();
+    if (disaster) setupDisaster();
     if (ghostMode && mode === 'playing') setupGhost(setup.role === 'ghost' ? G.player : null);
     G.alive = G.fighters.length;
 }
@@ -7328,6 +7330,8 @@ function zoneGoal() {
 const earlyBanned = key => { const it = ITEMS[key]; return !!it && it.type === 'throwable'; };
 function spawnLoot(x, y, key, mag, vx = 0, vy = 0, count) {
     if (G.early && earlyBanned(key)) { key = weightedPick([['bandage', 4], ['ammo', 4], ['armor', 2]]); count = undefined; }
+    // (Disaster: mostly pistols, and now and then a bigger gun)
+    if (G.disaster && WEAPONS[key] && !WEAPONS[key].melee && !PISTOLS[key] && Math.random() < 0.65) { key = pick(PISTOL_LOOT); mag = undefined; }
     const l = { x, y, key, mag, vx, vy, count: count || LOOT_COUNT[key] || 1, t: rand(0, TAU), gone: false, born: G.time, moving: false };
     G.lootGrid.insert(l);
     if (vx || vy) { l.moving = true; G.movingLoot.push(l); }
@@ -7836,7 +7840,9 @@ function tryAttack(f) {
     if (f.downed) return;
     if (f.cook || stunned(f) || f.car) return;
     const name = held(f), w = WEAPONS[name];
-    if (G.time - f.lastShot < w.rate) return;
+    const semi = G.disaster && PISTOLS[name] && isHuman(f);
+    if (semi) { if (!f.triggerReady || G.time - f.lastShot < 40) return; f.triggerReady = false; }
+    else if (G.time - f.lastShot < w.rate) return;
     if (f.healing) cancelHeal(f);
 
     if (w.melee) {
@@ -7855,7 +7861,7 @@ function tryAttack(f) {
             burst(t.x, t.y, 6, '#a3121e', 120, 'blood');
             if (!(t.armor > 0)) bloodSplat(t.x, t.y, f.angle, 0.8);
         });
-        if (G.survival) G.agrid.query(f.x, f.y, w.range + 30, a => {
+        if (G.survival || G.disaster) G.agrid.query(f.x, f.y, w.range + 30 + (G.disaster ? PARASITE.maxR : 0), a => {
             if (a.dead || Math.hypot(a.x - f.x, a.y - f.y) > w.range + a.r) return;
             if (Math.abs(angleDiff(f.angle, Math.atan2(a.y - f.y, a.x - f.x))) <= 0.9) damageAnimal(a, w.damage, f);
         });
@@ -7908,6 +7914,11 @@ function tryAttack(f) {
     // Each shot kicks the gun off target a little more until it settles
     const spread = gunSpread(f, w);
     f.bloom = Math.min(1.2, (f.bloom || 0) + kickOf(w));
+    if (semi) {
+        // a real kick: fast clicking throws your aim about more, and your view jolts with every shot
+        f.bloom = Math.min(1.6, f.bloom + kickOf(w) * 1.5);
+        if (f === G.player) G.shake = Math.max(G.shake, 2.5 + w.shake * 0.4);
+    }
     const ca = Math.cos(f.angle), sa = Math.sin(f.angle);
     const mx = f.x + ca * (f.r + w.len + 4), my = f.y + sa * (f.r + w.len + 4);
     const count = w.count || 1;
@@ -8262,7 +8273,7 @@ function blast(x, y, owner, R, dmg, weapon) {
         G.timeScale = 0.3;
         Sound.tone(220, 0.5, 'square', 0.12, 440);
     }
-    if (G.survival) for (const a of G.animals) { const d = Math.hypot(a.x - x, a.y - y); if (!a.dead && d < R) damageAnimal(a, dmg * (1 - d / R) + 20, owner); }
+    if (G.survival || G.disaster) for (const a of G.animals) { const d = Math.hypot(a.x - x, a.y - y); if (!a.dead && d < R) damageAnimal(a, dmg * (1 - d / R) + 20, owner); }
     if (G.world.cars) for (const c of G.world.cars) { const d = Math.hypot(c.x - x, c.y - y); if (!c.dead && d < R + 30) damageCar(c, dmg * 1.4 * (1 - d / (R + 30)) + 15, owner); }
     if (G.navy) navyBlast(x, y, R, dmg, owner, weapon);
     // Revolution: explosions chew through base walls (a cannon shell hardest of all)
@@ -8841,7 +8852,12 @@ function updatePlayer(p, dt) {
         if (mouse.down && !p.cook) { playerCook(p); if (p.cook) p.cookByTrigger = true; }
         else if (!mouse.down && p.cook && p.cookByTrigger) { p.cookByTrigger = false; playerRelease(p); }
     } else if (!p.swim && chargeGun(p, mouse.down, dt)) { /* (the Energy Gun charges while held, fires when let go) */ }
-    else if (mouse.down && !p.swim) tryAttack(p);
+    else {
+        // (Disaster: a pistol fires once per click - every click, however fast)
+        if (mouse.down && !p.trigHeld) p.triggerReady = true;
+        p.trigHeld = mouse.down;
+        if ((mouse.down || p.triggerReady) && !p.swim) tryAttack(p);
+    }
 }
 
 // ---------- Bot AI ----------
@@ -8971,6 +8987,8 @@ function botThink(b) {
         const d = dist(b, car);
         if (car.state === 'drive' && d < bestD && lineOfSight(b, car)) { bestD = d; enemy = car.gunner; }
     }
+    // Disaster: a parasite close by comes first
+    if (G.disaster) { const a = nearestAnimal(b, 650); if (a && (!enemy || dist(b, a) < bestD + 200)) { enemy = a; bestD = dist(b, a); } }
     // Survival: a hungry bot with nobody to fight goes hunting
     if (!enemy && G.survival && b.hunger < 70) { const a = nearestAnimal(b, 700); if (a) { enemy = a; bestD = dist(b, a); } }
     // Survival: rest when worn out, drink when thirsty (a bucket, or walk to the nearest pond)
@@ -10326,6 +10344,17 @@ function paintGroundDetail(g, cx, cy, half) {
 function drawLamps(cx, cy, half) {
     if (!G.world.lampGrid || lowDetail) return;
     const lit = darkness() > 0.1;
+    if (G.world.future) {
+        // (the futuristic city: slim posts with glowing cyan lights, always on)
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        G.world.lampGrid.query(cx, cy, half, l => {
+            ctx.fillStyle = 'rgba(0,229,255,0.12)'; ctx.beginPath(); ctx.arc(l.x, l.y, 40, 0, TAU); ctx.fill();
+            ctx.fillStyle = 'rgba(0,229,255,0.3)'; ctx.beginPath(); ctx.arc(l.x, l.y, 14, 0, TAU); ctx.fill();
+            ctx.fillStyle = '#c8fbff'; ctx.beginPath(); ctx.arc(l.x, l.y, 4, 0, TAU); ctx.fill();
+        });
+        ctx.restore();
+        return;
+    }
     G.world.lampGrid.query(cx, cy, half, l => {
         ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(l.x + 4, l.y + 5, 7, 0, TAU); ctx.fill();
         ctx.fillStyle = '#3b3d44'; ctx.beginPath(); ctx.arc(l.x, l.y, 6, 0, TAU); ctx.fill();
@@ -10802,7 +10831,7 @@ function electricStrike(x, y, owner) {
         damage(f, EMISSILE.damage * (0.4 + k * 0.6), owner, 'Electricity Missile');
         if (!f.dead) chainLightning(f, owner, EMISSILE.chain, 40, 'Electricity Missile');
     }
-    if (G.survival) for (const a of G.animals) if (!a.dead && Math.hypot(a.x - x, a.y - y) < R) damageAnimal(a, EMISSILE.damage, owner);
+    if (G.survival || G.disaster) for (const a of G.animals) if (!a.dead && Math.hypot(a.x - x, a.y - y) < R) damageAnimal(a, EMISSILE.damage, owner);
     // Vehicles short out and blow, and the charge jumps on to the next ones
     const seen = new Set();
     for (const c of [...(G.world.cars || [])]) if (!c.dead && Math.hypot(c.x - x, c.y - y) < R + vt(c).len * 0.4) surgeVehicle(c, owner, seen);
@@ -11101,7 +11130,7 @@ function updateAnimals(dt) {
     G.agrid.reset();
     for (const a of G.animals) if (!a.dead) G.agrid.insert(a);
     // Keep the wild stocked; at night wolf packs come out
-    if (G.time >= G.nextAnimal) {
+    if (!G.disaster && G.time >= G.nextAnimal) {
         G.nextAnimal = G.time + 4000;
         const alive = G.animals.filter(a => !a.dead);
         const night = darkness() > DAY.dark * 0.5, wolves = alive.filter(a => a.kind === 'wolf').length;
@@ -11111,6 +11140,7 @@ function updateAnimals(dt) {
     }
     for (const a of G.animals) {
         if (a.dead) continue;
+        if (a.kind === 'parasite') { updateParasite(a, dt); continue; }
         const A = ANIMALS[a.kind];
         a.timer -= dt;
         // Who's close?
@@ -11167,6 +11197,14 @@ function damageAnimal(a, amount, attacker) {
     a.hp -= amount;
     a.hitAt = G.time;
     a.lastHurt = G.time;
+    if (a.kind === 'parasite') {
+        if (a.contained) { a.hp += amount; return; }
+        burst(a.x, a.y, 5, '#8a2a9a', 140, 'blood');
+        if (attacker && attacker.isPlayer) G.hitMarker = 1;
+        if (attacker && !attacker.animal) a.foe = attacker;
+        if (a.hp <= 0) killParasite(a, attacker);
+        return;
+    }
     burst(a.x, a.y, 5, '#a3121e', 140, 'blood');
     bloodSplat(a.x, a.y, rand(0, TAU), 0.7);
     if (attacker && attacker.isPlayer) G.hitMarker = 1;
@@ -11185,11 +11223,351 @@ function killAnimal(a, by) {
     Sound.tone(220, 0.12, 'triangle', 0.1 * Sound.volAt(a.x, a.y), 120);
 }
 
+// ---------- Disaster mode ----------
+// Free for all, with a disaster on top that hurts everyone. Mostly pistols (fired once per click, as fast as you can
+// click, with a kick to every shot), and now and then a bigger gun.
+// The Parasite: slimy creatures that crawl out and hunt anyone they can find. They grow slowly all the time, and a lot
+// every time they eat someone. A small one is quick and easy to kill; a big one is slow, tough and bites hard.
+const PARASITE = { start: 3, startR: 13, maxR: 120, grow: 0.25, eat: 10, hatch: 35000, max: 9, hpBase: 20, hpPer: 4.5, sense: 650 };
+ANIMALS.parasite = { name: 'Parasite', hp: 60, r: 13, walk: 90, run: 260, meat: 0, shy: 0, color: '#6b2a5e', weight: 0, bite: 8, hunter: true, aggro: 900 };
+const PISTOLS = { 'Pistol': true, 'Revolver': true, 'Dual Shock': true, 'Shock Pistol': true };
+const PISTOL_LOOT = ['Pistol', 'Pistol', 'Revolver', 'Dual Shock'];
+function setupDisaster() {
+    const D = G.disaster;
+    for (const f of G.fighters) applyLoot(f, 'Pistol', -1);
+    if (D.kind === 'parasite') {
+        D.nextHatch = Infinity;
+        D.alertAt = (G.startAt || 0) + 6000;
+        if (G.world.city) {
+            // They're kept in tanks in a restricted lab in the middle of the city... for now
+            const lab = buildLab();
+            for (const tk of lab.tanks) { const a = addAnimal('parasite', tk.x, tk.y); a.r = PARASITE.startR + rand(0, 5); a.maxHp = a.hp = PARASITE.hpBase + a.r * PARASITE.hpPer; a.pulse = rand(0, 10); a.ate = 0; a.seed = Math.random() * 100; a.contained = true; }
+        } else {
+            for (let i = PARASITE.start + Math.floor(G.cpuCount / 40); i > 0; i--) { const a = spawnParasite(PARASITE.startR + rand(0, 6)); if (a) a.contained = true; }
+        }
+    }
+}
+// The restricted lab: a walled compound filling the city block in the middle, sealed with blast doors, with the
+// parasites floating in glass tanks inside
+function buildLab() {
+    const w = G.world, P = CITY.block, S = CITY.street, n = Math.round(CONFIG.WORLD_SIZE / P), b0 = Math.floor(n / 2);
+    const x0 = b0 * P + S / 2 + 30, y0 = b0 * P + S / 2 + 30, x1 = (b0 + 1) * P - S / 2 - 30, y1 = (b0 + 1) * P - S / 2 - 30;
+    const inR = (x, y, m = 0) => x > x0 - m && x < x1 + m && y > y0 - m && y < y1 + m;
+    // clear the block
+    w.buildings = w.buildings.filter(b => !(b.x1 > x0 && b.x0 < x1 && b.y1 > y0 && b.y0 < y1));
+    const gone = new Set(w.obstacles.filter(o => inR(o.x, o.y, 10)));
+    for (const o of gone) (o.type === 'tree' || o.type === 'rock' || o.type === 'bush') ? w.grid.remove(o) : w.grid.removeBox(o);
+    w.obstacles = w.obstacles.filter(o => !gone.has(o));
+    if (w.city) w.city.parks = w.city.parks.filter(pk => !inR((pk.x0 + pk.x1) / 2, (pk.y0 + pk.y1) / 2));
+    if (w.stairs) w.stairs = w.stairs.filter(st => !inR(st.x, st.y));
+    G.lootGrid.query((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0), l => { if (inR(l.x, l.y, 10)) l.gone = true; });
+    const boxes = []; w.grid.query((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0), o => { if (o.type === 'box' && inR(o.x, o.y, 10)) boxes.push(o); });
+    for (const o of boxes) { w.grid.removeBox(o); o.broken = true; }
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, T = 22, D2 = 70;
+    const add = o => { w.obstacles.push(o); w.grid.insertBox(o); return o; };
+    const lab = { x0, y0, x1, y1, cx, cy, doors: [], tanks: [] };
+    const wall = (x, y, hw, hh, extra = {}) => add({ type: 'wall', lab: true, x, y, hw, hh, color: '#cfd6df', ...extra });
+    // the outer walls, a blast door in the middle of each side
+    for (const [horiz, at] of [[true, y0], [true, y1], [false, x0], [false, x1]]) {
+        const a = horiz ? x0 : y0, b = horiz ? x1 : y1, m = (a + b) / 2;
+        for (const [s0, s1] of [[a - T / 2, m - D2], [m + D2, b + T / 2]]) horiz ? wall((s0 + s1) / 2, at, (s1 - s0) / 2, T / 2) : wall(at, (s0 + s1) / 2, T / 2, (s1 - s0) / 2);
+        lab.doors.push(horiz ? wall(m, at, D2, T / 2, { labDoor: true }) : wall(at, m, T / 2, D2, { labDoor: true }));
+    }
+    // the tanks, in two rows, and computer consoles round the walls
+    for (const dy of [-1, 1]) for (const dx of [-1.5, -0.5, 0.5, 1.5]) lab.tanks.push(add({ type: 'wall', lab: true, labTank: true, x: cx + dx * 120, y: cy + dy * 110, hw: 30, hh: 30, color: '#9aa6b4', seed: Math.random() * 100 }));
+    for (const [x, y] of [[x0 + 70, y0 + 50], [x1 - 70, y0 + 50], [x0 + 70, y1 - 50], [x1 - 70, y1 - 50]]) add({ type: 'wall', lab: true, labConsole: true, x, y, hw: 36, hh: 16, color: '#2a3140' });
+    // anybody standing here is moved out
+    for (const f of G.fighters) if (inR(f.x, f.y, 40)) { const sp = findSpawn(null, 0); f.x = sp.x; f.y = sp.y; }
+    // the map picture
+    const g = w.minimap.getContext('2d'), k = 200 / CONFIG.WORLD_SIZE;
+    g.fillStyle = '#e8edf3'; g.fillRect(x0 * k, y0 * k, (x1 - x0) * k, (y1 - y0) * k);
+    g.fillStyle = '#ff3b3b'; g.fillRect(cx * k - 2, cy * k - 2, 4, 4);
+    w.lab = lab;
+    return lab;
+}
+// The alert: alarms, the blast doors open, the tanks shatter and the parasites get out
+function labBreach() {
+    const D = G.disaster, lab = G.world.lab;
+    D.alerted = true; D.alarmUntil = G.time + 9000; D.sirenAt = G.time;
+    D.nextHatch = G.time + PARASITE.hatch;
+    if (lab) {
+        for (const d of lab.doors) { G.world.grid.removeBox(d); G.world.obstacles.splice(G.world.obstacles.indexOf(d), 1); d.open = true; }
+        for (const tk of lab.tanks) { tk.broken = true; if (inView(tk.x, tk.y, 200)) burst(tk.x, tk.y, 12, '#b8f0ff', 240, 'spark'); }
+    }
+    for (const a of G.animals) {
+        if (!a.contained) continue;
+        a.contained = false;
+        // (out of the broken tank, toward the middle of the lab)
+        if (lab) { const an = Math.atan2(lab.cy - a.y, lab.cx - a.x) + rand(-0.5, 0.5); a.x += Math.cos(an) * 62; a.y += Math.sin(an) * 62; a.heading = an; }
+    }
+    G.flash = 0.5; G.flashColor = '255,40,40';
+    if (G.mode === 'playing') showBanner('⚠ CONTAINMENT BREACH', true, 'The parasites have escaped the restricted lab! They grow every time they eat someone.');
+}
+function spawnParasite(r) {
+    let s = null;
+    for (let i = 0; i < 30; i++) { const q = findSpawn(G.player ? [G.player] : null, 900); if (!buildingAt(q.x, q.y)) { s = q; break; } }
+    if (!s) return null;
+    // (new ones crawl out of the lab, if there is one)
+    const lab = G.world.lab;
+    if (lab) s = { x: lab.cx + rand(-120, 120), y: lab.cy + rand(-60, 60) };
+    const a = addAnimal('parasite', s.x, s.y);
+    a.r = r; a.maxHp = a.hp = PARASITE.hpBase + r * PARASITE.hpPer; a.pulse = rand(0, 10); a.ate = 0; a.seed = Math.random() * 100;
+    return a;
+}
+function updateDisaster(dt) {
+    const D = G.disaster;
+    if (D.kind === 'parasite' && !D.alerted && G.time >= D.alertAt) labBreach();
+    // the siren wails while the alarm's on
+    if (D.alarmUntil > G.time && G.time >= D.sirenAt) { D.sirenAt = G.time + 700; D.hi = !D.hi; Sound.tone(D.hi ? 880 : 620, 0.6, 'sawtooth', 0.05, D.hi ? 620 : 880); }
+    if (D.kind === 'parasite' && G.time >= D.nextHatch) {
+        D.nextHatch = G.time + PARASITE.hatch;
+        if (G.animals.filter(a => !a.dead).length < PARASITE.max && spawnParasite(PARASITE.startR) && G.mode === 'playing') addFloat(G.player ? G.player.x : 0, G.player ? G.player.y - 80 : 0, 'A new parasite has hatched in the lab', '#ff8ae0', true);
+    }
+}
+function updateParasite(a, dt) {
+    const P = PARASITE, W = CONFIG.WORLD_SIZE;
+    if (a.contained) { a.pulse += dt; a.heading += dt * 0.3; return; }  // (floating in its tank, waiting)
+    // Growing all the time (its health grows with it)
+    a.r = Math.min(P.maxR, a.r + P.grow * dt);
+    const want = P.hpBase + a.r * P.hpPer;
+    if (want > a.maxHp) { a.hp += want - a.maxHp; a.maxHp = want; }
+    a.pulse += dt * (1.5 + 40 / a.r);
+    // Hunt whoever's closest (or whoever just shot it)
+    let t = null, td = Infinity;
+    G.fgrid.query(a.x, a.y, P.sense + a.r * 3, f => { if (f.dead || f.car) return; const d = Math.hypot(f.x - a.x, f.y - a.y); if (d < td) { td = d; t = f; } });
+    if (a.foe && !a.foe.dead && !a.foe.car) { const d = Math.hypot(a.foe.x - a.x, a.foe.y - a.y); if (d < 900) { t = a.foe; td = d; } }
+    let speed = clamp(270 - a.r * 1.4, 105, 270);
+    if (t) {
+        const want2 = Math.atan2(t.y - a.y, t.x - a.x);
+        a.heading += clamp(angleDiff(a.heading, want2), -4 * dt, 4 * dt);
+        if (td < a.r * 0.8 + t.r + 6) {
+            // Got them: it latches on and feeds
+            speed = 0;
+            if (G.time >= a.biteAt) {
+                a.biteAt = G.time + 600; a.chompAt = G.time;
+                damage(t, 4 + a.r * 0.15, a, 'Parasite');
+                burst(t.x, t.y, 5, '#a3121e', 120, 'blood');
+                if (t.dead) parasiteEat(a, t);
+            }
+        }
+    } else {
+        // (nobody close: it sniffs out the nearest person anywhere and crawls their way)
+        if (!a.prey || a.prey.dead || G.time >= (a.smellAt || 0)) {
+            a.smellAt = G.time + 1500; a.prey = null; let bd = Infinity;
+            for (const f of G.fighters) if (!f.dead && !f.car) { const d = (f.x - a.x) ** 2 + (f.y - a.y) ** 2; if (d < bd) { bd = d; a.prey = f; } }
+        }
+        a.timer -= dt;
+        if (a.prey) { const want2 = Math.atan2(a.prey.y - a.y, a.prey.x - a.x) + Math.sin(G.time / 900 + (a.seed || 0)) * 0.5; a.heading += clamp(angleDiff(a.heading, want2), -2 * dt, 2 * dt); speed *= 0.7; }
+        else { if (a.timer <= 0) { a.timer = rand(1.5, 4); a.heading += rand(-1.4, 1.4); } speed *= 0.35; }
+    }
+    // Crawl (it squeezes through gaps: only its core bumps into things)
+    // (it squeezes through cracks, vents and under doors: walls don't stop it, only the edge of the world)
+    if (speed) { a.x = clamp(a.x + Math.cos(a.heading) * speed * dt, 60, W - 60); a.y = clamp(a.y + Math.sin(a.heading) * speed * dt, 60, W - 60); }
+    a.vx = Math.cos(a.heading) * speed; a.vy = Math.sin(a.heading) * speed;
+}
+// It swallows the person whole and swells up
+function parasiteEat(a, t) {
+    a.r = Math.min(PARASITE.maxR, a.r + PARASITE.eat);
+    a.maxHp = PARASITE.hpBase + a.r * PARASITE.hpPer; a.hp = a.maxHp;
+    a.ate++; a.eatAt = G.time;
+    burst(t.x, t.y, 14, '#7a1a5a', 220, 'blood');
+    Sound.tone(90, 0.4, 'sawtooth', 0.12 * Sound.volAt(a.x, a.y), 40);
+    if (inView(a.x, a.y, 200)) addFloat(a.x, a.y - a.r - 20, 'EATEN!', '#ff5ad1', true);
+}
+function killParasite(a, by) {
+    a.dead = true;
+    addDecal({ kind: 'pool', x: a.x, y: a.y, r: a.r * 1.4, life: 60000 });
+    burst(a.x, a.y, 10 + Math.round(a.r / 4), '#8a2a9a', 260, 'blood');
+    burst(a.x, a.y, 8, '#d46ad0', 180, 'blood');
+    if (inView(a.x, a.y, 200)) G.particles.push({ type: 'ring', x: a.x, y: a.y, vx: 0, vy: 0, life: 0.5, max: 0.5, size: a.r * 2, color: '#d46ad0' });
+    if (by && by.isPlayer) { addFloat(a.x, a.y - a.r - 20, a.r > 60 ? 'GIANT PARASITE KILLED!' : 'PARASITE KILLED', '#ff8ae0', true); by.kills = (by.kills || 0); }
+    Sound.tone(160, 0.35, 'sawtooth', 0.12 * Sound.volAt(a.x, a.y), 50);
+}
+// Drawing a parasite: a pulsing purple blob with glowing veins and pustules, writhing tentacles all round, a cluster of
+// glowing yellow eyes and a mouth full of teeth that gapes open when it bites
+function drawParasite(a) {
+    const r = a.r, t = G.time / 1000, ph = a.pulse || 0, sd = a.seed || 0, hd = a.heading;
+    const chomp = clamp(1 - (G.time - (a.chompAt || -1e9)) / 350, 0, 1), swell = clamp(1 - (G.time - (a.eatAt || -1e9)) / 900, 0, 1);
+    const R0 = r * (1 + swell * 0.25);
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(4, R0 * 0.35, R0 * 1.25, R0 * 0.55, 0, 0, TAU); ctx.fill();
+    // tentacles
+    const n = 6 + Math.floor(r / 10);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (let i = 0; i < n; i++) {
+        const base = i / n * TAU + Math.sin(t * 0.6 + i + sd) * 0.25, len = R0 * (0.8 + 0.35 * Math.sin(i * 2.3 + sd));
+        ctx.beginPath();
+        for (let k = 0; k <= 6; k++) {
+            const q = k / 6, w = Math.sin(t * 5 + i * 1.7 + q * 4 + ph) * R0 * 0.22 * q, d = R0 * 0.75 + len * q;
+            const x = Math.cos(base) * d - Math.sin(base) * w, y = Math.sin(base) * d + Math.cos(base) * w;
+            k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+        }
+        ctx.strokeStyle = '#2a0a24'; ctx.lineWidth = Math.max(3, R0 * 0.2); ctx.stroke();
+        ctx.strokeStyle = '#7a2a6e'; ctx.lineWidth = Math.max(1.5, R0 * 0.12); ctx.stroke();
+    }
+    // the body
+    const blob = (k0) => {
+        ctx.beginPath();
+        for (let k = 0; k <= 20; k++) {
+            const an = k / 20 * TAU, rad = R0 * k0 * (1 + 0.07 * Math.sin(ph * 2 + k * 1.7 + sd) + 0.05 * Math.sin(t * 3 + k * 2.9));
+            k ? ctx.lineTo(Math.cos(an) * rad, Math.sin(an) * rad) : ctx.moveTo(Math.cos(an) * rad, Math.sin(an) * rad);
+        }
+        ctx.closePath();
+    };
+    ctx.fillStyle = '#1e0618'; blob(1.06); ctx.fill();
+    const grd = ctx.createRadialGradient(-R0 * 0.3, -R0 * 0.35, R0 * 0.1, 0, 0, R0);
+    grd.addColorStop(0, '#d45aa8'); grd.addColorStop(0.45, '#7e2468'); grd.addColorStop(1, '#3a0c34');
+    ctx.fillStyle = grd; blob(1); ctx.fill();
+    // glowing veins
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = `rgba(255,110,210,${0.35 + 0.15 * Math.sin(ph * 3)})`; ctx.lineWidth = Math.max(1, R0 * 0.05);
+    for (let i = 0; i < 4; i++) {
+        const an = sd + i * 1.6; ctx.beginPath(); ctx.moveTo(Math.cos(an) * R0 * 0.2, Math.sin(an) * R0 * 0.2);
+        ctx.quadraticCurveTo(Math.cos(an + 0.6) * R0 * 0.6, Math.sin(an + 0.6) * R0 * 0.6, Math.cos(an + 0.2) * R0 * 0.9, Math.sin(an + 0.2) * R0 * 0.9); ctx.stroke();
+    }
+    ctx.restore();
+    // pustules
+    ctx.fillStyle = 'rgba(240,170,220,0.55)';
+    for (let i = 0; i < 5; i++) { const an = sd * 3 + i * 2.1, d = R0 * (0.35 + (i % 3) * 0.15); ctx.beginPath(); ctx.arc(Math.cos(an) * d, Math.sin(an) * d, R0 * 0.07 * (1 + 0.2 * Math.sin(ph * 4 + i)), 0, TAU); ctx.fill(); }
+    // mouth (toward where it's heading) with teeth
+    const mx = Math.cos(hd) * R0 * 0.42, my = Math.sin(hd) * R0 * 0.42, open = 0.35 + 0.15 * Math.sin(ph * 2) + chomp * 0.6;
+    ctx.save(); ctx.translate(mx, my); ctx.rotate(hd + Math.PI / 2);
+    ctx.fillStyle = '#16020e'; ctx.beginPath(); ctx.ellipse(0, 0, R0 * 0.34, R0 * 0.22 * open + 1, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#5a0a1e'; ctx.beginPath(); ctx.ellipse(0, R0 * 0.04 * open, R0 * 0.2, R0 * 0.1 * open, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#f3ead8';
+    for (let i = -3; i <= 3; i++) {
+        const tx = i * R0 * 0.09, h = R0 * 0.09;
+        ctx.beginPath(); ctx.moveTo(tx - h * 0.45, -R0 * 0.2 * open); ctx.lineTo(tx + h * 0.45, -R0 * 0.2 * open); ctx.lineTo(tx, -R0 * 0.2 * open + h); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(tx - h * 0.45, R0 * 0.2 * open); ctx.lineTo(tx + h * 0.45, R0 * 0.2 * open); ctx.lineTo(tx, R0 * 0.2 * open - h); ctx.fill();
+    }
+    ctx.restore();
+    // glowing eyes behind the mouth
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const ne = 3 + Math.min(3, Math.floor(r / 30));
+    for (let i = 0; i < ne; i++) {
+        const side = (i - (ne - 1) / 2) * 0.42, ex = Math.cos(hd + side) * R0 * 0.72 - Math.cos(hd) * R0 * 0.05, ey = Math.sin(hd + side) * R0 * 0.72 - Math.sin(hd) * R0 * 0.05;
+        const er = Math.max(1.8, R0 * 0.075);
+        ctx.fillStyle = 'rgba(255,220,60,0.35)'; ctx.beginPath(); ctx.arc(ex, ey, er * 2.2, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#ffe45a'; ctx.beginPath(); ctx.arc(ex, ey, er, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    // a flash when hit, and its health while it's hurt
+    if (G.time - a.hitAt < 120) { ctx.fillStyle = 'rgba(255,255,255,0.45)'; blob(1); ctx.fill(); }
+    if (G.time - a.lastHurt < 2500) {
+        const w = Math.max(40, R0 * 1.4);
+        ctx.fillStyle = 'rgba(18,10,38,0.75)'; roundRect(ctx, -w / 2 - 2, -R0 - 26, w + 4, 9, 3); ctx.fill();
+        ctx.fillStyle = '#c95ad6'; ctx.fillRect(-w / 2, -R0 - 24, w * clamp(a.hp / a.maxHp, 0, 1), 5);
+    }
+    ctx.restore();
+}
+
+// The lab's floor: white tiles, a yellow-and-black hazard band inside the walls, a biohazard sign in the middle and
+// RESTRICTED painted by every door; it all flashes red while the alarm's going
+function drawLabFloor(L, T, R, B) {
+    const lab = G.world.lab;
+    if (!lab || lab.x1 < L || lab.x0 > R || lab.y1 < T || lab.y0 > B) return;
+    const { x0, y0, x1, y1, cx, cy } = lab;
+    ctx.fillStyle = '#dfe5ec'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeStyle = 'rgba(120,135,150,0.35)'; ctx.lineWidth = 1.5; ctx.beginPath();
+    for (let x = x0; x <= x1; x += 40) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
+    for (let y = y0; y <= y1; y += 40) { ctx.moveTo(x0, y); ctx.lineTo(x1, y); }
+    ctx.stroke();
+    // hazard band
+    ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, x1 - x0, y1 - y0); ctx.rect(x0 + 34, y0 + 34, x1 - x0 - 68, y1 - y0 - 68); ctx.clip('evenodd');
+    ctx.fillStyle = '#f2c230'; ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+    ctx.strokeStyle = '#1c1c1c'; ctx.lineWidth = 12; ctx.beginPath();
+    for (let d = -(y1 - y0); d < x1 - x0; d += 34) { ctx.moveTo(x0 + d, y0); ctx.lineTo(x0 + d + (y1 - y0), y1); }
+    ctx.stroke(); ctx.restore();
+    // biohazard sign
+    ctx.save(); ctx.translate(cx, cy); ctx.strokeStyle = 'rgba(200,30,40,0.55)'; ctx.fillStyle = 'rgba(200,30,40,0.55)'; ctx.lineWidth = 7;
+    ctx.beginPath(); ctx.arc(0, 0, 70, 0, TAU); ctx.stroke();
+    for (let i = 0; i < 3; i++) { const a = i * TAU / 3 - Math.PI / 2; ctx.beginPath(); ctx.arc(Math.cos(a) * 28, Math.sin(a) * 28, 26, a + 0.9, a - 0.9 + TAU); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(0, 0, 9, 0, TAU); ctx.fill();
+    ctx.restore();
+    ctx.font = '700 26px "Black Ops One", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = 'rgba(200,30,40,0.8)';
+    ctx.fillText('RESTRICTED', cx, y0 + 62); ctx.fillText('RESTRICTED', cx, y1 - 62);
+    // alarm: the whole lab flashes red
+    const D = G.disaster;
+    if (D && D.alarmUntil > G.time) { ctx.fillStyle = `rgba(255,30,30,${0.18 + 0.14 * Math.sin(G.time / 120)})`; ctx.fillRect(x0, y0, x1 - x0, y1 - y0); }
+}
+// Lab walls, blast doors, consoles and the parasite tanks
+function drawLabPart(o, x, y, w, h) {
+    const alarm = G.disaster && G.disaster.alarmUntil > G.time, blink = Math.sin(G.time / 110) > 0;
+    if (o.labTank) {
+        const r = o.hw, t = G.time / 1000;
+        ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(o.x + 4, o.y + 6, r + 4, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#5d6672'; ctx.beginPath(); ctx.arc(o.x, o.y, r + 4, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#aeb8c4'; ctx.beginPath(); ctx.arc(o.x, o.y, r + 1, 0, TAU); ctx.fill();
+        if (!o.broken) {
+            ctx.fillStyle = 'rgba(80,255,170,0.55)'; ctx.beginPath(); ctx.arc(o.x, o.y, r - 3, 0, TAU); ctx.fill();
+            // the parasite floating inside, twitching
+            ctx.save(); ctx.translate(o.x + Math.sin(t * 1.3 + o.seed) * 3, o.y + Math.cos(t * 1.1 + o.seed) * 3); ctx.rotate(t * 0.4 + o.seed);
+            ctx.strokeStyle = 'rgba(70,20,60,0.85)'; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+            for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 8, Math.sin(a) * 8); ctx.quadraticCurveTo(Math.cos(a + 0.4) * 16, Math.sin(a + 0.4) * 16 + Math.sin(t * 4 + i) * 3, Math.cos(a + 0.2) * 21, Math.sin(a + 0.2) * 21); ctx.stroke(); }
+            ctx.fillStyle = '#7e2468'; ctx.beginPath(); ctx.arc(0, 0, 11 + Math.sin(t * 3 + o.seed) * 1.2, 0, TAU); ctx.fill();
+            ctx.fillStyle = '#ffe45a'; for (const ex of [-4, 0, 4]) { ctx.beginPath(); ctx.arc(ex, -4, 1.6, 0, TAU); ctx.fill(); }
+            ctx.restore();
+            ctx.fillStyle = 'rgba(200,255,230,0.6)'; for (let i = 0; i < 3; i++) { const by = o.y + r - 6 - ((t * 30 + i * 17 + o.seed) % (r * 2 - 8)); ctx.beginPath(); ctx.arc(o.x + Math.sin(t * 2 + i * 2) * r * 0.4, by, 2.5, 0, TAU); ctx.fill(); }
+            ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(o.x, o.y, r - 6, Math.PI * 1.1, Math.PI * 1.5); ctx.stroke();
+        } else {
+            // shattered: a dark wet floor and spikes of glass round the rim
+            ctx.fillStyle = '#2c3a34'; ctx.beginPath(); ctx.arc(o.x, o.y, r - 3, 0, TAU); ctx.fill();
+            ctx.fillStyle = 'rgba(190,240,255,0.85)';
+            for (let i = 0; i < 9; i++) { const a = i / 9 * TAU + o.seed, l = 6 + ((i * 7 + o.seed) % 9); ctx.beginPath(); ctx.moveTo(o.x + Math.cos(a - 0.15) * (r - 2), o.y + Math.sin(a - 0.15) * (r - 2)); ctx.lineTo(o.x + Math.cos(a) * (r - 2 - l), o.y + Math.sin(a) * (r - 2 - l)); ctx.lineTo(o.x + Math.cos(a + 0.15) * (r - 2), o.y + Math.sin(a + 0.15) * (r - 2)); ctx.fill(); }
+        }
+        return;
+    }
+    if (o.labConsole) {
+        ctx.fillStyle = '#1a1f2a'; ctx.fillRect(x - 2, y - 2, w + 4, h + 4);
+        ctx.fillStyle = '#2a3140'; ctx.fillRect(x, y, w, h);
+        ctx.fillStyle = alarm && blink ? '#ff3b3b' : '#3fe0ff'; ctx.fillRect(x + 6, y + 5, w * 0.45, h - 10);
+        ctx.fillStyle = '#7dff9a'; ctx.fillRect(x + w * 0.62, y + 6, 4, 4); ctx.fillStyle = '#ffd23f'; ctx.fillRect(x + w * 0.75, y + 6, 4, 4);
+        return;
+    }
+    if (o.labDoor) {
+        // a sealed blast door: yellow and black stripes, a red light
+        ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+        ctx.fillStyle = '#f2c230'; ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = '#1c1c1c'; ctx.lineWidth = 8; ctx.beginPath();
+        for (let d = -h; d < w + h; d += 22) { ctx.moveTo(x + d, y); ctx.lineTo(x + d + h, y + h); }
+        ctx.stroke(); ctx.restore();
+        ctx.strokeStyle = '#333'; ctx.lineWidth = 2; ctx.strokeRect(x, y, w, h);
+        ctx.fillStyle = '#ff2a2a'; ctx.beginPath(); ctx.arc(o.x, o.y, 4, 0, TAU); ctx.fill();
+        return;
+    }
+    // walls: white panels with a dark edge, red warning lights that flash during the alarm
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(x + 4, y + 6, w, h);
+    ctx.fillStyle = '#6b7684'; ctx.fillRect(x - 1.5, y - 1.5, w + 3, h + 3);
+    ctx.fillStyle = '#d7dee6'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#b4bfcb'; const horiz = w > h;
+    for (let k = 60; k < (horiz ? w : h); k += 60) horiz ? ctx.fillRect(x + k, y, 2, h) : ctx.fillRect(x, y + k, w, 2);
+    if (alarm) {
+        ctx.fillStyle = blink ? '#ff2020' : '#6a1010';
+        for (let k = 40; k < (horiz ? w : h); k += 120) { ctx.beginPath(); horiz ? ctx.arc(x + k, o.y, 5, 0, TAU) : ctx.arc(o.x, y + k, 5, 0, TAU); ctx.fill(); }
+    }
+}
+// The alarm on screen: the edges pulse red and ALERT flashes at the top
+function drawDisasterOverlay() {
+    const D = G.disaster;
+    if (!D || !(D.alarmUntil > G.time)) return;
+    const k = 0.5 + 0.5 * Math.sin(G.time / 150), fade = Math.min(1, (D.alarmUntil - G.time) / 1500);
+    const g = ctx.createRadialGradient(viewW / 2, viewH / 2, Math.min(viewW, viewH) * 0.35, viewW / 2, viewH / 2, Math.hypot(viewW, viewH) * 0.6);
+    g.addColorStop(0, 'rgba(255,0,0,0)'); g.addColorStop(1, `rgba(255,20,20,${0.45 * k * fade})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, viewW, viewH);
+    if (k > 0.3) {
+        ctx.save(); ctx.globalAlpha = fade;
+        ctx.font = '700 34px "Black Ops One", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(40,0,0,0.85)'; ctx.strokeText('⚠ ALERT ⚠', viewW / 2, 120);
+        ctx.fillStyle = '#ff3b3b'; ctx.fillText('⚠ ALERT ⚠', viewW / 2, 120);
+        ctx.restore();
+    }
+}
 // Closest animal a bot can see (hungry bots go hunting)
 function nearestAnimal(b, range) {
     let best = null, bd = range;
     G.agrid.query(b.x, b.y, range, a => {
-        if (a.dead) return;
+        if (a.dead || a.contained) return;
         const d = Math.hypot(a.x - b.x, a.y - b.y);
         if (d < bd && lineOfSight(b, a)) { bd = d; best = a; }
     });
@@ -11208,6 +11586,7 @@ function updateHunger(f, dt) {
 function drawAnimals(L, T, R, B) {
     const night = darkness() > 0.2;
     for (const a of G.animals) {
+        if (a.kind === 'parasite') { if (!a.dead && a.x > L - a.r * 2.5 && a.x < R + a.r * 2.5 && a.y > T - a.r * 2.5 && a.y < B + a.r * 2.5) drawParasite(a); continue; }
         if (a.dead || a.x < L - 60 || a.x > R + 60 || a.y < T - 60 || a.y > B + 60) continue;
         const r = a.r, leg = Math.sin(a.step) * r * 0.35;
         ctx.save();
@@ -11545,6 +11924,54 @@ function generateTerrain(type) {
     grid.query(end.x, end.y, 300, o => { if (Math.hypot(o.x - end.x, o.y - end.y) < 300) gone.push(o); });
     for (const o of gone) { o.type === 'tree' || o.type === 'rock' ? grid.remove(o) : grid.removeBox(o); obstacles.splice(obstacles.indexOf(o), 1); }
     return { obstacles, grid, decorGrid: new Grid(512, 900), buildings: [], biomes: [], roads: [], lootSpots, minimap: mm, city: null, stairs: [], floor: null, terrain: type, height, escapeStart: start, escapeEnd: end };
+}
+
+// ---------- The futuristic city ----------
+// The city's streets and towers made futuristic: sleek glass and steel roofs edged with neon light, dark steel walls,
+// black roads with glowing cyan lane lines, and dark plazas
+const FUTURE_ROOFS = [['#2b3a4f', '#1b2533'], ['#3a4a5e', '#263142'], ['#e8eef5', '#aab6c4'], ['#20303f', '#141d28'], ['#4a3a5e', '#2e2440'], ['#1f4250', '#132a33']];
+const FUTURE_TRIM = ['#00e5ff', '#ff3ec8', '#7dff4a', '#ffd23f', '#9d6bff'];
+function futurize(w) {
+    w.future = true;
+    for (const b of w.buildings) {
+        [b.roof, b.roofDark] = pick(FUTURE_ROOFS);
+        b.trim = pick(FUTURE_TRIM);
+        if (Math.random() < 0.45) b.holo = { kind: randInt(0, 3), col: pick(FUTURE_TRIM), spin: rand(0.4, 1) * pick([-1, 1]), word: pick(['NEXUS', 'NEO', 'AXIOM', 'VOLT', 'ORBIT', 'ZENITH', 'NOVA', 'FLUX']) };
+        b.wall = '#4a5466';
+        w.grid.query(b.cx, b.cy, Math.max(b.w, b.h), o => { if (o.type === 'wall' && !o.car && o.x >= b.x0 - 20 && o.x <= b.x1 + 20 && o.y >= b.y0 - 20 && o.y <= b.y1 + 20) o.color = '#4a5466'; });
+    }
+    // the map picture: dark streets, steel blocks
+    const g = w.minimap.getContext('2d'), k = 200 / CONFIG.WORLD_SIZE;
+    g.fillStyle = 'rgba(10,14,24,0.55)'; g.fillRect(0, 0, 200, 200);
+    for (const b of w.buildings) { g.fillStyle = b.trim; g.globalAlpha = 0.8; g.fillRect(b.x0 * k, b.y0 * k, b.w * k, b.h * k); }
+    g.globalAlpha = 1;
+    return w;
+}
+
+// A hologram turning slowly above a rooftop: a ring, a diamond, a triangle or a cube outline, see-through light, with a name
+function drawHologram(b) {
+    const H = b.holo, t = G.time / 1000, r = Math.min(b.w, b.h) * 0.22, a = t * H.spin, flick = 0.75 + 0.25 * Math.sin(t * 13 + b.cx);
+    ctx.save();
+    ctx.translate(b.cx, b.cy - 10);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = b.roofAlpha * flick;
+    ctx.fillStyle = H.col; ctx.globalAlpha *= 0.12; ctx.beginPath(); ctx.ellipse(0, 18, r * 1.1, r * 0.35, 0, 0, TAU); ctx.fill();  // the beam's pool of light
+    ctx.globalAlpha = b.roofAlpha * flick;
+    ctx.strokeStyle = H.col; ctx.lineWidth = 3;
+    ctx.beginPath();
+    if (H.kind === 0) { ctx.ellipse(0, 0, r, r * 0.38 + Math.abs(Math.sin(a)) * r * 0.5, a * 0.3, 0, TAU); }
+    else if (H.kind === 1) { const sx = Math.cos(a) * r; ctx.moveTo(0, -r); ctx.lineTo(sx, 0); ctx.lineTo(0, r); ctx.lineTo(-sx, 0); ctx.closePath(); }
+    else if (H.kind === 2) { for (let i = 0; i < 3; i++) { const an = a + i * TAU / 3; i ? ctx.lineTo(Math.cos(an) * r, Math.sin(an) * r * 0.7) : ctx.moveTo(Math.cos(an) * r, Math.sin(an) * r * 0.7); } ctx.closePath(); }
+    else { const c = Math.cos(a) * r * 0.7, d = Math.sin(a) * r * 0.7; ctx.rect(-r * 0.7, -r * 0.7, r * 1.4, r * 1.4); ctx.moveTo(-c, -d - r * 0.3); ctx.lineTo(c, d - r * 0.3); }
+    ctx.stroke();
+    ctx.globalAlpha *= 0.35; ctx.lineWidth = 9; ctx.stroke();
+    ctx.globalAlpha = b.roofAlpha * flick * 0.9;
+    ctx.fillStyle = H.col; ctx.font = '700 20px "Black Ops One", sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(H.word, 0, r + 22);
+    // scan lines
+    ctx.globalAlpha = b.roofAlpha * 0.15; ctx.fillStyle = H.col;
+    for (let y = -r; y < r; y += 6) ctx.fillRect(-r, y + ((t * 20) % 6), r * 2, 1.5);
+    ctx.restore();
 }
 
 // ---------- Neon (a laser-tag arena) ----------
@@ -12256,7 +12683,7 @@ function shockBlast(x, y, owner) {
         for (const c of [...(G.world.cars || [])]) if (!c.dead && Math.hypot(c.x - x, c.y - y) < SHOCK.radius + vt(c).len * 0.4) surgeVehicle(c, owner, seen);
     }
     addDecal({ kind: 'scorch', x, y, r: SHOCK.radius * 0.5, life: 120000, tint: '0,180,255' });
-    if (G.survival) for (const a of G.animals) if (!a.dead && Math.hypot(a.x - x, a.y - y) < SHOCK.radius) damageAnimal(a, SHOCK.damage, owner);
+    if (G.survival || G.disaster) for (const a of G.animals) if (!a.dead && Math.hypot(a.x - x, a.y - y) < SHOCK.radius) damageAnimal(a, SHOCK.damage, owner);
     Sound.tone(1800, 0.3, 'sawtooth', 0.12 * Sound.volAt(x, y), 200);
     if (inView(x, y, 300)) { G.flash = Math.max(G.flash, 0.25); G.flashColor = '0,229,255'; }
 }
@@ -12591,7 +13018,7 @@ function updateCars(dt) {
                 Sound.thud(Sound.volAt(f.x, f.y));
             };
             G.fgrid.query(c.x, c.y, T.len, f => { if (!f.dead && f !== p && !f.riding) hitOne(f, (t, d) => damage(t, d, p, T.name)); });
-            if (G.survival && G.agrid) G.agrid.query(c.x, c.y, T.len, a => { if (!a.dead) hitOne(a, (t, d) => damageAnimal(t, d, p)); });
+            if ((G.survival || G.disaster) && G.agrid) G.agrid.query(c.x, c.y, T.len, a => { if (!a.dead) hitOne(a, (t, d) => damageAnimal(t, d, p)); });
         }
         // Mounted weapons fire where you aim
         if ((T.gun || T.cannon || T.rockets || T.torp) && isHuman(p)) {
@@ -12878,7 +13305,7 @@ function surgeVehicle(c, owner, seen = new Set(), depth = 0) {
         f.stunUntil = Math.max(f.stunUntil || 0, G.time + SURGE.stun * 0.6);
         damage(f, SURGE.dmg, owner, 'Electrocuted');
     });
-    if (G.survival) for (const a of G.animals) if (!a.dead && Math.hypot(a.x - c.x, a.y - c.y) < SURGE.reach) damageAnimal(a, SURGE.dmg, owner);
+    if (G.survival || G.disaster) for (const a of G.animals) if (!a.dead && Math.hypot(a.x - c.x, a.y - c.y) < SURGE.reach) damageAnimal(a, SURGE.dmg, owner);
     // ...and jumps to the nearest vehicles, which go up a moment later
     if (depth >= SURGE.depth) return;
     const next = (G.world.cars || []).filter(o => !o.dead && !seen.has(o) && Math.hypot(o.x - c.x, o.y - c.y) < SURGE.carReach)
@@ -13302,7 +13729,7 @@ function fireBeam(f, w, name) {
         if (prop) break;
         G.fgrid.query(x, y, 30, t => { if (!hit && !t.dead && t !== f && !t.car && foe(f, t) && (t.x - x) ** 2 + (t.y - y) ** 2 < (t.r + 4) ** 2) hit = t; });
         for (const c of G.world.cars || []) if (!car && !c.dead && c.driver && c.driver !== f && foe(f, c.driver) && inCar(c, x, y)) car = c;
-        if (G.survival && G.agrid) G.agrid.query(x, y, 30, an => { if (!beast && !an.dead && Math.hypot(an.x - x, an.y - y) < an.r + 4) beast = an; });
+        if ((G.survival || G.disaster) && G.agrid) G.agrid.query(x, y, 30, an => { if (!beast && !an.dead && Math.hypot(an.x - x, an.y - y) < an.r + 4) beast = an; });
         ex = x; ey = y;
     }
     if (hit) {
@@ -13366,7 +13793,7 @@ function fireSonic(f, w, name) {
         else if (o.drivecar) damageCar(o.drivecar, 90, f);
     });
     for (const c of G.world.cars || []) if (!c.dead && c.driver && c.driver !== f && inCone(c.x, c.y) >= 0) damageCar(c, 90, f);
-    if (G.survival) for (const an of G.animals) if (!an.dead && inCone(an.x, an.y) >= 0) damageAnimal(an, w.damage, f);
+    if (G.survival || G.disaster) for (const an of G.animals) if (!an.dead && inCone(an.x, an.y) >= 0) damageAnimal(an, w.damage, f);
     if (!G.world.floor) damageBuildings(f.x + Math.cos(a) * R * 0.6, f.y + Math.sin(a) * R * 0.6, R * 0.4, 90);
     for (let i = 0; i < 3; i++) G.particles.push({ type: 'sonic', x: f.x, y: f.y, vx: 0, vy: 0, life: 0.35 + i * 0.08, max: 0.35 + i * 0.08, size: R, angle: a });
     Sound.tone(70, 0.5, 'sine', 0.16 * Sound.volAt(f.x, f.y), 40);
@@ -14130,9 +14557,9 @@ function updateBullets(dt) {
             if (!hit && G.traffic.length && !G.world.floor && bulletHitsCar(b)) { b.dead = true; break; }
             if (!hit && G.world.cars && !b.torpedo && bulletHitsDrivenCar(b)) { b.dead = true; break; }
             if (!hit && G.drones && G.drones.length && bulletHitsDrone(b)) { b.dead = true; break; }
-            if (!hit && G.survival && !G.world.floor) {
+            if (!hit && (G.survival || G.disaster) && !G.world.floor) {
                 let prey = null;
-                G.agrid.query(b.x, b.y, 40, a => { if (!prey && !a.dead && (b.x - a.x) ** 2 + (b.y - a.y) ** 2 < (a.r + 4) ** 2) prey = a; });
+                G.agrid.query(b.x, b.y, 40 + (G.disaster ? PARASITE.maxR : 0), a => { if (!prey && !a.dead && (b.x - a.x) ** 2 + (b.y - a.y) ** 2 < (a.r + 4) ** 2) prey = a; });
                 if (prey) { b.dead = true; damageAnimal(prey, b.dmg, b.owner); break; }
             }
             if (hit) {
@@ -14197,7 +14624,8 @@ function update(dt) {
     if (G.noZone) updateOutbreak(dt);
     if (G.ghostMode) updateGhost(dt);
     if (G.duel) updateDuel(dt);
-    if (G.survival && !G.frozen && !G.world.floor) updateAnimals(dt);
+    if ((G.survival || G.disaster) && !G.frozen && !G.world.floor) updateAnimals(dt);
+    if (G.disaster && !G.frozen) updateDisaster(dt);
     if (!G.duel) updateCountdown();
     updateDayCycle();
     if (G.escape && !G.world.floor && G.time >= G.nextSquads) updateSquads();
@@ -14439,7 +14867,7 @@ function render() {
 
     if (G.world.stairs.length) drawStairs(now);
     drawLoot(cx, cy, half, now);
-    if (G.survival && !G.world.floor) drawAnimals(L, T, R, B);
+    if ((G.survival || G.disaster) && !G.world.floor) drawAnimals(L, T, R, B);
     drawMines(now);
     drawStrikeMarkers(now);
 
@@ -14561,6 +14989,7 @@ function render() {
     // Screen-space overlays
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.drawImage(vignette, 0, 0, viewW, viewH);
+    if (G.disaster) drawDisasterOverlay();
     if (p && p.scopeAt && !p.dead) drawScope();
     if (G.duel) drawDuelOverlay(now);
     if (p) {
@@ -14636,14 +15065,18 @@ function render() {
 
 // Virus map: sidewalks, parks and asphalt streets with lane markings and crosswalks
 function drawCity(L, T, R, B) {
+    drawCityGround(L, T, R, B);
+    if (G.world.lab) drawLabFloor(L, T, R, B);
+}
+function drawCityGround(L, T, R, B) {
     const W = CONFIG.WORLD_SIZE, S = CITY.street, P = CITY.block, { streets, parks } = G.world.city;
     const x0 = Math.max(0, L), y0 = Math.max(0, T), x1 = Math.min(W, R), y1 = Math.min(W, B);
-    const rusty = G.world.rusty;
-    ctx.fillStyle = rusty ? '#7d7262' : '#a19c93';
+    const rusty = G.world.rusty, fut = G.world.future;
+    ctx.fillStyle = fut ? '#1c2230' : rusty ? '#7d7262' : '#a19c93';
     ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
     // Sidewalk paving lines
     if (!lowDetail) {
-        ctx.strokeStyle = 'rgba(70,64,56,0.12)';
+        ctx.strokeStyle = fut ? 'rgba(0,229,255,0.08)' : 'rgba(70,64,56,0.12)';
         ctx.lineWidth = 2;
         ctx.beginPath();
         for (let x = Math.floor(x0 / 60) * 60; x < x1; x += 60) { ctx.moveTo(x, y0); ctx.lineTo(x, y1); }
@@ -14659,16 +15092,16 @@ function drawCity(L, T, R, B) {
     }
     // Curbs, asphalt, then markings
     for (const at of streets) {
-        if (at + S / 2 + 8 > L && at - S / 2 - 8 < R) { ctx.fillStyle = rusty ? '#5e564b' : '#77726a'; ctx.fillRect(at - S / 2 - 8, y0, S + 16, y1 - y0); }
-        if (at + S / 2 + 8 > T && at - S / 2 - 8 < B) { ctx.fillStyle = rusty ? '#5e564b' : '#77726a'; ctx.fillRect(x0, at - S / 2 - 8, x1 - x0, S + 16); }
+        if (at + S / 2 + 8 > L && at - S / 2 - 8 < R) { ctx.fillStyle = fut ? '#00b8d4' : rusty ? '#5e564b' : '#77726a'; ctx.fillRect(at - S / 2 - 8, y0, S + 16, y1 - y0); }
+        if (at + S / 2 + 8 > T && at - S / 2 - 8 < B) { ctx.fillStyle = fut ? '#00b8d4' : rusty ? '#5e564b' : '#77726a'; ctx.fillRect(x0, at - S / 2 - 8, x1 - x0, S + 16); }
     }
-    ctx.fillStyle = rusty ? '#3e3a35' : '#3f3f46';
+    ctx.fillStyle = fut ? '#0d1017' : rusty ? '#3e3a35' : '#3f3f46';
     for (const at of streets) {
         if (at + S / 2 > L && at - S / 2 < R) ctx.fillRect(at - S / 2, y0, S, y1 - y0);
         if (at + S / 2 > T && at - S / 2 < B) ctx.fillRect(x0, at - S / 2, x1 - x0, S);
     }
     if (lowDetail) return;
-    ctx.fillStyle = rusty ? 'rgba(200,170,90,0.25)' : 'rgba(240,200,80,0.75)';
+    ctx.fillStyle = fut ? 'rgba(0,229,255,0.85)' : rusty ? 'rgba(200,170,90,0.25)' : 'rgba(240,200,80,0.75)';
     for (const at of streets) {
         for (let k = Math.floor(y0 / P) * P; k < y1; k += P) {
             // Dashed center line between intersections
@@ -14683,7 +15116,7 @@ function drawCity(L, T, R, B) {
         }
     }
     // Zebra crossings at every intersection
-    ctx.fillStyle = rusty ? 'rgba(220,215,200,0.18)' : 'rgba(240,240,235,0.7)';
+    ctx.fillStyle = fut ? 'rgba(180,240,255,0.55)' : rusty ? 'rgba(220,215,200,0.18)' : 'rgba(240,240,235,0.7)';
     for (const ax of streets) {
         if (ax + S < L || ax - S > R) continue;
         for (const ay of streets) {
@@ -14819,6 +15252,7 @@ function drawBox(o) {
     }
     const x = o.x - o.hw, y = o.y - o.hh, w = o.hw * 2, h = o.hh * 2;
     if (o.neon) { drawNeonWall(o, x, y, w, h); return; }
+    if (o.lab) { drawLabPart(o, x, y, w, h); return; }
     ctx.fillStyle = 'rgba(10,20,10,0.25)';
     ctx.fillRect(x + 5, y + 7, w, h);
     if (o.type === 'box') { if (o.on) return; o.chest ? drawChest(o) : drawLootBox(o); return; }
@@ -15211,6 +15645,14 @@ function drawRoof(b) {
         case 'clinic': drawHospitalRoof(b, x, y, w, h); drawGrime(b, x, y, w, h); break;
         default: drawPitchedRoof(b, x, y, w, h, false);
     }
+    if (b.trim) {
+        // (the futuristic city: a band of neon light round the edge of the roof)
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = b.trim;
+        ctx.globalAlpha = 0.25 * b.roofAlpha; ctx.lineWidth = 10; ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
+        ctx.globalAlpha = 0.9 * b.roofAlpha; ctx.lineWidth = 2.5; ctx.strokeRect(x + 4, y + 4, w - 8, h - 8);
+        ctx.restore(); ctx.globalAlpha = b.roofAlpha;
+    }
+    if (b.holo && !lowDetail) drawHologram(b);
     if (b.hits) drawImpacts(b, x, y, w, h);
     if (b.flat && b.kind !== 'house') {
         const name = b.label || b.kind.toUpperCase(), label = b.hq ? `HQ · ${b.floors} FLOORS` : G.world.stairs.some(st => st.b === b) ? `${name} · ${b.floors}F` : name;
@@ -16846,6 +17288,7 @@ const MODES = [
     { id: 'zombies', name: 'ZOMBIES', desc: 'Pitch dark: all you have is your flashlight, and the zombies\' glowing eyes. Pick how many survivors and zombies. Anyone the horde takes down turns into a zombie. Zombies that die stay dead.' },
     { id: 'war', name: 'TEAMS', desc: 'Teams battle it out. Arm your squad from big supply crates and wipe out the other teams.' },
     { id: 'ffa', name: 'FREE FOR ALL', desc: 'Every player for themselves. Last one standing wins.' },
+    { id: 'disaster', name: 'DISASTER', desc: 'A disaster strikes a very futuristic city. First up: a parasite outbreak. An alert sounds, the parasites break out of a restricted lab, and they grow every time they eat someone. Mostly pistols.' },
     { id: 'survival', name: 'SURVIVAL', desc: 'Hunt deer, rabbits and boars to stay fed, and hunt everyone else too. Day turns to night, and wolves come out in the dark. Last one alive wins.' },
     { id: 'ghost', name: 'GHOST', desc: 'Pitch dark. One invisible ghost hunts the hunters. It only shows when it shoots, but it leaves glowing footprints. Play as a hunter or the ghost.' },
     { id: 'duel', name: 'SNIPER DUEL', desc: 'You against one enemy sniper. One hit kills, first to 3 rounds. Listen for footsteps, watch for the glint of a scope, and never stay where you just fired from.' },
@@ -17092,11 +17535,12 @@ const BRIEF = {
     survival: [['🎯', '<b>Last one alive wins.</b> Hunt deer, rabbits and boars for meat, drink at ponds, and rest when you are tired.'], ['🐺', 'Day turns to night, and wolf packs come out in the dark.']],
     revolution: [['🎯', '<b>Wipe out the other side or bring down their castle.</b> Each castle has healing rooms, an armory, towers and wall cannons.'], ['💥', 'Load ammo into your boss strike pad and launch it at the enemy castle. No respawns.']],
 };
+BRIEF.disaster = [['☣️', '<b>Last one alive wins, but you are not alone.</b> Parasites are kept in a restricted lab in the middle of a futuristic city. Soon an alert goes off and they break out.'], ['🔫', 'Mostly pistols: every click fires, as fast as you can click, but each shot kicks. Parasites grow when they eat someone, so kill them while they are small.']];
 BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only shows for a moment when it shoots or gets hit, but it leaves glowing footprints.'], ['🔦', 'Pitch dark: every hunter has a flashlight and a gun. Hunters win if the ghost goes down; the ghost wins if no hunter is left.']];
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
 const BRIEF_WAR = { normal: 'Normal guns', heavy: 'Heavy guns', early: 'Swords & bows', hightech: 'High tech' };
-const BRIEF_MAP = { sea: 'Open Sea', neon: 'Neon', ordinary: 'Ordinary', city: 'City', rusty: 'Rusty', mountain: 'Mountains', wasteland: 'Wasteland', haunted: 'Haunted House' };
+const BRIEF_MAP = { sea: 'Open Sea', neon: 'Neon', future: 'Future City', ordinary: 'Ordinary', city: 'City', rusty: 'Rusty', mountain: 'Mountains', wasteland: 'Wasteland', haunted: 'Haunted House' };
 // Pressing Play: first what this mode is about. After the warfare type and the map are picked: the controls, then go.
 const CONTROLS_KEYS = [['⌨️', '<b>W A S D</b> move · <b>mouse</b> aim · <b>click</b> shoot · <b>1–5</b> or <b>scroll</b> switch guns · <b>right click</b> scope'], ['🎒', '<b>F</b> pick up, swap a gun, use, or get in a vehicle · <b>Q</b> bandage · <b>E</b> medkit · <b>T</b> grenade · <b>Esc</b> pause']];
 const CONTROLS_TOUCH = [['🕹️', '<b>Left stick</b> move · <b>right stick</b> aim, push it past the middle to shoot · tap a slot to switch guns'], ['🎒', 'The <b>button at the bottom</b> picks up, uses or gets in a vehicle · tap the bandage, medkit or grenade to use them']];
@@ -17128,11 +17572,11 @@ function openBriefing(map) {
     const m = MODES[menuMode];
     BRIEF_STAGE.stage = 'controls'; BRIEF_STAGE.map = map;
     screens.mapsel.classList.add('hidden');
-    showBrief('CONTROLS', [m.name, m.id === 'duel' || m.id === 'navy' || m.id === 'ghost' ? '' : BRIEF_WAR[lastWarfare] || '', BRIEF_MAP[map] || map], controlsFor(m.id), 'BACK', 'START');
+    showBrief('CONTROLS', [m.name, m.id === 'duel' || m.id === 'navy' || m.id === 'ghost' || m.id === 'disaster' ? '' : BRIEF_WAR[lastWarfare] || '', BRIEF_MAP[map] || map], controlsFor(m.id), 'BACK', 'START');
 }
 $('brief-go').addEventListener('click', () => {
     $('brief').classList.add('hidden');
-    if (BRIEF_STAGE.stage === 'desc') { const id = MODES[menuMode].id; if (id === 'ghost' || id === 'duel' || id === 'navy') openMapSelect(); else openTypeSelect(); }
+    if (BRIEF_STAGE.stage === 'desc') { const id = MODES[menuMode].id; if (id === 'ghost' || id === 'duel' || id === 'navy' || id === 'disaster') openMapSelect(); else openTypeSelect(); }
     else { const map = BRIEF_STAGE.map; quickMatch(() => startGame(map)); }
 });
 $('brief-back').addEventListener('click', () => {
@@ -17140,19 +17584,21 @@ $('brief-back').addEventListener('click', () => {
     // (a mode with only one map never showed the map screen: back to whatever came before it)
     if (BRIEF_STAGE.stage === 'desc') screens.menu.classList.remove('hidden');
     else if (!soloMap(MODES[menuMode].id)) screens.mapsel.classList.remove('hidden');
-    else if (['ghost', 'navy'].includes(MODES[menuMode].id)) openDescription();
+    else if (['ghost', 'navy', 'disaster'].includes(MODES[menuMode].id)) openDescription();
     else openTypeSelect();
 });
 
 // Pressing Play first asks where to fight (Escape needs streets and towers, so no open countryside there)
 let lastMap = 'ordinary';
 function mapAllowed(id, m) {
+    if (id === 'disaster') return m === 'future';
+    if (m === 'future') return false;
     if (id === 'navy') return m === 'sea';
     return !(m === 'sea' || (m === 'wasteland' && id !== 'duel') || ((m === 'haunted') !== (id === 'ghost')));
 }
 // The one map a mode can be played on, if there's only one: then there's nothing to choose
 function soloMap(id) {
-    const all = ['ordinary', 'city', 'rusty', 'neon', 'haunted', 'wasteland', 'mountain', 'sea'].filter(m => mapAllowed(id, m));
+    const all = ['ordinary', 'city', 'rusty', 'neon', 'haunted', 'wasteland', 'mountain', 'sea', 'future'].filter(m => mapAllowed(id, m));
     return all.length === 1 ? all[0] : null;
 }
 function openMapSelect() {
@@ -17290,6 +17736,7 @@ function startGame(map = lastMap) {
     if (id !== 'duel' && map === 'wasteland') map = 'ordinary';
         if (id === 'ghost') map = 'haunted'; else if (map === 'haunted') map = 'ordinary';  // (and the haunted house is the ghost's)
     if (id === 'navy') map = 'sea'; else if (map === 'sea') map = 'ordinary';
+    if (id === 'disaster') map = 'future'; else if (map === 'future') map = 'ordinary';
     lastMap = map;
     const setup = id === 'navy' ? (navyFleet === 'ffa' ? { type: id, teams: navyFfaCount(), size: NAVY_FFA.crew, ships: 1, crew: NAVY_FFA.crew, role: navyRolePick, fleet: 'ffa' } : navyFleet === 'huge' ? { type: id, teams: 2, size: navyHugeCrew(), ships: 1, crew: navyHugeCrew(), role: navyRolePick, fleet: 'huge' } : navyFleet === 'mini' ? (() => { const n = navyShipCount(), c = Math.min(NAVY_MINI.crew, Math.floor(NAVY.maxPeople / (2 * n))); return { type: id, teams: 2, size: n * c, ships: n, crew: c, role: navyRolePick, fleet: 'mini' }; })() : { type: id, teams: 2, size: navyShipCount() * (navyCrewCount() + NAVY.escortCrew), ships: navyShipCount(), crew: navyCrewCount(), role: navyRolePick })
         : war ? { type: id, teams: id === 'revolution' ? 2 : warTeams, size: teamSize() }
@@ -17298,7 +17745,8 @@ function startGame(map = lastMap) {
         : id === 'zombies' ? { type: id, count: survivorCount() - 1, zombies: zombieCount() }
         : { type: id, count: sliderToCount(+slider.value) };
     setup.map = map;
-    setup.warfare = id === 'ghost' || id === 'duel' || id === 'navy' ? 'normal' : lastWarfare;
+    setup.warfare = id === 'ghost' || id === 'duel' || id === 'navy' || id === 'disaster' ? 'normal' : lastWarfare;
+    if (id === 'disaster') setup.disaster = 'parasite';
     setup.ai = aiLevel;
     newState('playing', setup);
     // Every game starts with a countdown while everyone gets ready (Survival and Sniper Duel have their own)
@@ -17332,6 +17780,7 @@ function startGame(map = lastMap) {
     else if (G.hightech && war) showBanner(`HIGH TECH TEAMS: ${G.war.teams} TEAMS OF ${G.war.size}`, true, 'Find quantum guns in the crates and grab a mech!');
     else if (war) showBanner(`TEAMS: ${G.war.teams} TEAMS OF ${G.war.size}`, false, 'Grab guns from the supply crates near your base');
     else if (G.zombies) { const z = G.fighters.filter(f => f.zombie).length; showBanner('ZOMBIES', true, `${z} zombies are out there. Survive with ${G.fighters.length - z - 1} other survivors.`); }
+    else if (G.disaster) showBanner('DISASTER', true, 'Something is stirring in the restricted lab in the middle of the city...');
     else if (G.survival) showBanner('SURVIVAL', true, 'Hunt for meat (C to eat), find water (V to drink), rest when tired (B). Everyone moves when the countdown ends!');
     else if (G.early) showBanner('EARLY WARFARE', true, `${G.alive} players. Swords, spears, bows and crossbows only!`);
     else if (G.hightech) showBanner('HIGH TECH WARFARE', true, `${G.alive} players. Find a quantum gun, grab a tech vehicle!`);
