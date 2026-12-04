@@ -17463,12 +17463,14 @@ const MODES = [
     { id: 'zombies', name: 'ZOMBIES', desc: 'Pitch dark: all you have is your flashlight, and the zombies\' glowing eyes. Pick how many survivors and zombies. Anyone the horde takes down turns into a zombie. Zombies that die stay dead.' },
     { id: 'war', name: 'TEAMS', desc: 'Teams battle it out. Arm your squad from big supply crates and wipe out the other teams.' },
     { id: 'ffa', name: 'FREE FOR ALL', desc: 'Every player for themselves. Last one standing wins.' },
-    { id: 'disaster', name: 'DISASTER', desc: 'Everyone is one team against a disaster in a very futuristic city. First up: a parasite outbreak. An alert sounds, a swarm of 150 fast, deadly parasites pours out of the giant Helix Tower, and they grow every time they eat someone. Kill them all. Mostly pistols.' },
     { id: 'survival', name: 'SURVIVAL', desc: 'Hunt deer, rabbits and boars to stay fed, and hunt everyone else too. Day turns to night, and wolves come out in the dark. Last one alive wins.' },
     { id: 'ghost', name: 'GHOST', desc: 'Pitch dark. One invisible ghost hunts the hunters. It only shows when it shoots, but it leaves glowing footprints. Play as a hunter or the ghost.' },
     { id: 'duel', name: 'SNIPER DUEL', desc: 'You against one enemy sniper. One hit kills, first to 3 rounds. Listen for footsteps, watch for the glint of a scope, and never stay where you just fired from.' },
     { id: 'navy', name: 'BATTLESHIPS', desc: 'Two fleets at sea. Giant ships with turning cannons, deck guns, torpedoes and helicopters, up to 100 people on each. Take the wheel, man the guns, fly, or board the enemy and capture their ship.' }
 ];
+// Disaster (the Parasite outbreak) is switched off for now: its code is all still here. To bring it back, put this
+// line back into MODES above:
+// { id: 'disaster', name: 'DISASTER', desc: 'Everyone is one team against a disaster in a very futuristic city. First up: a parasite outbreak. An alert sounds, a swarm of 150 fast, deadly parasites pours out of the giant Helix Tower, and they grow every time they eat someone. Kill them all. Mostly pistols.' },
 let ghostRolePick = 'hunter', navyRolePick = 'captain';
 // After the mode and its settings, you pick how the fight is armed
 const WARFARE = {
