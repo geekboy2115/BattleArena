@@ -15532,20 +15532,125 @@ function playerGlow(x, y, r) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, R, 0, TAU); ctx.fill();
 }
 
+// People are drawn standing up, seen from the front: legs, body, head and arms, with whatever they're holding
+// pointed where they aim. Their feet are just below the spot they stand on, and their legs only move when they walk.
+const SKINS = ['#f3cfa8', '#e6b48a', '#c98f62', '#a86e46', '#7a4b2e', '#5a3422'];
+const HAIRS = ['#2a1d14', '#4a2f1c', '#141018', '#7a4a22', '#c9a050', '#6a3a1a', '#3a3a3a'];
+const ZOMBIE_SKIN = ['#9fbf6a', shade('#9fbf6a', -0.35)], GHOST_SKIN = ['#e8f8ff', shade('#e8f8ff', -0.35)];
+// [skin, its darker outline] (and their hair), picked once per person from their name so they always look the same
+function looksOf(f) {
+    if (f.zombie) return ZOMBIE_SKIN;
+    if (f.ghost) return GHOST_SKIN;
+    if (!f._skin) {
+        let h = 7; for (const ch of String(f.name || '') + (f.color || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+        const k = SKINS[h % SKINS.length];
+        f._skin = [k, shade(k, -0.35)]; f._hair = HAIRS[(h >>> 4) % HAIRS.length];
+    }
+    return f._skin;
+}
 function drawFighter(f) {
     if (f.duelOut) return;
     if (f.downed) { drawDowned(f); return; }
     const r = f.r;
     const w = WEAPONS[held(f)];
+    // (how far they've moved since last drawn: that's what swings the legs)
+    const mv = f._dx === undefined ? 0 : Math.hypot(f.x - f._dx, f.y - f._dy);
+    f._dx = f.x; f._dy = f.y;
+    const walking = mv > 0.35 && mv < 60;
+    f._walkAmt = lerp(f._walkAmt || 0, walking ? 1 : 0, walking ? 0.3 : 0.2);
+    if (walking) f._walk = (f._walk || 0) + mv * 0.085;
+    const ca = Math.cos(f.angle), sa = Math.sin(f.angle);
     ctx.save();
     ctx.translate(f.x, f.y);
-
+    const footY = r * 1.12;
     if (!lowDetail) {
-        ctx.fillStyle = 'rgba(0,0,0,0.25)';
-        ctx.beginPath(); ctx.ellipse(4, 7, r, r * 0.85, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.beginPath(); ctx.ellipse(0, footY, r * 0.95, r * 0.32, 0, 0, TAU); ctx.fill();
     }
-
+    if (f === G.player) playerGlow(0, 0, r);
+    // (a white ring at your feet; a gold one at the other people playing: the host and their friends)
+    if (f === G.player || isHuman(f)) {
+        ctx.strokeStyle = f === G.player ? '#fff7ec' : '#ffd166'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.ellipse(0, footY, r + 5, (r + 5) * 0.36, 0, 0, TAU); ctx.stroke();
+    }
+    // Aiming up the screen, what they hold is behind them; otherwise in front
+    const behind = sa < -0.25;
+    if (behind) drawFighterArms(f, w, r);
+    drawFighterBody(f, r, ca >= 0 ? 1 : -1, sa < -0.6);
+    if (!behind) drawFighterArms(f, w, r);
+    ctx.restore();
+}
+function drawFighterBody(f, r, face, fromBack) {
+    const [skin, skinD] = looksOf(f), swing = Math.sin(f._walk || 0) * (f._walkAmt || 0);
+    // Legs (standing still: straight and still), with shoes
+    const hipY = r * 0.25, footY = r * 1.05;
+    ctx.lineCap = 'round'; ctx.lineWidth = r * 0.36;
+    for (const side of [-1, 1]) {
+        const k = side * swing, fx = side * r * 0.24 + k * r * 0.42, fy = footY - Math.max(0, -k) * r * 0.22;
+        ctx.strokeStyle = f.soldier ? '#3d4526' : f.dark;
+        ctx.beginPath(); ctx.moveTo(side * r * 0.24, hipY); ctx.lineTo(fx, fy); ctx.stroke();
+        ctx.fillStyle = '#221c26';
+        ctx.beginPath(); ctx.ellipse(fx + face * r * 0.08, fy + r * 0.08, r * 0.24, r * 0.13, 0, 0, TAU); ctx.fill();
+    }
+    // Body: a shirt in their colour
+    const bx = -r * 0.56, by = -r * 0.95, bw = r * 1.12, bh = r * 1.38;
+    ctx.fillStyle = f.dark; roundRect(ctx, bx - 2, by - 2, bw + 4, bh + 4, r * 0.34); ctx.fill();
+    ctx.fillStyle = f.color; roundRect(ctx, bx, by, bw, bh, r * 0.3); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(ctx, bx + r * 0.12, by + r * 0.1, bw * 0.38, bh * 0.55, r * 0.2); ctx.fill();
+    if (f.zombie) {
+        // Rotting blotches and a torn patch
+        ctx.fillStyle = 'rgba(60,80,20,0.75)';
+        ctx.beginPath(); ctx.arc(r * 0.2, -r * 0.4, r * 0.22, 0, TAU); ctx.arc(-r * 0.25, r * 0.1, r * 0.16, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(120,30,30,0.6)';
+        ctx.beginPath(); ctx.arc(-r * 0.2, -r * 0.55, r * 0.12, 0, TAU); ctx.fill();
+    }
+    if (f.soldier) {
+        // Camo blotches
+        ctx.fillStyle = 'rgba(40,46,24,0.7)';
+        ctx.beginPath(); ctx.arc(r * 0.22, -r * 0.5, r * 0.2, 0, TAU); ctx.arc(-r * 0.25, 0, r * 0.18, 0, TAU); ctx.fill();
+        if (f.boss) { ctx.fillStyle = '#ffd166'; for (const sx of [-0.42, 0.42]) { ctx.beginPath(); ctx.arc(r * sx, -r * 0.82, 3, 0, TAU); ctx.fill(); } }
+    }
+    if (f.armor > 0) {
+        // A blue vest over the shirt
+        ctx.strokeStyle = 'rgba(76,195,255,0.9)'; ctx.lineWidth = 3;
+        roundRect(ctx, bx + 3, by + r * 0.25, bw - 6, bh * 0.55, r * 0.2); ctx.stroke();
+    }
+    // Head: face toward where they look, or the back of the head when they look away up the screen
+    const hy = -r * 1.5, hr = r * 0.58;
+    ctx.fillStyle = skinD; ctx.beginPath(); ctx.arc(0, hy, hr + 1.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(0, hy, hr, 0, TAU); ctx.fill();
+    if (!f.zombie && !f.ghost) {
+        ctx.fillStyle = f._hair;
+        if (fromBack) { ctx.beginPath(); ctx.arc(0, hy, hr, 0, TAU); ctx.fill(); }
+        else { ctx.beginPath(); ctx.arc(0, hy, hr, Math.PI * 1.05, Math.PI * 1.95); ctx.closePath(); ctx.fill(); }
+    }
+    if (f.soldier) {
+        ctx.fillStyle = f.boss ? '#b3262e' : '#3d4526';
+        ctx.beginPath(); ctx.arc(0, hy - hr * 0.1, hr * 1.08, Math.PI, 0); ctx.closePath(); ctx.fill();
+    }
+    if (!fromBack) {
+        const ex = face * r * 0.16;
+        if (f.zombie) {
+            ctx.fillStyle = '#ff3b2f';
+            ctx.beginPath(); ctx.arc(ex - r * 0.17, hy + 1, 2.6, 0, TAU); ctx.arc(ex + r * 0.17, hy + 1, 2.6, 0, TAU); ctx.fill();
+        } else {
+            ctx.fillStyle = '#1a1420';
+            ctx.beginPath(); ctx.arc(ex - r * 0.16, hy + 1, 1.9, 0, TAU); ctx.arc(ex + r * 0.16, hy + 1, 1.9, 0, TAU); ctx.fill();
+        }
+    }
+    if (f.hitFlash > 0) {
+        ctx.fillStyle = `rgba(255,255,255,${f.hitFlash * 0.8})`;
+        roundRect(ctx, bx - 2, by - 2, bw + 4, bh + 4, r * 0.34); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, hy, hr + 2, 0, TAU); ctx.fill();
+    }
+}
+// Arms and what they're holding, turned toward where they aim (flipped over when aiming left, so it's never upside down)
+function drawFighterArms(f, w, r) {
+    ctx.save();
+    ctx.translate(0, -r * 0.25);
     ctx.rotate(f.angle);
+    if (Math.cos(f.angle) < 0) ctx.scale(1, -1);
+    const sc = 0.8; ctx.scale(sc, sc);
     const kick = -f.recoil * 6;
     let hands;
     if (f.zombie) {
@@ -15625,62 +15730,6 @@ function drawFighter(f) {
         hands = [[r * 0.85 + kick, 5], [r * 0.85 + w.len * 0.5 + kick, -3]];
     }
 
-    // Body (drawn unrotated so the highlight stays top-left)
-    ctx.rotate(-f.angle);
-    if (f === G.player) playerGlow(0, 0, r);
-    ctx.fillStyle = f.dark;
-    ctx.beginPath(); ctx.arc(0, 0, r + 2.5, 0, TAU); ctx.fill();
-    ctx.fillStyle = f.color;
-    ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.22)';
-    ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.32, r * 0.5, 0, TAU); ctx.fill();
-    if (f.zombie) {
-        // Rotting blotches and a torn patch
-        ctx.fillStyle = 'rgba(60,80,20,0.75)';
-        ctx.beginPath(); ctx.arc(r * 0.35, r * 0.3, r * 0.32, 0, TAU); ctx.arc(-r * 0.4, r * 0.45, r * 0.2, 0, TAU); ctx.arc(r * 0.1, -r * 0.55, r * 0.17, 0, TAU); ctx.fill();
-        ctx.fillStyle = 'rgba(120,30,30,0.6)';
-        ctx.beginPath(); ctx.arc(-r * 0.5, -r * 0.1, r * 0.16, 0, TAU); ctx.fill();
-    }
-    if (f.soldier) {
-        // Camo blotches and a helmet
-        ctx.fillStyle = 'rgba(40,46,24,0.7)';
-        ctx.beginPath(); ctx.arc(r * 0.4, r * 0.35, r * 0.28, 0, TAU); ctx.arc(-r * 0.45, r * 0.3, r * 0.22, 0, TAU); ctx.fill();
-        if (f.boss) {
-            // The Commander: red beret and gold stars on the shoulders
-            ctx.fillStyle = '#b3262e';
-            ctx.beginPath(); ctx.ellipse(-r * 0.1, -r * 0.15, r * 0.66, r * 0.55, -0.4, 0, TAU); ctx.fill();
-            ctx.fillStyle = '#ffd166';
-            for (const sx of [-0.62, 0.62]) { ctx.beginPath(); ctx.arc(r * sx, r * 0.42, 3.2, 0, TAU); ctx.fill(); }
-            ctx.beginPath(); ctx.arc(-r * 0.3, -r * 0.3, 2.6, 0, TAU); ctx.fill();
-        } else {
-            ctx.fillStyle = '#3d4526';
-            ctx.beginPath(); ctx.arc(-r * 0.05, -r * 0.1, r * 0.62, 0, TAU); ctx.fill();
-            ctx.fillStyle = 'rgba(255,255,255,0.15)';
-            ctx.beginPath(); ctx.arc(-r * 0.25, -r * 0.3, r * 0.25, 0, TAU); ctx.fill();
-        }
-    }
-    // (a white ring round you; a gold one round the other people playing: the host and their friends)
-    if (f === G.player || isHuman(f)) {
-        ctx.strokeStyle = f === G.player ? '#fff7ec' : '#ffd166';
-        ctx.lineWidth = 3.5;
-        ctx.beginPath(); ctx.arc(0, 0, r + 5, 0, TAU); ctx.stroke();
-    }
-    if (f.armor > 0) {
-        ctx.strokeStyle = 'rgba(76,195,255,0.85)';
-        ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(0, 0, r - 4, -Math.PI * 0.85, -Math.PI * 0.15); ctx.stroke();
-    }
-    if (f.hitFlash > 0) {
-        ctx.fillStyle = `rgba(255,255,255,${f.hitFlash * 0.8})`;
-        ctx.beginPath(); ctx.arc(0, 0, r + 2, 0, TAU); ctx.fill();
-    }
-
-    ctx.rotate(f.angle);
-    if (f.zombie) {
-        // Glowing eyes
-        ctx.fillStyle = '#ff3b2f';
-        ctx.beginPath(); ctx.arc(r * 0.55, -r * 0.28, 2.6, 0, TAU); ctx.arc(r * 0.55, r * 0.28, 2.6, 0, TAU); ctx.fill();
-    }
     if (f.cook) {
         drawThrowable(ctx, f.cook.key, r * 0.9, r * 0.75, 0.75);
         if (cookLeft(f) < 1 && Math.sin(G.time * 0.05) > 0) {
@@ -15688,11 +15737,19 @@ function drawFighter(f) {
             ctx.beginPath(); ctx.arc(r * 0.9, r * 0.75 - 4, 3.5, 0, TAU); ctx.fill();
         }
     }
+    // Sleeves from the shoulders out to the hands, then the hands
+    const [skin, skinD] = looksOf(f);
+    ctx.lineCap = 'round';
+    hands.forEach(([hx, hy], i) => {
+        const sy = i === 0 ? -r * 0.3 : r * 0.3;
+        ctx.strokeStyle = f.dark; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(-r * 0.1, sy); ctx.lineTo(hx, hy); ctx.stroke();
+        ctx.strokeStyle = f.color; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-r * 0.1, sy); ctx.lineTo(hx, hy); ctx.stroke();
+    });
     for (const [hx, hy] of hands) {
-        ctx.fillStyle = f.dark;
-        ctx.beginPath(); ctx.arc(hx, hy, 7.5, 0, TAU); ctx.fill();
-        ctx.fillStyle = f.light;
-        ctx.beginPath(); ctx.arc(hx, hy, 5.5, 0, TAU); ctx.fill();
+        ctx.fillStyle = skinD;
+        ctx.beginPath(); ctx.arc(hx, hy, 6, 0, TAU); ctx.fill();
+        ctx.fillStyle = skin;
+        ctx.beginPath(); ctx.arc(hx, hy, 4.5, 0, TAU); ctx.fill();
     }
     ctx.restore();
 }
@@ -15724,14 +15781,14 @@ function drawOverhead(f) {
     if (f === G.player) return;
     if (G.war && G.player && f.team === G.player.team) {
         // Little chevron so you can pick out your squad in a crowd
-        const y0 = f.y - f.r - (G.time - f.lastHurt > 2500 ? 12 : 24);
+        const y0 = f.y - f.r * 2.2 - (G.time - f.lastHurt > 2500 ? 12 : 24);
         const k = Math.max(1, 0.7 / G.zoom);
         ctx.fillStyle = '#fff7ec';
         ctx.beginPath(); ctx.moveTo(f.x - 8 * k, y0 - 8 * k); ctx.lineTo(f.x, y0); ctx.lineTo(f.x + 8 * k, y0 - 8 * k); ctx.lineTo(f.x, y0 - 4 * k); ctx.closePath(); ctx.fill();
     }
     if (f.boss) {
         // The Commander's health and armor are always shown, with his title
-        const w = 70, x = f.x - w / 2, y = f.y - f.r - 20, title = 'COMMANDER';
+        const w = 70, x = f.x - w / 2, y = f.y - f.r * 2.2 - 20, title = 'COMMANDER';
         ctx.font = `700 14px Rajdhani, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
         ctx.lineWidth = 3; ctx.strokeStyle = '#160e28'; ctx.strokeText(title, f.x, y - 4);
         ctx.fillStyle = '#ffd166'; ctx.fillText(title, f.x, y - 4);
@@ -15741,7 +15798,7 @@ function drawOverhead(f) {
         return;
     }
     if (G.time - f.lastHurt > 2500) return;
-    const w = 44, x = f.x - w / 2, y = f.y - f.r - 16;
+    const w = 44, x = f.x - w / 2, y = f.y - f.r * 2.2 - 16;
     ctx.fillStyle = 'rgba(18,10,38,0.75)';
     roundRect(ctx, x - 2, y - 2, w + 4, 9, 3); ctx.fill();
     ctx.fillStyle = f.zombie ? '#9be35a' : '#ff4f6d';
