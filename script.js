@@ -15569,8 +15569,8 @@ function drawFighter(f) {
     }
     if (f === G.player) playerGlow(0, 0, r);
     // Aiming up the screen, what they hold is behind them; otherwise in front
-    // Doing nothing with their hands (no weapon out, not punching or throwing): arms hang at their sides
-    const relaxed = !f.zombie && w.melee && !w.blade && !(f.punch > 0) && !f.cook;
+    // Bare hands (not throwing): arms hang at their sides, and a punch shoots one fist out toward where they aim
+    const relaxed = !f.zombie && w.melee && !w.blade && !f.cook;
     const behind = sa < -0.25;
     if (behind && !relaxed) drawFighterArms(f, w, r);
     drawFighterBody(f, r, ca >= 0 ? 1 : -1, sa < -0.6, relaxed);
@@ -15654,7 +15654,12 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
     // Arms hanging at their sides (swinging the opposite way to the legs as they walk)
     if (relaxed) for (const side of [-1, 1]) {
         const a = -side * swing * 0.35, sx = side * (sw - r * 0.08), sy = top + r * 0.22, L = r * 1.0;
-        const ex = sx + side * r * 0.1 + Math.sin(a) * L, ey = sy + Math.cos(a) * L;
+        let ex = sx + side * r * 0.1 + Math.sin(a) * L, ey = sy + Math.cos(a) * L;
+        // (the punching arm: the fist flies out from the shoulder toward where they aim, then comes back)
+        if (f.punch > 0 && side === (f.punchHand === 1 ? 1 : -1)) {
+            const k = Math.sin(f.punch * Math.PI), reach = r * 1.45;
+            ex = lerp(ex, sx + Math.cos(f.angle) * reach, k); ey = lerp(ey, sy + Math.sin(f.angle) * reach, k);
+        }
         ctx.strokeStyle = plain ? f.dark : Gr.uD; ctx.lineWidth = r * 0.42; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
         ctx.strokeStyle = plain ? f.color : Gr.u; ctx.lineWidth = r * 0.32; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
         ctx.fillStyle = plain ? skinD : GLOVE_D; ctx.beginPath(); ctx.arc(ex, ey + r * 0.06, r * 0.2, 0, TAU); ctx.fill();
@@ -15697,6 +15702,140 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
         ctx.beginPath(); ctx.arc(0, hy, hr + 3, 0, TAU); ctx.fill();
     }
 }
+// Guns drawn as their real shapes, side on (the barrel pointing along +x, the grip hanging down +y, the back of the
+// gun at x = 0): pistols with a slide, grip and trigger guard; rifles with a stock, magazine and handguard;
+// shotguns with a wooden pump; snipers with a scope; miniguns with their barrel cluster; launchers as a tube.
+// Returns where the two hands go: [the shooting hand on the grip, the other hand under the front].
+const GUN_KIND = {
+    'Pistol': 'pistol', 'Shock Pistol': 'pistol', 'Dual Shock': 'pistol', 'Revolver': 'revolver',
+    'Mac10': 'smg', 'Vector': 'smg',
+    'Shotgun': 'shotgun', 'Double Barrel': 'double', 'Breacher': 'shotgun',
+    'Assault Rifle': 'rifle', 'Machine Gun': 'lmg', 'Heavy MG': 'lmg', 'Plasma Rifle': 'rifle',
+    'Sniper': 'sniper', 'AWP': 'sniper', 'Barrett': 'sniper', 'Railgun': 'sniper',
+    'Minigun': 'minigun', 'Burst Minigun': 'minigun', 'Minigun of Doom': 'minigun',
+    'Rocket Launcher': 'launcher', 'Guided Rocket': 'launcher', 'Homing Launcher': 'launcher',
+    'Energy Gun': 'rifle', 'Tesla Cannon': 'launcher', 'Laser Beam': 'rifle', 'Freeze Ray': 'rifle', 'Sonic Cannon': 'launcher',
+    'Crossbow': 'crossbow'
+};
+const GUN_TINT = { 'AWP': '#4f6140', 'Barrett': '#3a3d40', 'Plasma Rifle': '#2f4c7a', 'Railgun': '#3a3f5a', 'Energy Gun': '#24356e', 'Laser Beam': '#5a2a2a', 'Freeze Ray': '#3a6a8a', 'Tesla Cannon': '#3a3a5a', 'Sonic Cannon': '#4a3a5a', 'Minigun of Doom': '#5a1f1f', 'Shock Pistol': '#2f4a7a', 'Dual Shock': '#2f6fb3', 'Vector': '#3a3a3a', 'Homing Launcher': '#3a3f5a' };
+// (a stand-in drawing surface that draws nothing: drawGun runs on it just to find where the hands go)
+const NOCTX = new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+function gpoly(c, col, pts) { c.fillStyle = col; c.beginPath(); c.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) c.lineTo(pts[i], pts[i + 1]); c.closePath(); c.fill(); }
+function drawGun(name, w, dry) {
+    const c = dry ? NOCTX : ctx, kind = GUN_KIND[name] || 'rifle', L = w.len + 14, metal = GUN_TINT[name] || '#34363b', dark = '#1c1d20', hi = 'rgba(255,255,255,0.16)', wood = '#7a4a26';
+    const glow = w.hyper ? RARITY[w.rarity].color : null;
+    c.lineJoin = 'round';
+    if (kind === 'pistol' || kind === 'revolver') {
+        const P = Math.max(26, L);
+        if (kind === 'revolver') {
+            gpoly(c, wood, [2, 1, 11, 1, 9, 13, 1, 12]);
+            gpoly(c, metal, [0, -4, 12, -4, 12, 3, 0, 3]);
+            c.fillStyle = dark; c.beginPath(); c.ellipse(12, -0.5, 5, 4.5, 0, 0, TAU); c.fill();
+            c.fillStyle = metal; c.fillRect(16, -3.5, P - 14, 4.5);
+            c.fillStyle = hi; c.fillRect(16, -3.5, P - 14, 1.2);
+            c.fillRect(P, -5.5, 2, 2.5);
+        } else {
+            gpoly(c, dark, [2, 1, 11, 1, 9.5, 13, 0.5, 12]);            // grip
+            c.strokeStyle = 'rgba(255,255,255,0.08)'; c.lineWidth = 1; for (let y = 4; y < 12; y += 2.5) { c.beginPath(); c.moveTo(2.5, y); c.lineTo(9.5, y); c.stroke(); }
+            c.strokeStyle = dark; c.lineWidth = 1.6; c.beginPath(); c.moveTo(11, 2); c.quadraticCurveTo(16, 2, 16, 6); c.lineTo(11, 6); c.stroke();  // trigger guard
+            gpoly(c, '#26272b', [1, 0, P - 3, 0, P - 3, 2.5, 1, 2.5]);      // frame
+            gpoly(c, metal, [0, -5, P, -5, P, 0.5, 0, 0.5]);                 // slide
+            c.fillStyle = hi; c.fillRect(0, -5, P, 1.3);
+            c.fillStyle = dark; for (let x = 2; x < 8; x += 2) c.fillRect(x, -4, 0.9, 3.5);   // slide serrations
+            c.fillRect(P * 0.5, -4.3, 5, 1.6);                                // ejection port
+            c.fillRect(P - 2, -6.5, 1.6, 1.8); c.fillRect(1, -6.3, 2.2, 1.5); // sights
+            if (glow) { c.fillStyle = glow; c.fillRect(P * 0.25, -2.5, P * 0.5, 1.4); }
+        }
+        return [[5.5, 8], [9, 9.5]];
+    }
+    if (kind === 'smg') {
+        gpoly(c, dark, [2, -2, 6, -2, 6, 5, 2, 5]);                  // folded stock stub
+        gpoly(c, metal, [5, -5, L * 0.72, -5, L * 0.72, 3, 5, 3]);   // receiver
+        c.fillStyle = hi; c.fillRect(5, -5, L * 0.67, 1.3);
+        gpoly(c, dark, [L * 0.22, 3, L * 0.32, 3, L * 0.3, 12, L * 0.21, 11]);   // grip
+        gpoly(c, dark, [L * 0.42, 3, L * 0.52, 3, L * 0.53, 17, L * 0.43, 17]);  // long straight magazine
+        c.fillStyle = metal; c.fillRect(L * 0.72, -3, L * 0.28, 3.2);             // barrel
+        c.fillStyle = dark; c.fillRect(L * 0.95, -4, 3, 5.2); c.fillRect(L * 0.3, -7, 4, 2);
+        return [[L * 0.27, 7], [L * 0.47, 9]];
+    }
+    if (kind === 'minigun') {
+        c.fillStyle = '#2a2b2f'; c.fillRect(0, -2, 14, 14);                        // ammo box
+        gpoly(c, metal, [10, -8, L * 0.45, -8, L * 0.45, 8, 10, 8]);              // motor housing
+        c.fillStyle = hi; c.fillRect(10, -8, L * 0.35, 1.6);
+        c.strokeStyle = dark; c.lineWidth = 2.5; c.beginPath(); c.moveTo(L * 0.18, -8); c.quadraticCurveTo(L * 0.28, -16, L * 0.38, -8); c.stroke(); // carry handle
+        const spin = (G ? G.time : 0) / 30;
+        for (let i = 0; i < 6; i++) { const y = Math.sin(spin + i * 1.047) * 5; c.fillStyle = Math.cos(spin + i * 1.047) > 0 ? '#55585e' : '#2e3034'; c.fillRect(L * 0.45, y - 1.3, L * 0.55, 2.6); }
+        c.fillStyle = dark; c.fillRect(L * 0.62, -7, 3, 14); c.fillRect(L * 0.95, -7, 3, 14);
+        if (glow) { c.fillStyle = glow; c.fillRect(14, -1, L * 0.25, 2); }
+        return [[L * 0.2, 8], [L * 0.4, -10]];
+    }
+    if (kind === 'launcher') {
+        const col = GUN_TINT[name] || '#4f5d33';
+        gpoly(c, shade(col, -0.3), [0, -8, 6, -6, 6, 6, 0, 8]);       // rear flare
+        c.fillStyle = col; c.fillRect(5, -6, L - 5, 12);              // tube
+        c.fillStyle = hi; c.fillRect(5, -6, L - 5, 2);
+        c.fillStyle = shade(col, -0.3); c.fillRect(L - 4, -7.5, 5, 15); c.fillRect(L * 0.35, -6, 3, 12);
+        gpoly(c, dark, [L * 0.4, 6, L * 0.48, 6, L * 0.46, 15, L * 0.39, 14]);   // grip
+        c.fillStyle = dark; c.fillRect(L * 0.45, -10, 8, 4);                      // sight
+        if (glow) { c.fillStyle = glow; c.fillRect(L * 0.55, -1, L * 0.3, 2); }
+        return [[L * 0.43, 10], [L * 0.7, 7]];
+    }
+    if (kind === 'crossbow') {
+        gpoly(c, wood, [0, -2, L * 0.85, -2, L * 0.85, 2.5, L * 0.3, 2.5, L * 0.2, 7, 0, 5]);
+        c.strokeStyle = '#3a2a1a'; c.lineWidth = 3; c.beginPath(); c.moveTo(L * 0.82, -12); c.quadraticCurveTo(L * 0.95, 0, L * 0.82, 12); c.stroke();
+        c.strokeStyle = '#efe6d0'; c.lineWidth = 1; c.beginPath(); c.moveTo(L * 0.82, -12); c.lineTo(L * 0.5, 0); c.lineTo(L * 0.82, 12); c.stroke();
+        return [[L * 0.22, 5], [L * 0.6, 3]];
+    }
+    // Long guns: stock, receiver, grip, magazine, handguard and barrel
+    const sniper = kind === 'sniper', shot = kind === 'shotgun' || kind === 'double', lmg = kind === 'lmg';
+    const stock = shot || name === 'Sniper' ? wood : dark;
+    gpoly(c, stock, [0, -3, L * 0.24, -4, L * 0.24, 3, L * 0.1, 3, 0, 7]);                 // stock
+    gpoly(c, metal, [L * 0.22, -5, L * 0.55, -5, L * 0.55, 3, L * 0.22, 3]);               // receiver
+    c.fillStyle = hi; c.fillRect(L * 0.22, -5, L * 0.33, 1.4);
+    gpoly(c, dark, [L * 0.27, 3, L * 0.34, 3, L * 0.31, 11, L * 0.25, 10]);                // pistol grip
+    c.strokeStyle = dark; c.lineWidth = 1.4; c.beginPath(); c.moveTo(L * 0.34, 4); c.quadraticCurveTo(L * 0.4, 4, L * 0.4, 7.5); c.lineTo(L * 0.33, 7.5); c.stroke();
+    if (kind === 'rifle') gpoly(c, dark, [L * 0.42, 3, L * 0.5, 3, L * 0.53, 13, L * 0.45, 14]);   // curved magazine
+    if (lmg) { c.fillStyle = '#3a3a2a'; c.fillRect(L * 0.38, 3, L * 0.16, 9); }                  // box magazine
+    if (sniper) gpoly(c, dark, [L * 0.42, 3, L * 0.49, 3, L * 0.49, 8, L * 0.42, 8]);
+    if (shot) {
+        // barrel(s) with a wooden pump underneath
+        if (kind === 'double') { c.fillStyle = metal; c.fillRect(L * 0.55, -4.5, L * 0.45, 3); c.fillRect(L * 0.55, -1.2, L * 0.45, 3); }
+        else { c.fillStyle = metal; c.fillRect(L * 0.55, -4, L * 0.45, 3.2); c.fillStyle = dark; c.fillRect(L * 0.55, -0.6, L * 0.4, 2.4); }
+        gpoly(c, wood, [L * 0.6, -1.5, L * 0.8, -1.5, L * 0.8, 3.5, L * 0.6, 3.5]);
+        c.fillStyle = 'rgba(0,0,0,0.25)'; for (let x = L * 0.62; x < L * 0.79; x += 2.5) c.fillRect(x, -1.2, 1, 4.4);
+        c.fillStyle = dark; c.fillRect(L - 2, -6, 1.8, 2);
+        return [[L * 0.3, 7], [L * 0.7, 3]];
+    }
+    // handguard and barrel
+    gpoly(c, lmg ? '#2a2b2e' : metal, [L * 0.55, -4, L * 0.78, -4, L * 0.78, 2.5, L * 0.55, 2.5]);
+    c.fillStyle = 'rgba(0,0,0,0.3)'; for (let x = L * 0.57; x < L * 0.77; x += 3) c.fillRect(x, -2.5, 1.5, 3);
+    c.fillStyle = metal; c.fillRect(L * 0.78, -2.2, L * 0.22, 2.6);
+    c.fillStyle = dark; c.fillRect(L - 3, -3, 4, 4.4);                                         // muzzle
+    if (sniper) {
+        // the scope on top
+        c.fillStyle = dark; c.fillRect(L * 0.3, -7, 2.5, 3); c.fillRect(L * 0.48, -7, 2.5, 3);
+        gpoly(c, '#202226', [L * 0.24, -12, L * 0.58, -11, L * 0.58, -6.5, L * 0.24, -6.5]);
+        c.fillStyle = 'rgba(120,200,255,0.75)'; c.fillRect(L * 0.58, -11, 2, 4.5);
+        c.fillStyle = hi; c.fillRect(L * 0.26, -12, L * 0.3, 1.2);
+        if (lmg || name === 'Barrett') { c.strokeStyle = dark; c.lineWidth = 1.5; c.beginPath(); c.moveTo(L * 0.75, 2); c.lineTo(L * 0.72, 9); c.moveTo(L * 0.77, 2); c.lineTo(L * 0.82, 9); c.stroke(); }
+    } else {
+        c.fillStyle = dark; c.fillRect(L * 0.3, -8, 6, 3); c.fillRect(L * 0.74, -6.5, 1.8, 2.5);  // sights
+        if (lmg) { c.strokeStyle = dark; c.lineWidth = 1.5; c.beginPath(); c.moveTo(L * 0.78, 2); c.lineTo(L * 0.74, 10); c.moveTo(L * 0.8, 2); c.lineTo(L * 0.85, 10); c.stroke(); }
+    }
+    if (glow) { c.fillStyle = glow; c.fillRect(L * 0.25, -1.5, L * 0.5, 1.6); c.fillRect(L * 0.97, -2.5, 3, 3.4); }
+    return [[L * 0.3, 7], [L * 0.66, 3]];
+}
+// Sleeves from the shoulders out to the hands
+function armSleeves(f, r, hands) {
+    const plain = f.zombie || f.ghost, Gr = plain ? null : gearOf(f);
+    const sleeve = plain ? f.color : Gr.u, sleeveD = plain ? f.dark : Gr.uD;
+    ctx.lineCap = 'round';
+    hands.forEach(([hx, hy], i) => {
+        const sy = i === 0 ? -r * 0.35 : r * 0.35;
+        ctx.strokeStyle = sleeveD; ctx.lineWidth = 15; ctx.beginPath(); ctx.moveTo(-r * 0.1, sy); ctx.lineTo(hx, hy); ctx.stroke();
+        ctx.strokeStyle = sleeve; ctx.lineWidth = 11.5; ctx.beginPath(); ctx.moveTo(-r * 0.1, sy); ctx.lineTo(hx, hy); ctx.stroke();
+    });
+}
 // Arms and what they're holding, turned toward where they aim (flipped over when aiming left, so it's never upside down)
 function drawFighterArms(f, w, r) {
     ctx.save();
@@ -15705,7 +15844,7 @@ function drawFighterArms(f, w, r) {
     if (Math.cos(f.angle) < 0) ctx.scale(1, -1);
     const sc = 0.8; ctx.scale(sc, sc);
     const kick = -f.recoil * 6;
-    let hands;
+    let hands, sleevesDone = false;
     if (f.zombie) {
         // Arms stretched out in front, swiping
         const ext = Math.sin(f.punch * Math.PI) * 14;
@@ -15763,24 +15902,17 @@ function drawFighterArms(f, w, r) {
         }
         hands = [[bx - 2, 0], [ex - pull, 0]];
     } else if (w.dual) {
-        // A pistol in each hand
-        for (const sy of [-1, 1]) {
-            const k2 = (f.dualSide === sy ? kick : 0), gx = r * 0.55 + k2, gy = sy * 10;
-            ctx.fillStyle = '#1f1b2b'; roundRect(ctx, gx - 2, gy - w.w / 2 - 1.5, w.len + 12, w.w + 3, 3); ctx.fill();
-            ctx.fillStyle = '#2f6fb3'; roundRect(ctx, gx, gy - w.w / 2, w.len + 8, w.w, 2); ctx.fill();
-            ctx.fillStyle = '#7ef9ff'; ctx.fillRect(gx + w.len + 4, gy - 1.5, 4, 3);
-        }
-        hands = [[r * 0.75 + (f.dualSide === -1 ? kick : 0), -10], [r * 0.75 + (f.dualSide === 1 ? kick : 0), 10]];
+        // A pistol in each hand (sleeves first, so the guns sit in the hands on top of them)
+        const GS = 1.3, at = sy => [r * 0.45 + (f.dualSide === sy ? kick : 0), sy * 9];
+        hands = [-1, 1].map(sy => { const [x0, y0] = at(sy), h = drawGun(held(f), w, true)[0]; return [x0 + h[0] * GS, y0 + h[1] * GS]; });
+        armSleeves(f, r, hands); sleevesDone = true;
+        for (const sy of [-1, 1]) { const [x0, y0] = at(sy); ctx.save(); ctx.translate(x0, y0); ctx.scale(GS, GS); drawGun(held(f), w); ctx.restore(); }
     } else {
-        // Gun body, barrel and a rarity-colored stripe
-        const gx = r * 0.35 + kick;
-        ctx.fillStyle = '#1f1b2b';
-        roundRect(ctx, gx - 2, -w.w / 2 - 2, w.len + r * 0.7 + 4, w.w + 4, 3); ctx.fill();
-        ctx.fillStyle = '#3b3550';
-        roundRect(ctx, gx, -w.w / 2, w.len + r * 0.7, w.w, 2); ctx.fill();
-        ctx.fillStyle = RARITY[w.rarity].color;
-        ctx.fillRect(gx + 4, -1, Math.min(14, w.len * 0.4), 2);
-        hands = [[r * 0.85 + kick, 5], [r * 0.85 + w.len * 0.5 + kick, -3]];
+        // A real-looking gun (see drawGun), held by the grip with the other hand under the front
+        const GS = 1.4, x0 = r * 0.3 + kick;
+        hands = drawGun(held(f), w, true).map(([x, y]) => [x0 + x * GS, y * GS]);
+        armSleeves(f, r, hands); sleevesDone = true;
+        ctx.save(); ctx.translate(x0, 0); ctx.scale(GS, GS); drawGun(held(f), w); ctx.restore();
     }
 
     if (f.cook) {
@@ -15790,15 +15922,8 @@ function drawFighterArms(f, w, r) {
             ctx.beginPath(); ctx.arc(r * 0.9, r * 0.75 - 4, 3.5, 0, TAU); ctx.fill();
         }
     }
-    // Sleeves from the shoulders out to the hands, then gloved hands
-    const [skin, skinD] = looksOf(f), plain = f.zombie || f.ghost, Gr = plain ? null : gearOf(f);
-    const sleeve = plain ? f.color : Gr.u, sleeveD = plain ? f.dark : Gr.uD, hand = plain ? skin : GLOVE, handD = plain ? skinD : GLOVE_D;
-    ctx.lineCap = 'round';
-    hands.forEach(([hx, hy], i) => {
-        const sy = i === 0 ? -r * 0.35 : r * 0.35;
-        ctx.strokeStyle = sleeveD; ctx.lineWidth = 15; ctx.beginPath(); ctx.moveTo(-r * 0.1, sy); ctx.lineTo(hx, hy); ctx.stroke();
-        ctx.strokeStyle = sleeve; ctx.lineWidth = 11.5; ctx.beginPath(); ctx.moveTo(-r * 0.1, sy); ctx.lineTo(hx, hy); ctx.stroke();
-    });
+    if (!sleevesDone) armSleeves(f, r, hands);
+    const [skin, skinD] = looksOf(f), plain = f.zombie || f.ghost, hand = plain ? skin : GLOVE, handD = plain ? skinD : GLOVE_D;
     for (const [hx, hy] of hands) {
         ctx.fillStyle = handD;
         ctx.beginPath(); ctx.arc(hx, hy, 7, 0, TAU); ctx.fill();
