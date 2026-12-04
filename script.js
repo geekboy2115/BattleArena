@@ -15574,29 +15574,43 @@ function drawFighter(f) {
         ctx.beginPath(); ctx.ellipse(0, footY, r + 5, (r + 5) * 0.36, 0, 0, TAU); ctx.stroke();
     }
     // Aiming up the screen, what they hold is behind them; otherwise in front
+    // Doing nothing with their hands (no weapon out, not punching or throwing): arms hang at their sides
+    const relaxed = !f.zombie && w.melee && !w.blade && !(f.punch > 0) && !f.cook;
     const behind = sa < -0.25;
-    if (behind) drawFighterArms(f, w, r);
-    drawFighterBody(f, r, ca >= 0 ? 1 : -1, sa < -0.6);
-    if (!behind) drawFighterArms(f, w, r);
+    if (behind && !relaxed) drawFighterArms(f, w, r);
+    drawFighterBody(f, r, ca >= 0 ? 1 : -1, sa < -0.6, relaxed);
+    if (!behind && !relaxed) drawFighterArms(f, w, r);
     ctx.restore();
 }
-function drawFighterBody(f, r, face, fromBack) {
+function drawFighterBody(f, r, face, fromBack, relaxed) {
     const [skin, skinD] = looksOf(f), swing = Math.sin(f._walk || 0) * (f._walkAmt || 0);
-    // Legs (standing still: straight and still), with shoes
-    const hipY = r * 0.25, footY = r * 1.05;
-    ctx.lineCap = 'round'; ctx.lineWidth = r * 0.36;
+    const pants = f.soldier ? '#3d4526' : f.pants || (f.pants = shade(f.color, -0.62)), pantsD = f.soldier ? '#262c16' : f.pantsD || (f.pantsD = shade(pants, -0.3));
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    // Legs: a pair of trousers that swing from the hips when walking, and stay put when standing, with shoes
+    const hipY = r * 0.22, legL = r * 0.82;
     for (const side of [-1, 1]) {
-        const k = side * swing, fx = side * r * 0.24 + k * r * 0.42, fy = footY - Math.max(0, -k) * r * 0.22;
-        ctx.strokeStyle = f.soldier ? '#3d4526' : f.dark;
-        ctx.beginPath(); ctx.moveTo(side * r * 0.24, hipY); ctx.lineTo(fx, fy); ctx.stroke();
+        const a = side * swing * 0.42, hx = side * r * 0.25;
+        const kx = hx + Math.sin(a) * legL, ky = hipY + Math.cos(a) * legL;
+        ctx.strokeStyle = pantsD; ctx.lineWidth = r * 0.5;
+        ctx.beginPath(); ctx.moveTo(hx, hipY); ctx.lineTo(kx, ky); ctx.stroke();
+        ctx.strokeStyle = pants; ctx.lineWidth = r * 0.4;
+        ctx.beginPath(); ctx.moveTo(hx, hipY); ctx.lineTo(kx, ky); ctx.stroke();
         ctx.fillStyle = '#221c26';
-        ctx.beginPath(); ctx.ellipse(fx + face * r * 0.08, fy + r * 0.08, r * 0.24, r * 0.13, 0, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.ellipse(kx + face * r * 0.07, ky + r * 0.1, r * 0.25, r * 0.15, 0, 0, TAU); ctx.fill();
     }
-    // Body: a shirt in their colour
-    const bx = -r * 0.56, by = -r * 0.95, bw = r * 1.12, bh = r * 1.38;
-    ctx.fillStyle = f.dark; roundRect(ctx, bx - 2, by - 2, bw + 4, bh + 4, r * 0.34); ctx.fill();
-    ctx.fillStyle = f.color; roundRect(ctx, bx, by, bw, bh, r * 0.3); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.18)'; roundRect(ctx, bx + r * 0.12, by + r * 0.1, bw * 0.38, bh * 0.55, r * 0.2); ctx.fill();
+    // Body: broad at the shoulders, narrower at the waist, a shirt in their colour and a belt
+    const sw = r * 0.7, ww = r * 0.52, top = -r * 1.0, waist = r * 0.32;
+    const torso = (g = 0) => {
+        ctx.beginPath();
+        ctx.moveTo(-sw - g, top + r * 0.2); ctx.quadraticCurveTo(-sw - g, top - g, -sw + r * 0.25, top - g);
+        ctx.lineTo(sw - r * 0.25, top - g); ctx.quadraticCurveTo(sw + g, top - g, sw + g, top + r * 0.2);
+        ctx.lineTo(ww + g, waist + g); ctx.lineTo(-ww - g, waist + g); ctx.closePath();
+    };
+    ctx.fillStyle = f.dark; torso(2); ctx.fill();
+    ctx.fillStyle = f.color; torso(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.beginPath(); ctx.ellipse(-r * 0.22, top + r * 0.45, r * 0.25, r * 0.4, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = pantsD; ctx.fillRect(-ww, waist - r * 0.12, ww * 2, r * 0.14);
+    const bx = -sw, by = top, bw = sw * 2, bh = waist - top;
     if (f.zombie) {
         // Rotting blotches and a torn patch
         ctx.fillStyle = 'rgba(60,80,20,0.75)';
@@ -15615,8 +15629,22 @@ function drawFighterBody(f, r, face, fromBack) {
         ctx.strokeStyle = 'rgba(76,195,255,0.9)'; ctx.lineWidth = 3;
         roundRect(ctx, bx + 3, by + r * 0.25, bw - 6, bh * 0.55, r * 0.2); ctx.stroke();
     }
+    // Arms hanging at their sides (swinging the opposite way to the legs as they walk)
+    if (relaxed) for (const side of [-1, 1]) {
+        const a = -side * swing * 0.35, sx = side * (sw - r * 0.08), sy = top + r * 0.22, L = r * 1.0;
+        const ex = sx + side * r * 0.1 + Math.sin(a) * L, ey = sy + Math.cos(a) * L;
+        const mx = (sx + ex) / 2, my = (sy + ey) / 2;
+        ctx.strokeStyle = f.dark; ctx.lineWidth = r * 0.42; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(mx, my); ctx.stroke();
+        ctx.strokeStyle = f.color; ctx.lineWidth = r * 0.32; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(mx, my); ctx.stroke();
+        ctx.strokeStyle = skinD; ctx.lineWidth = r * 0.3; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.strokeStyle = skin; ctx.lineWidth = r * 0.22; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.fillStyle = skinD; ctx.beginPath(); ctx.arc(ex, ey + r * 0.06, r * 0.19, 0, TAU); ctx.fill();
+        ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(ex, ey + r * 0.06, r * 0.14, 0, TAU); ctx.fill();
+    }
+    // Neck
+    ctx.fillStyle = skinD; ctx.fillRect(-r * 0.15, top - r * 0.22, r * 0.3, r * 0.28);
     // Head: face toward where they look, or the back of the head when they look away up the screen
-    const hy = -r * 1.5, hr = r * 0.58;
+    const hy = -r * 1.55, hr = r * 0.52;
     ctx.fillStyle = skinD; ctx.beginPath(); ctx.arc(0, hy, hr + 1.5, 0, TAU); ctx.fill();
     ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(0, hy, hr, 0, TAU); ctx.fill();
     if (!f.zombie && !f.ghost) {
@@ -15741,15 +15769,18 @@ function drawFighterArms(f, w, r) {
     const [skin, skinD] = looksOf(f);
     ctx.lineCap = 'round';
     hands.forEach(([hx, hy], i) => {
-        const sy = i === 0 ? -r * 0.3 : r * 0.3;
-        ctx.strokeStyle = f.dark; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(-r * 0.1, sy); ctx.lineTo(hx, hy); ctx.stroke();
-        ctx.strokeStyle = f.color; ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(-r * 0.1, sy); ctx.lineTo(hx, hy); ctx.stroke();
+        // (an upper arm in the shirt's sleeve, then a bare forearm)
+        const sy = i === 0 ? -r * 0.35 : r * 0.35, mx = (-r * 0.1 + hx) / 2, my = (sy + hy) / 2;
+        ctx.strokeStyle = f.dark; ctx.lineWidth = 15; ctx.beginPath(); ctx.moveTo(-r * 0.1, sy); ctx.lineTo(mx, my); ctx.stroke();
+        ctx.strokeStyle = f.color; ctx.lineWidth = 11.5; ctx.beginPath(); ctx.moveTo(-r * 0.1, sy); ctx.lineTo(mx, my); ctx.stroke();
+        ctx.strokeStyle = skinD; ctx.lineWidth = 11; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(hx, hy); ctx.stroke();
+        ctx.strokeStyle = skin; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(hx, hy); ctx.stroke();
     });
     for (const [hx, hy] of hands) {
         ctx.fillStyle = skinD;
-        ctx.beginPath(); ctx.arc(hx, hy, 6, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(hx, hy, 7, 0, TAU); ctx.fill();
         ctx.fillStyle = skin;
-        ctx.beginPath(); ctx.arc(hx, hy, 4.5, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(hx, hy, 5.5, 0, TAU); ctx.fill();
     }
     ctx.restore();
 }
