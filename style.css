@@ -1018,3 +1018,20 @@ body.touch #hud:has(#team-score:not(.hidden)) #hud-bottom { top: 66px; }
     text-shadow: 0 2px 0 rgba(0, 60, 30, 0.5);
 }
 .mode-arrow:hover { background: linear-gradient(180deg, #8ff5ae 0%, #2ad687 55%, #159a66 100%); }
+
+/* Wand Wars: the spell bar (instead of the gun slots) and the mana bar */
+#hotbar.spells { flex-wrap: wrap; justify-content: center; max-width: 780px; gap: 5px; }
+#hotbar.spells .slot { width: 66px; height: 56px; padding: 4px 5px; align-items: center; justify-content: flex-end; text-align: center; overflow: hidden; border-color: color-mix(in srgb, var(--c) 35%, transparent); }
+#hotbar.spells .slot::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--cd) * 100%); background: rgba(10, 6, 24, 0.7); pointer-events: none; }
+#hotbar.spells .slot.ready { border-color: var(--c); box-shadow: 0 0 10px color-mix(in srgb, var(--c) 45%, transparent); }
+#hotbar.spells .slot .icon { position: absolute; top: 3px; left: 0; right: 0; font-size: 19px; line-height: 1; }
+#hotbar.spells .slot .key { left: 4px; top: 1px; font-size: 10px; z-index: 1; }
+#hotbar.spells .slot .name { font-size: 10px; width: 100%; color: var(--c); }
+#hotbar.spells .slot .sub { font-size: 10px; }
+#hotbar.spells .slot.locked { opacity: 0.45; }
+#hotbar.spells .slot.locked .icon { filter: grayscale(1); }
+#energy-bar.mana .fill { background: linear-gradient(180deg, #9fd4ff, #3a6fe0); }
+@media (max-width: 720px) {
+    #hotbar.spells { max-width: 360px; }
+    #hotbar.spells .slot { width: 64px; height: 50px; }
+}

@@ -82,6 +82,8 @@ const WEAPONS = {
     'Halberd': { damage: 46, range: 124, rate: 980, melee: true, blade: 'halberd', rarity: 'rare', len: 70 },  // spear reach, axe bite
     'Longbow': { damage: 74, range: 1700, rate: 900, speed: 1500, spread: 0.008, mag: 1, rarity: 'epic', len: 30, w: 12, sound: 'light', shake: 1.5, silent: true, string: true, shape: 'bow', bowR: 27, quiver: 10 },
     'Bow': { damage: 48, range: 1200, rate: 650, speed: 1150, spread: 0.02, mag: 1, rarity: 'rare', len: 26, w: 12, sound: 'light', shake: 1, silent: true, string: true, shape: 'bow', quiver: 12 },
+    // Wand Wars: everyone's one weapon (the trigger fires Magic Bolts; the spells have their own keys)
+    'Wand': { damage: 1000, range: 900, rate: 220, speed: 1300, spread: 0, mag: Infinity, rarity: 'epic', len: 30, w: 6, sound: 'light', shake: 0, wand: true },
     'Revolver': { damage: 42, range: 1100, rate: 420, speed: 1500, spread: 0.02, mag: 6, rarity: 'uncommon', len: 20, w: 7, sound: 'heavy', shake: 5 }
 };
 
@@ -587,7 +589,8 @@ function onKeyPress(code, caps = false, who = null) {
 function playerAction(p, code) {
     if (code.startsWith('Digit')) {
         const i = parseInt(code.slice(5), 10) - 1;
-        if (i >= 0 && i < 5) switchSlot(p, i);
+        if (G.wiz) { if (i >= 0 && i < 9) castSpell(p, i + 1); }
+        else if (i >= 0 && i < 5) switchSlot(p, i);
     }
     if (code === 'Space' && p.isPlayer && G.strikeCam) { G.strikeCam = null; return; }
     if (code === 'KeyF') {
@@ -1240,6 +1243,7 @@ function generateWorld(type = 'ordinary', opts = {}) {
     if (type === 'mountain') return generateTerrain(type);
     if (type === 'haunted') return generateHaunted();
     if (type === 'neon') return generateNeon();
+    if (type === 'arcane') return generateArcane();
     if (type === 'sea') return generateSea();
     if (type === 'future') return futurize(generateWorld('city', opts));
     // Wasteland (the sniping map): open ground with long sightlines, a few lone trees and wreckage strewn about
@@ -4653,8 +4657,10 @@ function findSpawn(avoid, minDist) {
 
 // setup: { type: 'ffa' | 'epic', count }, { type: 'zombies', count, zombies } or { type: 'war' | 'hightech', teams, size }
 function newState(mode, setup) {
-    CONFIG.WORLD_SIZE = 12000;
+    // (Wand Wars is fought in a much smaller arena, so the fight never stops)
+    CONFIG.WORLD_SIZE = setup.type === 'wand' ? WAND.world : 12000;
     const W = CONFIG.WORLD_SIZE;
+    const wand = setup.type === 'wand';
     const zombies = setup.type === 'zombies', survival = setup.type === 'survival', disaster = setup.type === 'disaster';
     const hightech = setup.type === 'hightech' || setup.warfare === 'hightech', heavy = setup.warfare === 'heavy', early = setup.warfare === 'early' && !hightech;
     const revolution = setup.type === 'revolution';
@@ -4668,7 +4674,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0 } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -4718,7 +4724,7 @@ function newState(mode, setup) {
     };
     setNextZoneTarget(G.zone);
     // (no red zone at all in Survival)
-    if (G.noZone || revolution || survival || navy) Object.assign(G.zone, { r: W, tr: W, state: 'final', dmg: 0 });
+    if (G.noZone || revolution || survival || navy || wand) Object.assign(G.zone, { r: W, tr: W, state: 'final', dmg: 0 });
     // Ghost is played in one fixed circle in the middle of the map
     const arena = ghostMode ? GHOST.arena : 0;
     if (arena) Object.assign(G.zone, { cx: W / 2, cy: W / 2, tcx: W / 2, tcy: W / 2, r: arena, tr: arena, state: 'final', dmg: 2 });
@@ -4728,7 +4734,7 @@ function newState(mode, setup) {
     if (early) G.world.obstacles = G.world.obstacles.filter(o => { if (!o.car || o.wreck) return true; G.world.grid.removeBox(o); return false; });
 
     // Cardboard boxes (the only source of guns) in buildings, supply stacks and out in the wild
-    const noLoot = duel || navy;
+    const noLoot = duel || navy || wand;
     if (!noLoot) for (const s of G.world.lootSpots) {
         if (s.box && !blockedAt(G.world.grid, s.x, s.y, 34)) { addLootBox(s.x, s.y); continue; }
         if (Math.random() > GROUND_LOOT_CHANCE) continue;
@@ -4753,7 +4759,7 @@ function newState(mode, setup) {
     if (G.world.rusty) ruinWorld();
     if (survival) { makePonds(); spawnAnimals(); }
     // (no vehicles at all on the wasteland)
-    if (setup.map !== 'wasteland' && !ghostMode && !duel && !navy) spawnCars(); else G.world.cars = [];
+    if (setup.map !== 'wasteland' && !ghostMode && !duel && !navy && !wand) spawnCars(); else G.world.cars = [];
     if (revolution) buildRevolution();
     else if (navy) setupNavy(setup);
     else if (war) {
@@ -4778,6 +4784,7 @@ function newState(mode, setup) {
     if (revolution) for (const f of G.fighters) f.hp = f.maxHp = REVO.hp;
     if (duel) setupDuel();
     if (disaster) setupDisaster();
+    if (wand) setupWand();
     if (ghostMode && mode === 'playing') setupGhost(setup.role === 'ghost' ? G.player : null);
     G.alive = G.fighters.length;
 }
@@ -7608,7 +7615,7 @@ function spawnAirdrop(kind = 'airdrop') {
 
 function updateAirdrops(dt) {
     // The only thing that falls from the sky now: a hyper drop early in the match, then very rarely after
-    if (G.ghostMode || G.duel || G.navy) return;
+    if (G.ghostMode || G.duel || G.navy || G.wiz) return;
     if (G.time >= G.nextHyper && G.zone.r > 400 && !G.early) {
         spawnAirdrop('hyper');
         G.nextHyper = G.time + rand(...(G.hightech ? HIGHTECH.drops : HYPER.every));
@@ -7847,6 +7854,7 @@ function tryAttack(f) {
     if (f.downed) return;
     if (f.cook || stunned(f) || f.car) return;
     const name = held(f), w = WEAPONS[name];
+    if (w.wand) { wandAttack(f); return; }
     const semi = G.disaster && PISTOLS[name] && isHuman(f);
     if (semi) { if (!f.triggerReady || G.time - f.lastShot < 40) return; f.triggerReady = false; }
     else if (G.time - f.lastShot < w.rate) return;
@@ -8394,14 +8402,16 @@ function damage(t, amount, attacker, weapon) {
     t.hitFlash = 1;
     t.resting = false;
     t.lastHurt = G.time;
+    if (G.wiz && attacker && attacker !== t && attacker.wiz) wizXP(attacker, t.hp < 0 ? dmg + t.hp : dmg);  // (overkill doesn't count)
 
     if (attacker && attacker.isPlayer && attacker !== t) {
-        addFloat(t.x + rand(-12, 12), t.y - 30, String(Math.round(amount)), t.armor > 0 ? '#8fd8ff' : amount >= 50 ? '#ffd166' : '#fff7ec', amount >= 50);
+        if (G.wiz) addFloat(t.x + rand(-16, 16), t.y - 30 - rand(0, 14), fmtBig(dmg), dmg >= 20000 ? '#ff4f6d' : dmg >= 5000 ? '#ffb347' : '#fff7ec', dmg >= 5000);
+        else addFloat(t.x + rand(-12, 12), t.y - 30, String(Math.round(amount)), t.armor > 0 ? '#8fd8ff' : amount >= 50 ? '#ffd166' : '#fff7ec', amount >= 50);
         G.hitMarker = 1;
         Sound.hit();
     }
     if (t.isPlayer) {
-        G.hurt = Math.min(1, G.hurt + dmg / 40);
+        G.hurt = Math.min(1, G.hurt + (G.wiz ? dmg / 40000 : dmg / 40));
         Sound.hurt();
     }
     // Bots fight back against whoever hit them
@@ -8419,6 +8429,7 @@ function killFighter(t, killer, weapon) {
         t.cook = null;
         if (left > 0) launchThrowable(t, t.x + Math.cos(t.angle) * 60, t.y + Math.sin(t.angle) * 60, key, left);
     }
+    if (G.wiz) { wandDeath(t, killer, weapon); return; }
     // Disaster: a parasite (or someone it already controls) doesn't kill you: it takes over your body
     if (G.disaster && !t.infected && killer && (killer.kind === 'parasite' || killer.infected)) { infectFighter(t, killer.kind === 'parasite' ? killer : null, killer); return; }
     // ...and when someone infected is killed, the parasite climbs back out to find another body
@@ -10278,7 +10289,7 @@ function buildGroundDetail() {
             else if (r < 0.93) add({ k: 'pebble', x, y, s: rand(2, 4), c: pick(['#77736b', '#5f5c56']) });
             else add({ k: 'dirt', x, y, r: rand(20, 50), a: rand(0, TAU) });
         }
-    } else if (G.world.terrain === 'neon') {
+    } else if (G.world.terrain === 'neon' || G.world.terrain === 'arcane') {
         // (a clean arena floor: nothing scattered on it)
     } else {
         for (let i = 0; i < 5500 * MAP_AREA; i++) {
@@ -12225,6 +12236,700 @@ function drawNeonLasers(L, T, R, B, now) {
     ctx.restore();
 }
 
+// ---------- Wand Wars (a magic free for all) ----------
+// Everyone has 10,000,000 health and a wand. The wand starts out only firing Magic Bolts (1,000 each); every bit of
+// damage you deal fills your spell bar, and each time it passes the next mark a new spell unlocks, up to Starfall.
+// Nobody stays dead: you're back 5 seconds later with all your spells. After 15 minutes whoever dealt the most damage wins.
+// The map is the Arcane Academy: a castle courtyard floating in a night sky, with stone walls and towers, crystal
+// pillars, portals that come in matching pairs, bounce runes that fling you across the floor, and potions lying about.
+const WAND = { hp: 10000000, length: 15 * 60000, respawn: 5000, protect: 2500, world: 5200, regenAfter: 8000, regen: 20000, mana: 100, manaRegen: 12,
+    orbs: 14, orbEvery: 4000, crystalEvery: 120000, portalCd: 1500, padCd: 900, pad: 2600, heal: 500000, power: 10000 };
+const SPELLS = [
+    { id: 'bolt', name: 'Magic Bolt', icon: '✨', at: 0, mana: 0, cd: 220, dmg: 1000, col: '#e2ccff', rgb: '200,160,255' },
+    { id: 'swarm', name: 'Missile Swarm', icon: '🎆', at: 30000, mana: 30, cd: 4000, dmg: 1000, n: 20, col: '#7fd8ff', rgb: '110,210,255' },
+    { id: 'fire', name: 'Fire Burst', icon: '🔥', at: 80000, mana: 25, cd: 2500, dmg: 8000, burn: 3000, col: '#ff8a2b', rgb: '255,140,40' },
+    { id: 'frost', name: 'Frost Nova', icon: '❄️', at: 150000, mana: 30, cd: 6000, dmg: 6000, R: 290, col: '#bff4ff', rgb: '170,240,255' },
+    { id: 'blink', name: 'Blink', icon: '💫', at: 250000, mana: 20, cd: 3000, dmg: 5000, col: '#ff7ae0', rgb: '255,120,230' },
+    { id: 'chain', name: 'Chain Lightning', icon: '⚡', at: 400000, mana: 35, cd: 3000, dmg: 12000, n: 6, col: '#fff27a', rgb: '255,240,120' },
+    { id: 'storm', name: 'Missile Storm', icon: '🌠', at: 600000, mana: 60, cd: 15000, dmg: 2500, n: 60, col: '#a08bff', rgb: '160,140,255' },
+    { id: 'hole', name: 'Black Hole', icon: '🌀', at: 850000, mana: 70, cd: 20000, dmg: 20000, pop: 150000, col: '#b26bff', rgb: '170,90,255' },
+    { id: 'dragon', name: 'Dragon Spirit', icon: '🐉', at: 1200000, mana: 80, cd: 25000, dmg: 30000, col: '#5cffb0', rgb: '80,255,170' },
+    { id: 'star', name: 'Starfall', icon: '🌟', at: 1600000, mana: 100, cd: 45000, dmg: 25000, n: 100, col: '#ffe27a', rgb: '255,225,120' }
+];
+// The wand's tip glows brighter and changes colour as you unlock more: white, green, blue, purple, gold, then rainbow
+const WAND_TIPS = ['#ffffff', '#ffffff', '#7dffa0', '#7dffa0', '#6ec8ff', '#6ec8ff', '#c77dff', '#c77dff', '#ffd23d', null];
+const wandTip = f => WAND_TIPS[Math.max(0, ((f.wiz && f.wiz.unlocked) || 1) - 1)] || `hsl(${(G.time / 6) % 360},100%,65%)`;
+const ORB_KINDS = { heal: { col: '#ff4f6d', rgb: '255,80,110', name: 'Health Potion' }, mana: { col: '#4fa8ff', rgb: '80,170,255', name: 'Mana Potion' }, power: { col: '#ffc23d', rgb: '255,195,60', name: 'Power Potion' }, crystal: { col: '#d27dff', rgb: '210,125,255', name: 'Mana Crystal' } };
+function fmtBig(n) {
+    n = Math.max(0, n);
+    if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '')}M`;
+    if (n >= 1e4) return `${Math.round(n / 1000)}K`;
+    return Math.round(n).toLocaleString('en-US');
+}
+const wizScore = f => (f.wiz ? f.wiz.xp : 0);
+function wizRank(p) { let r = 1; for (const f of G.wiz.all) if (f !== p && wizScore(f) > wizScore(p)) r++; return r; }
+
+function setupWand() {
+    const Z = G.wiz;
+    Z.all = G.fighters.slice();
+    Z.endAt = 3000 + WAND.length;
+    Z.nextCrystal = 3000 + WAND.crystalEvery;
+    for (const f of Z.all) {
+        f.hp = f.maxHp = WAND.hp;
+        f.inv = ['Wand']; f.slot = 0; f.ammo = { Wand: Infinity };
+        for (const k in f.items) f.items[k] = 0;
+        f.wizard = true; f._gear = null;
+        f.wiz = { xp: 0, unlocked: 1, mana: WAND.mana, cd: [], powerUntil: 0 };
+    }
+    for (let i = 0; i < WAND.orbs; i++) spawnOrb();
+}
+function spawnOrb(kind) {
+    const W = CONFIG.WORLD_SIZE, c = W / 2;
+    for (let t = 0; t < 30; t++) {
+        const x = kind === 'crystal' ? c : rand(160, W - 160), y = kind === 'crystal' ? c : rand(160, W - 160);
+        if (kind !== 'crystal' && blockedAt(G.world.grid, x, y, 40)) continue;
+        G.wiz.orbs.push({ x, y, kind: kind || weightedPick([['heal', 5], ['mana', 4], ['power', 2]]), born: G.time, bob: rand(0, TAU) });
+        return;
+    }
+}
+
+// Every point of damage you deal is spell progress; passing each mark unlocks the next spell
+function wizXP(f, dmg) {
+    const W = f.wiz;
+    W.xp += dmg;
+    while (W.unlocked < SPELLS.length && W.xp >= SPELLS[W.unlocked].at) unlockSpell(f);
+}
+function unlockSpell(f) {
+    const W = f.wiz, S = SPELLS[W.unlocked];
+    W.xp = Math.max(W.xp, S.at);
+    W.unlocked++;
+    W.cd[W.unlocked - 1] = 0;
+    if (inView(f.x, f.y, 100)) { G.particles.push({ type: 'ring', x: f.x, y: f.y, vx: 0, vy: 0, life: 0.6, max: 0.6, size: 90, color: S.col }); burst(f.x, f.y, 20, S.col, 260, 'glow'); }
+    if (f === G.player) {
+        showBanner(`NEW SPELL: ${S.icon} ${S.name.toUpperCase()}`, false, TOUCH.enabled ? 'Tap it on your spell bar to cast it' : `Press ${W.unlocked - 1} to cast it`);
+        Sound.tone(660, 0.18, 'sine', 0.12, 1320); Sound.tone(990, 0.3, 'triangle', 0.08, 1980);
+        G.flash = Math.max(G.flash, 0.3); G.flashColor = S.rgb;
+    }
+}
+
+// Where a caster is aiming at (a person: the mouse or aim stick; a bot: whoever it's fighting)
+function wizAim(f) {
+    if (isHuman(f)) { const m = inputOf(f).world(); if (Math.hypot(m.x - f.x, m.y - f.y) > 30) return m; }
+    else if (f.target && !f.target.dead) return { x: f.target.x, y: f.target.y };
+    return { x: f.x + Math.cos(f.angle) * 500, y: f.y + Math.sin(f.angle) * 500 };
+}
+// The nearest enemy to a point (for homing missiles, the dragon and the stars)
+function wizFoeNear(f, x, y, R, skip) {
+    let best = null, bd = R;
+    G.fgrid.query(x, y, R, t => {
+        if (t.dead || t === f || !foe(f, t) || (skip && skip.has(t))) return;
+        const d = Math.hypot(t.x - x, t.y - y);
+        if (d < bd) { bd = d; best = t; }
+    });
+    return best;
+}
+function wizBlast(x, y, R, dmg, owner, name) {
+    G.fgrid.query(x, y, R + 30, t => { if (!t.dead && t !== owner && foe(owner, t) && Math.hypot(t.x - x, t.y - y) < R + t.r) damage(t, dmg, owner, name); });
+}
+const wizPower = f => (G.time < f.wiz.powerUntil ? 2 : 1);
+
+// The trigger fires Magic Bolts; spells are cast with their keys / buttons (a bot picks a spell when it suits)
+function wandAttack(f) {
+    if (!isHuman(f)) {
+        const W = f.wiz, t = f.target, d = t ? dist(f, t) : 9999;
+        if (Math.random() < 0.05 * AIK().nades + 0.02) for (let i = W.unlocked - 1; i >= 1; i--) {
+            const S = SPELLS[i];
+            if (G.time < (W.cd[i] || 0) || W.mana < S.mana) continue;
+            if (i >= 6 && Math.random() < 0.7) continue;  // (bots save their biggest spells for now and then)
+            const ok = S.id === 'frost' ? d < 250 : S.id === 'blink' ? d > 650 || (f.hp < f.maxHp * 0.3 && Math.random() < 0.3) : S.id === 'chain' ? d < 700 : d < 900;
+            if (ok && castSpell(f, i)) return;
+        }
+    }
+    castSpell(f, 0);
+}
+function castSpell(f, i) {
+    const W = f.wiz, S = SPELLS[i];
+    if (!W || !S || f.dead || G.frozen || stunned(f) || f.car) return false;
+    if (i >= W.unlocked) { if (f === G.player) { addFloat(f.x, f.y - 40, `${S.name} unlocks at ${fmtBig(S.at)} damage`, '#b8b0d0'); Sound.empty(); } return false; }
+    if (G.time < (W.cd[i] || 0)) return false;
+    if (W.mana < S.mana) { if (f === G.player) { addFloat(f.x, f.y - 40, 'Not enough mana', '#4fa8ff'); Sound.empty(); } return false; }
+    W.mana -= S.mana; W.cd[i] = G.time + S.cd;
+    f.lastShot = G.time; f.lastLoud = G.time; f.recoil = 1;
+    if (f.healing) cancelHeal(f);
+    const Z = G.wiz, a = f.angle, ca = Math.cos(a), sa = Math.sin(a), tx = f.x + ca * (f.r + 26), ty = f.y + sa * (f.r + 26) - f.r * 0.3;
+    const pw = wizPower(f), dmg = S.dmg * pw, aim = wizAim(f), vol = Sound.volAt(f.x, f.y);
+    const shot = (o) => Z.shots.push(Object.assign({ x: tx, y: ty, owner: f, name: S.name, col: S.col, rgb: S.rgb, dmg, r: 7, life: 1, trail: [] }, o));
+    switch (S.id) {
+        case 'bolt':
+            shot({ k: 'bolt', vx: ca * 1300, vy: sa * 1300, life: 0.75 });
+            Sound.tone(880, 0.07, 'sine', 0.05 * vol, 1500);
+            break;
+        case 'swarm': case 'storm': {
+            const storm = S.id === 'storm';
+            for (let k = 0; k < S.n; k++) {
+                const b = storm ? rand(0, TAU) : a + rand(-1.2, 1.2), sp = rand(380, 520);
+                shot({ k: 'missile', vx: Math.cos(b) * sp, vy: Math.sin(b) * sp, life: storm ? 3.2 : 2.6, delay: k * (storm ? 14 : 22), r: 6, aimAt: aim, x: storm ? f.x : tx, y: storm ? f.y : ty });
+            }
+            Sound.tone(500, 0.35, 'sawtooth', 0.06 * vol, 1400);
+            break;
+        }
+        case 'fire':
+            shot({ k: 'fire', vx: ca * 760, vy: sa * 760, life: 1.1, r: 14 });
+            Sound.tone(200, 0.3, 'sawtooth', 0.08 * vol, 90);
+            break;
+        case 'frost':
+            G.fgrid.query(f.x, f.y, S.R + 30, t => {
+                if (t.dead || t === f || !foe(f, t) || Math.hypot(t.x - f.x, t.y - f.y) > S.R + t.r) return;
+                damage(t, dmg, f, S.name); t.stunUntil = Math.max(t.stunUntil || 0, G.time + 1500); t.frozenUntil = G.time + 1500;
+            });
+            if (inView(f.x, f.y, S.R)) {
+                G.particles.push({ type: 'ring', x: f.x, y: f.y, vx: 0, vy: 0, life: 0.5, max: 0.5, size: S.R, color: S.col });
+                for (let k = 0; k < 28; k++) { const b = k / 28 * TAU; G.particles.push({ type: 'glow', x: f.x, y: f.y, vx: Math.cos(b) * 620, vy: Math.sin(b) * 620, life: 0.45, max: 0.45, size: rand(3, 5), color: '#dff8ff' }); }
+            }
+            Sound.tone(1400, 0.4, 'triangle', 0.08 * vol, 300);
+            break;
+        case 'blink': {
+            wizBlast(f.x, f.y, 150, dmg, f, S.name);
+            burst(f.x, f.y, 22, S.col, 300, 'glow');
+            const want = Math.min(520, Math.hypot(aim.x - f.x, aim.y - f.y)), dir = Math.atan2(aim.y - f.y, aim.x - f.x);
+            for (let d = want; d >= 0; d -= 20) {
+                const nx = clamp(f.x + Math.cos(dir) * d, 40, CONFIG.WORLD_SIZE - 40), ny = clamp(f.y + Math.sin(dir) * d, 40, CONFIG.WORLD_SIZE - 40);
+                if (!blockedAt(G.world.grid, nx, ny, f.r + 2)) { Z.zaps.push({ pts: [[f.x, f.y], [nx, ny]], until: G.time + 200, col: S.col, wide: true }); f.x = nx; f.y = ny; break; }
+            }
+            f.path = null;
+            if (inView(f.x, f.y, 100)) { G.particles.push({ type: 'ring', x: f.x, y: f.y, vx: 0, vy: 0, life: 0.35, max: 0.35, size: 70, color: S.col }); burst(f.x, f.y, 16, S.col, 240, 'glow'); }
+            Sound.tone(1200, 0.15, 'sine', 0.08 * vol, 2400);
+            break;
+        }
+        case 'chain': {
+            // jumps from whoever's in front of you to the next nearest, up to six people
+            let first = null, bd = 760;
+            G.fgrid.query(f.x, f.y, 760, t => {
+                if (t.dead || t === f || !foe(f, t)) return;
+                const d = Math.hypot(t.x - f.x, t.y - f.y), off = Math.abs(angleDiff(a, Math.atan2(t.y - f.y, t.x - f.x)));
+                if ((off < 0.55 || d < 220) && d < bd && lineOfSight(f, t)) { bd = d; first = t; }
+            });
+            const pts = [[tx, ty]], hit = new Set();
+            let cur = first;
+            while (cur && hit.size < S.n) {
+                hit.add(cur); pts.push([cur.x, cur.y - cur.r * 0.5]);
+                damage(cur, dmg, f, S.name);
+                cur = wizFoeNear(f, cur.x, cur.y, 400, hit);
+            }
+            if (!first) pts.push([tx + ca * 420, ty + sa * 420]);
+            Z.zaps.push({ pts, until: G.time + 260, col: S.col });
+            Sound.tone(150, 0.25, 'square', 0.07 * vol, 60);
+            break;
+        }
+        case 'hole': {
+            const d = Math.min(750, Math.hypot(aim.x - f.x, aim.y - f.y)), dir = Math.atan2(aim.y - f.y, aim.x - f.x);
+            shot({ k: 'orb', vx: Math.cos(dir) * 650, vy: Math.sin(dir) * 650, life: Math.max(0.15, d / 650), r: 16 });
+            Sound.tone(90, 0.6, 'sine', 0.1 * vol, 40);
+            break;
+        }
+        case 'dragon':
+            Z.dragons = Z.dragons.filter(g => g.owner !== f);
+            Z.dragons.push({ owner: f, until: G.time + 8000, x: tx, y: ty, a, sp: 700, trail: [], nextBite: 0, target: null, retarget: 0, dmg });
+            Sound.tone(120, 0.6, 'sawtooth', 0.1 * vol, 300);
+            break;
+        case 'star': {
+            // the sky goes dark and a hundred shooting stars come down around you, half of them on people
+            const foes = []; G.fgrid.query(f.x, f.y, 1100, t => { if (!t.dead && t !== f && foe(f, t)) foes.push(t); });
+            for (let k = 0; k < S.n; k++) {
+                let x, y;
+                if (foes.length && k % 2 === 0) { const t = pick(foes); x = t.x + rand(-90, 90); y = t.y + rand(-90, 90); }
+                else { const b = rand(0, TAU), rr = Math.sqrt(Math.random()) * 950; x = aim.x * 0.4 + f.x * 0.6 + Math.cos(b) * rr; y = aim.y * 0.4 + f.y * 0.6 + Math.sin(b) * rr; }
+                Z.stars.push({ x, y, at: G.time + 500 + k * 30, owner: f, dmg });
+            }
+            if (f === G.player || inView(f.x, f.y, 300)) { G.flash = Math.max(G.flash, 0.35); G.flashColor = S.rgb; }
+            Z.night = Math.max(Z.night, G.time + 4000);
+            Sound.tone(1600, 0.8, 'sine', 0.08 * vol, 200);
+            break;
+        }
+    }
+    return true;
+}
+function endShot(s, hit) {
+    const Z = G.wiz;
+    s.dead = true;
+    if (s.k === 'fire') {
+        wizBlast(s.x, s.y, 170, s.dmg, s.owner, s.name);
+        Z.burns.push({ x: s.x, y: s.y, R: 150, until: G.time + 3000, owner: s.owner, tick: 0, dmg: SPELLS[2].burn * (s.dmg / SPELLS[2].dmg) });
+        if (inView(s.x, s.y, 200)) {
+            G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.4, max: 0.4, size: 170, color: '#ffb347' });
+            burst(s.x, s.y, 30, '#ff8a2b', 360, 'glow'); burst(s.x, s.y, 14, '#ffe27a', 220, 'glow');
+            G.shake = Math.max(G.shake, 5);
+        }
+        Sound.boom && Sound.boom(Sound.volAt(s.x, s.y) * 0.6);
+        return;
+    }
+    if (s.k === 'orb') { Z.holes.push({ x: s.x, y: s.y, until: G.time + 4000, owner: s.owner, tick: 0, dmg: s.dmg, born: G.time }); return; }
+    if (inView(s.x, s.y, 60)) burst(s.x, s.y, hit ? 8 : 5, s.col, 180, 'glow');
+}
+
+function updateWand(dt) {
+    const Z = G.wiz;
+    if (!Z.all) return;
+    // the clock: after 15 minutes the most damage wins
+    if (G.mode === 'playing' && !G.result && G.time >= Z.endAt && G.player) {
+        const place = wizRank(G.player), p = G.player, top = Z.all.reduce((a, f) => (wizScore(f) > wizScore(a) ? f : a));
+        G.result = { won: place === 1, place, title: place === 1 ? 'ARCHMAGE!' : 'TIME UP', sub: place === 1 ? `You dealt the most damage: ${fmtBig(wizScore(p))}, with ${p.kills} kills.` : `${top.name} dealt the most damage (${fmtBig(wizScore(top))}). You dealt ${fmtBig(wizScore(p))}, place #${place}.` };
+        G.overAt = G.time + 2200;
+        if (place === 1) startVictory();
+    }
+    // back to life 5 seconds after going down, with every spell still unlocked
+    for (const f of Z.all) if (f.dead && G.time - f.diedAt >= WAND.respawn && !G.result) {
+        const s = findSpawn(G.fighters.filter(o => !o.dead), 500);
+        Object.assign(f, { x: s.x, y: s.y, vx: 0, vy: 0, kx: 0, ky: 0, dead: false, hp: f.maxHp, healing: null, stunUntil: 0, frozenUntil: 0, protectUntil: G.time + WAND.protect, mode: 'wander', target: null, goal: null, path: null, nextThink: G.time, lastHurt: -9999 });
+        f.wiz.mana = WAND.mana;
+        G.fighters.push(f);
+        if (inView(f.x, f.y, 100)) { G.particles.push({ type: 'ring', x: f.x, y: f.y, vx: 0, vy: 0, life: 0.6, max: 0.6, size: 80, color: '#d27dff' }); burst(f.x, f.y, 20, '#d27dff', 260, 'glow'); }
+        if (f === G.player) { G.cam.x = f.x; G.cam.y = f.y; showBanner('BACK IN THE FIGHT', false, 'All your spells are still unlocked'); }
+    }
+    for (const f of G.fighters) {
+        if (f.dead || !f.wiz) continue;
+        const W = f.wiz;
+        W.mana = Math.min(WAND.mana, W.mana + WAND.manaRegen * dt);
+        if (G.time - f.lastHurt > WAND.regenAfter) f.hp = Math.min(f.maxHp, f.hp + WAND.regen * dt);
+        // portals (in matching colours) and bounce runes
+        if (G.time > (f.portalAt || 0)) for (const q of G.world.portals || []) {
+            if (Math.hypot(f.x - q.x, f.y - q.y) > 38) continue;
+            const o = q.to, mv = Math.hypot(f.vx, f.vy) > 10 ? Math.atan2(f.vy, f.vx) : Math.atan2(CONFIG.WORLD_SIZE / 2 - o.y, CONFIG.WORLD_SIZE / 2 - o.x);
+            burst(f.x, f.y, 14, q.col, 220, 'glow');
+            f.x = o.x + Math.cos(mv) * 70; f.y = o.y + Math.sin(mv) * 70; f.path = null; f.portalAt = G.time + WAND.portalCd;
+            if (inView(f.x, f.y, 100)) { burst(f.x, f.y, 14, q.col, 220, 'glow'); G.particles.push({ type: 'ring', x: o.x, y: o.y, vx: 0, vy: 0, life: 0.4, max: 0.4, size: 60, color: q.col }); }
+            if (f === G.player) { G.cam.x = f.x; G.cam.y = f.y; Sound.tone(700, 0.2, 'sine', 0.1, 1400); }
+            break;
+        }
+        if (G.time > (f.padAt || 0)) for (const q of G.world.pads || []) {
+            if (Math.hypot(f.x - q.x, f.y - q.y) > 42) continue;
+            const mv = Math.hypot(f.vx, f.vy) > 10 ? Math.atan2(f.vy, f.vx) : f.angle;
+            f.kx = Math.cos(mv) * WAND.pad; f.ky = Math.sin(mv) * WAND.pad; f.padAt = G.time + WAND.padCd; q.firedAt = G.time;
+            if (inView(q.x, q.y, 100)) { G.particles.push({ type: 'ring', x: q.x, y: q.y, vx: 0, vy: 0, life: 0.35, max: 0.35, size: 70, color: '#7dffa0' }); burst(q.x, q.y, 10, '#7dffa0', 200, 'glow'); }
+            if (f === G.player) Sound.tone(300, 0.2, 'sine', 0.1, 900);
+            break;
+        }
+        // potions and the Mana Crystal
+        for (const o of Z.orbs) {
+            if (o.gone || Math.hypot(f.x - o.x, f.y - o.y) > f.r + 22) continue;
+            o.gone = true;
+            const K = ORB_KINDS[o.kind];
+            if (o.kind === 'heal') f.hp = Math.min(f.maxHp, f.hp + WAND.heal);
+            else if (o.kind === 'mana') W.mana = WAND.mana;
+            else if (o.kind === 'power') W.powerUntil = G.time + WAND.power;
+            else if (W.unlocked < SPELLS.length) unlockSpell(f); else W.xp += 250000;
+            burst(o.x, o.y, 16, K.col, 220, 'glow');
+            if (f === G.player) { addFloat(f.x, f.y - 40, o.kind === 'heal' ? `+${fmtBig(WAND.heal)}` : o.kind === 'mana' ? 'MANA FULL' : o.kind === 'power' ? 'DOUBLE DAMAGE!' : 'MANA CRYSTAL!', K.col, true); Sound.pickup(); }
+            if (o.kind === 'crystal' && G.mode === 'playing') addKillfeed({ name: 'the Mana Crystal' }, f, 'took');
+        }
+    }
+    Z.orbs = Z.orbs.filter(o => !o.gone);
+    if (G.time >= Z.nextOrb) { Z.nextOrb = G.time + WAND.orbEvery; if (Z.orbs.length < WAND.orbs) spawnOrb(); }
+    if (G.time >= Z.nextCrystal) {
+        Z.nextCrystal = G.time + WAND.crystalEvery;
+        if (!Z.orbs.some(o => o.kind === 'crystal')) { spawnOrb('crystal'); if (G.mode === 'playing') showBanner('THE MANA CRYSTAL HAS APPEARED', true, 'It\'s in the middle of the academy. Grab it to unlock your next spell!'); }
+    }
+
+    // spells in flight
+    for (const s of Z.shots) {
+        if (s.delay > 0) { s.delay -= dt * 1000; if (s.delay > 0) continue; if (s.k === 'missile' && !s.owner.dead) { s.x = s.owner.x; s.y = s.owner.y - s.owner.r * 0.3; } }
+        s.life -= dt;
+        if (s.k === 'missile') {
+            if (!s.target || s.target.dead || G.time > (s.retarget || 0)) { s.target = wizFoeNear(s.owner, s.aimAt && !s.target ? s.aimAt.x : s.x, s.aimAt && !s.target ? s.aimAt.y : s.y, 1100); s.retarget = G.time + 350; }
+            let sp = Math.hypot(s.vx, s.vy), ang = Math.atan2(s.vy, s.vx);
+            if (s.target) ang += clamp(angleDiff(ang, Math.atan2(s.target.y - s.y, s.target.x - s.x)), -6 * dt, 6 * dt);
+            sp = Math.min(980, sp + 900 * dt);
+            s.vx = Math.cos(ang) * sp; s.vy = Math.sin(ang) * sp;
+        }
+        s.x += s.vx * dt; s.y += s.vy * dt;
+        s.trail.push(s.x, s.y); if (s.trail.length > 16) s.trail.splice(0, 2);
+        if (s.x < 0 || s.y < 0 || s.x > CONFIG.WORLD_SIZE || s.y > CONFIG.WORLD_SIZE || blockedAt(G.world.grid, s.x, s.y, 2)) { endShot(s); continue; }
+        let hit = null;
+        G.fgrid.query(s.x, s.y, s.r + 30, t => { if (!hit && !t.dead && t !== s.owner && foe(s.owner, t) && Math.hypot(t.x - s.x, t.y - s.y) < s.r + t.r) hit = t; });
+        if (hit) { if (s.k !== 'orb' && s.k !== 'fire') damage(hit, s.dmg, s.owner, s.name); endShot(s, hit); continue; }
+        if (s.life <= 0) endShot(s);
+    }
+    Z.shots = Z.shots.filter(s => !s.dead);
+    // burning ground
+    for (const b of Z.burns) {
+        b.tick -= dt;
+        if (b.tick <= 0) { b.tick = 0.25; wizBlast(b.x, b.y, b.R, b.dmg * 0.25, b.owner, 'Fire Burst'); }
+        if (inView(b.x, b.y, b.R) && Math.random() < dt * 30) G.particles.push({ type: 'glow', x: b.x + rand(-b.R, b.R) * 0.7, y: b.y + rand(-b.R, b.R) * 0.7, vx: rand(-20, 20), vy: rand(-90, -40), life: 0.5, max: 0.5, size: rand(3, 6), color: pick(['#ff8a2b', '#ffd166', '#ff4f2b']) });
+    }
+    Z.burns = Z.burns.filter(b => G.time < b.until);
+    // black holes: pull everyone in, hurt them while they're in it, then pop
+    for (const h of Z.holes) {
+        G.fgrid.query(h.x, h.y, 480, t => {
+            if (t.dead || t === h.owner || !foe(h.owner, t)) return;
+            const d = Math.hypot(t.x - h.x, t.y - h.y);
+            if (d > 480 || d < 4) return;
+            const k = 2600 * dt * (1 - d / 600);
+            t.kx -= (t.x - h.x) / d * k; t.ky -= (t.y - h.y) / d * k;
+        });
+        h.tick -= dt;
+        if (h.tick <= 0) { h.tick = 0.25; wizBlast(h.x, h.y, 200, h.dmg * 0.25, h.owner, 'Black Hole'); }
+        if (G.time >= h.until) {
+            h.done = true;
+            wizBlast(h.x, h.y, 280, SPELLS[7].pop * (h.dmg / SPELLS[7].dmg), h.owner, 'Black Hole');
+            if (inView(h.x, h.y, 300)) { G.particles.push({ type: 'ring', x: h.x, y: h.y, vx: 0, vy: 0, life: 0.5, max: 0.5, size: 300, color: '#d27dff' }); burst(h.x, h.y, 40, '#b26bff', 420, 'glow'); G.shake = Math.max(G.shake, 10); }
+        }
+    }
+    Z.holes = Z.holes.filter(h => !h.done);
+    // dragon spirits: circle their caster, then dive at the nearest enemy and bite
+    for (const g of Z.dragons) {
+        const o = g.owner;
+        if (o.dead || G.time > g.until) { g.done = true; if (inView(g.x, g.y, 100)) burst(g.x, g.y, 24, '#5cffb0', 260, 'glow'); continue; }
+        if (G.time > g.retarget) { g.target = wizFoeNear(o, o.x, o.y, 700); g.retarget = G.time + 400; }
+        const t = g.target && !g.target.dead ? g.target : null;
+        const gx = t ? t.x : o.x + Math.cos(G.time / 300) * 130, gy = t ? t.y - t.r * 0.4 : o.y + Math.sin(G.time / 300) * 130;
+        g.a += clamp(angleDiff(g.a, Math.atan2(gy - g.y, gx - g.x)), -7 * dt, 7 * dt);
+        const sp = t ? 900 : 650;
+        g.x += Math.cos(g.a) * sp * dt; g.y += Math.sin(g.a) * sp * dt;
+        g.trail.unshift(g.x, g.y); if (g.trail.length > 44) g.trail.length = 44;
+        if (t && G.time > g.nextBite && Math.hypot(t.x - g.x, t.y - g.y) < t.r + 34) {
+            g.nextBite = G.time + 500; damage(t, g.dmg, o, 'Dragon Spirit');
+            if (inView(g.x, g.y, 80)) burst(g.x, g.y, 12, '#5cffb0', 220, 'glow');
+        }
+    }
+    Z.dragons = Z.dragons.filter(g => !g.done);
+    // shooting stars landing
+    for (const s of Z.stars) if (G.time >= s.at) {
+        s.done = true;
+        wizBlast(s.x, s.y, 110, s.dmg, s.owner, 'Starfall');
+        if (inView(s.x, s.y, 150)) { burst(s.x, s.y, 12, '#ffe27a', 260, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.3, max: 0.3, size: 110, color: '#fff2b0' }); G.shake = Math.max(G.shake, 4); }
+    }
+    Z.stars = Z.stars.filter(s => !s.done);
+    Z.zaps = Z.zaps.filter(z => G.time < z.until);
+}
+
+// Someone's health ran out: down for 5 seconds, then back
+function wandDeath(t, killer, weapon) {
+    t.dead = true; t.hp = 0; t.diedAt = G.time; t.killedBy = killer; t.healing = null;
+    if (killer && killer !== t) { killer.kills++; if (killer.wiz) wizXP(killer, 500000); }
+    G.wiz.dragons = G.wiz.dragons.filter(g => g.owner !== t);
+    if (inView(t.x, t.y, 100)) { burst(t.x, t.y, 30, t.color, 300, 'glow'); G.particles.push({ type: 'ring', x: t.x, y: t.y, vx: 0, vy: 0, life: 0.6, max: 0.6, size: 110, color: '#d27dff' }); }
+    if (G.mode !== 'demo') addKillfeed(t, killer, weapon);
+    if (t.isPlayer && G.mode === 'playing') {
+        G.flash = 0.5; G.flashColor = '255,40,70'; Sound.death();
+        showBanner('DEFEATED', true, `${killer && killer !== t ? `${killer.name} got you.` : ''} Back in ${WAND.respawn / 1000} seconds with all your spells.`);
+    } else if (killer && killer.isPlayer) { addFloat(t.x, t.y - 40, 'DEFEATED!', '#ffd166', true); }
+}
+
+// ----- Drawing -----
+function drawWandWorld(L, T, R, B, now) {
+    const w = G.world;
+    // the portals: a swirl of light in their pair's colour
+    for (const q of w.portals || []) {
+        if (q.x < L - 80 || q.x > R + 80 || q.y < T - 80 || q.y > B + 80) continue;
+        ctx.save(); ctx.translate(q.x, q.y);
+        ctx.fillStyle = 'rgba(10,0,20,0.6)'; ctx.beginPath(); ctx.ellipse(0, 0, 44, 44, 0, 0, TAU); ctx.fill();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 3; i++) {
+            ctx.strokeStyle = q.col; ctx.globalAlpha = 0.5 - i * 0.12; ctx.lineWidth = 5 - i;
+            ctx.beginPath(); ctx.arc(0, 0, 40 - i * 11, now * (2 + i) + i, now * (2 + i) + i + 4.4); ctx.stroke();
+        }
+        ctx.globalAlpha = 0.35 + Math.sin(now * 4) * 0.1; ctx.fillStyle = q.col; ctx.beginPath(); ctx.arc(0, 0, 18, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 0.9; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, 44, 0, TAU); ctx.stroke();
+        ctx.restore();
+    }
+    // bounce runes
+    for (const q of w.pads || []) {
+        if (q.x < L - 60 || q.x > R + 60 || q.y < T - 60 || q.y > B + 60) continue;
+        const kick = clamp(1 - (G.time - (q.firedAt || -1e9)) / 400, 0, 1);
+        ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(now * 0.8);
+        ctx.fillStyle = 'rgba(20,40,20,0.5)'; ctx.beginPath(); ctx.arc(0, 0, 40, 0, TAU); ctx.fill();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = '#7dffa0'; ctx.globalAlpha = 0.6 + kick * 0.4; ctx.lineWidth = 3 + kick * 3;
+        ctx.beginPath(); ctx.arc(0, 0, 36, 0, TAU); ctx.stroke();
+        ctx.beginPath(); for (let i = 0; i < 3; i++) { const b = i * TAU / 3; ctx.moveTo(Math.cos(b) * 10, Math.sin(b) * 10); ctx.lineTo(Math.cos(b) * 28, Math.sin(b) * 28); ctx.lineTo(Math.cos(b + 0.35) * 20, Math.sin(b + 0.35) * 20); } ctx.stroke();
+        ctx.restore();
+    }
+    const Z = G.wiz;
+    if (!Z) return;
+    // potions on the ground, and the Mana Crystal
+    for (const o of Z.orbs) {
+        if (o.x < L - 40 || o.x > R + 40 || o.y < T - 40 || o.y > B + 40) continue;
+        const K = ORB_KINDS[o.kind], bob = Math.sin(now * 3 + o.bob) * 4;
+        ctx.save(); ctx.translate(o.x, o.y);
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(0, 12, 12, 4, 0, 0, TAU); ctx.fill();
+        ctx.translate(0, bob - 6);
+        ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(${K.rgb},0.25)`; ctx.beginPath(); ctx.arc(0, 0, o.kind === 'crystal' ? 40 : 22, 0, TAU); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        if (o.kind === 'crystal') {
+            ctx.rotate(now);
+            ctx.fillStyle = K.col; ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(14, 0); ctx.lineTo(0, 24); ctx.lineTo(-14, 0); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.moveTo(0, -24); ctx.lineTo(5, 0); ctx.lineTo(0, 24); ctx.lineTo(-4, 0); ctx.closePath(); ctx.fill();
+        } else {
+            // a little round bottle with a cork
+            ctx.fillStyle = 'rgba(230,240,255,0.5)'; ctx.beginPath(); ctx.arc(0, 2, 11, 0, TAU); ctx.fill();
+            ctx.fillStyle = K.col; ctx.beginPath(); ctx.arc(0, 3, 9, 0, TAU); ctx.fill();
+            ctx.fillStyle = 'rgba(230,240,255,0.7)'; ctx.fillRect(-3.5, -14, 7, 8);
+            ctx.fillStyle = '#8a5a2e'; ctx.fillRect(-3, -17, 6, 4);
+            ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(-3, -1, 2.5, 0, TAU); ctx.fill();
+        }
+        ctx.restore();
+    }
+    // burning ground and black holes (under the people)
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const b of Z.burns) {
+        if (!inView(b.x, b.y, b.R)) continue;
+        const left = clamp((b.until - G.time) / 600, 0, 1), fl = 0.8 + Math.sin(now * 20 + b.x) * 0.2;
+        const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, b.R);
+        g.addColorStop(0, `rgba(255,170,60,${0.45 * left * fl})`); g.addColorStop(0.7, `rgba(255,80,20,${0.25 * left * fl})`); g.addColorStop(1, 'rgba(255,60,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(b.x, b.y, b.R, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    for (const h of Z.holes) {
+        if (!inView(h.x, h.y, 500)) continue;
+        const grow = clamp((G.time - h.born) / 400, 0, 1), end = clamp((h.until - G.time) / 300, 0, 1), s = grow * (0.6 + 0.4 * end);
+        ctx.save(); ctx.translate(h.x, h.y);
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 5; i++) {
+            ctx.strokeStyle = `rgba(170,90,255,${0.35 - i * 0.05})`; ctx.lineWidth = 6;
+            ctx.beginPath(); ctx.arc(0, 0, (90 + i * 70) * s, now * (3 - i * 0.4) + i, now * (3 - i * 0.4) + i + 2.2); ctx.stroke();
+        }
+        ctx.globalCompositeOperation = 'source-over';
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 80 * s);
+        g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.6, 'rgba(20,0,40,0.95)'); g.addColorStop(1, 'rgba(120,60,220,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, 80 * s, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#e0b8ff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 46 * s, 0, TAU); ctx.stroke();
+        ctx.restore();
+    }
+    // where the shooting stars are about to land
+    for (const s of Z.stars) {
+        const left = s.at - G.time;
+        if (left > 700 || !inView(s.x, s.y, 120)) continue;
+        ctx.strokeStyle = `rgba(255,226,122,${0.25 + (1 - left / 700) * 0.6})`; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(s.x, s.y, 110 * (0.4 + 0.6 * (1 - left / 700)), 0, TAU); ctx.stroke();
+    }
+}
+// Spells in the air, the dragons, lightning and falling stars (over the people)
+function drawWandSpells(now) {
+    const Z = G.wiz;
+    if (!Z) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const s of Z.shots) {
+        if (s.delay > 0 || !inView(s.x, s.y, 120)) continue;
+        const tr = s.trail;
+        if (tr.length >= 4) {
+            ctx.strokeStyle = `rgba(${s.rgb},0.35)`; ctx.lineWidth = s.r * 1.6;
+            ctx.beginPath(); ctx.moveTo(tr[0], tr[1]); for (let i = 2; i < tr.length; i += 2) ctx.lineTo(tr[i], tr[i + 1]); ctx.stroke();
+            ctx.strokeStyle = `rgba(${s.rgb},0.8)`; ctx.lineWidth = s.r * 0.6; ctx.stroke();
+        }
+        ctx.fillStyle = `rgba(${s.rgb},0.35)`; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 2.4, 0, TAU); ctx.fill();
+        ctx.fillStyle = s.k === 'orb' ? '#1a0030' : s.col; ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * 0.45, 0, TAU); ctx.fill();
+    }
+    for (const z of Z.zaps) {
+        const a = clamp((z.until - G.time) / 250, 0, 1);
+        for (const [wd, al, col] of [[z.wide ? 26 : 12, 0.25, z.col], [z.wide ? 8 : 4, 0.9, z.col], [1.5, 1, '#ffffff']]) {
+            ctx.strokeStyle = col; ctx.globalAlpha = al * a; ctx.lineWidth = wd;
+            ctx.beginPath(); ctx.moveTo(z.pts[0][0], z.pts[0][1]);
+            for (let i = 1; i < z.pts.length; i++) {
+                const [x0, y0] = z.pts[i - 1], [x1, y1] = z.pts[i];
+                if (!z.wide) for (let k = 1; k < 5; k++) { const t = k / 5; ctx.lineTo(lerp(x0, x1, t) + rand(-14, 14), lerp(y0, y1, t) + rand(-14, 14)); }
+                ctx.lineTo(x1, y1);
+            }
+            ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+    }
+    for (const g of Z.dragons) {
+        const tr = g.trail;
+        if (tr.length < 4 || !inView(g.x, g.y, 300)) continue;
+        // a glowing serpent: body segments shrinking toward the tail, then the head with horns and eyes
+        for (let i = tr.length - 2; i >= 0; i -= 4) {
+            const k = 1 - i / tr.length, r = 4 + k * 13;
+            ctx.fillStyle = `rgba(80,255,170,${0.18 + k * 0.3})`; ctx.beginPath(); ctx.arc(tr[i], tr[i + 1], r * 1.6, 0, TAU); ctx.fill();
+            ctx.fillStyle = `rgba(160,255,210,${0.5 + k * 0.4})`; ctx.beginPath(); ctx.arc(tr[i], tr[i + 1], r * 0.8, 0, TAU); ctx.fill();
+        }
+        ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.a);
+        ctx.fillStyle = 'rgba(80,255,170,0.5)'; ctx.beginPath(); ctx.ellipse(4, 0, 30, 20, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#b8ffe0'; ctx.beginPath(); ctx.moveTo(26, 0); ctx.lineTo(4, -12); ctx.lineTo(-10, -8); ctx.lineTo(-10, 8); ctx.lineTo(4, 12); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#e8fff4'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-6, -8); ctx.lineTo(-20, -18); ctx.moveTo(-6, 8); ctx.lineTo(-20, 18); ctx.stroke();
+        ctx.fillStyle = '#ff3b6b'; ctx.beginPath(); ctx.arc(6, -5, 2.6, 0, TAU); ctx.arc(6, 5, 2.6, 0, TAU); ctx.fill();
+        ctx.restore();
+    }
+    for (const s of Z.stars) {
+        const left = s.at - G.time;
+        if (left > 600 || left < 0 || !inView(s.x, s.y, 700)) continue;
+        const t = 1 - left / 600, x = s.x + 380 * (1 - t), y = s.y - 640 * (1 - t);
+        ctx.strokeStyle = 'rgba(255,226,122,0.35)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(x + 90, y - 150); ctx.lineTo(x, y); ctx.stroke();
+        ctx.strokeStyle = '#fff6cc'; ctx.lineWidth = 3; ctx.stroke();
+        ctx.fillStyle = 'rgba(255,226,122,0.6)'; ctx.beginPath(); ctx.arc(x, y, 14, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y, 6, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+}
+// Starfall darkens the sky for a moment
+function drawWandSky() {
+    const Z = G.wiz;
+    if (!Z || !(G.time < Z.night)) return;
+    const k = clamp((Z.night - G.time) / 800, 0, 1) * clamp((G.time - (Z.night - 4000)) / 400, 0, 1);
+    ctx.fillStyle = `rgba(8,4,30,${0.45 * k})`; ctx.fillRect(0, 0, viewW, viewH);
+}
+// The wand: a dark wooden stick with a gold band and a glowing gem on the tip
+function drawWandInHand(f, r, kick) {
+    const x0 = r * 0.35 + kick * 0.4, y0 = r * 0.35, L = 34, col = wandTip(f);
+    ctx.save(); ctx.translate(x0, y0); ctx.rotate(-0.12);
+    ctx.strokeStyle = '#2a170a'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(L, 0); ctx.stroke();
+    ctx.strokeStyle = '#7a4a26'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(L, 0); ctx.stroke();
+    ctx.fillStyle = '#e8b43d'; ctx.fillRect(4, -2.8, 4, 5.6);
+    const pulse = 0.7 + Math.sin(G.time / 150) * 0.2 + f.recoil * 0.6;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.35 * pulse; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(L + 3, 0, 12 + f.recoil * 8, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1; ctx.beginPath(); ctx.arc(L + 3, 0, 4.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(L + 3, 0, 2, 0, TAU); ctx.fill();
+    ctx.restore();
+    return [[x0, y0]];
+}
+// A pointy wizard hat in their colour, with a gold band and a bent tip
+function drawWizardHat(f, hy, hr, fromBack) {
+    const c = shade(f.color, -0.35), cD = shade(f.color, -0.6);
+    ctx.fillStyle = cD; ctx.beginPath(); ctx.ellipse(0, hy - hr * 0.35, hr * 1.75, hr * 0.42, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(0, hy - hr * 0.42, hr * 1.6, hr * 0.34, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = c;
+    ctx.beginPath(); ctx.moveTo(-hr * 0.95, hy - hr * 0.45); ctx.quadraticCurveTo(-hr * 0.4, hy - hr * 1.7, hr * 0.15, hy - hr * 2.55);
+    ctx.quadraticCurveTo(hr * 0.7, hy - hr * 2.7, hr * 1.05, hy - hr * 2.3); ctx.quadraticCurveTo(hr * 0.55, hy - hr * 2.1, hr * 0.5, hy - hr * 1.7);
+    ctx.lineTo(hr * 0.95, hy - hr * 0.45); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.moveTo(-hr * 0.7, hy - hr * 0.5); ctx.quadraticCurveTo(-hr * 0.3, hy - hr * 1.6, hr * 0.1, hy - hr * 2.4); ctx.lineTo(-hr * 0.1, hy - hr * 0.5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e8b43d'; ctx.fillRect(-hr * 0.9, hy - hr * 0.75, hr * 1.8, hr * 0.26);
+    if (!fromBack) {
+        ctx.fillStyle = '#ffe27a';
+        for (const [sx, sy, s] of [[-0.2, -1.3, 1], [0.35, -1.0, 0.7]]) { const x = hr * sx, y = hy + hr * sy, q = hr * 0.16 * s; ctx.beginPath(); ctx.moveTo(x, y - q * 2); ctx.lineTo(x + q * 0.6, y - q * 0.6); ctx.lineTo(x + q * 2, y); ctx.lineTo(x + q * 0.6, y + q * 0.6); ctx.lineTo(x, y + q * 2); ctx.lineTo(x - q * 0.6, y + q * 0.6); ctx.lineTo(x - q * 2, y); ctx.lineTo(x - q * 0.6, y - q * 0.6); ctx.closePath(); ctx.fill(); }
+    }
+}
+// The spell bar (instead of the gun slots)
+function wizHotbar(p) {
+    const W = p.wiz;
+    let html = '';
+    for (let i = 0; i < SPELLS.length; i++) {
+        const S = SPELLS[i], open = i < W.unlocked, left = Math.max(0, (W.cd[i] || 0) - G.time), poor = open && W.mana < S.mana;
+        const sub = !open ? `🔒 ${fmtBig(S.at)}` : left > 0 ? `${(left / 1000).toFixed(left < 10000 ? 1 : 0)}s` : poor ? 'mana' : S.mana ? `${S.mana} mana` : 'free';
+        const key = i === 0 ? (TOUCH.enabled ? '' : 'click') : String(i);
+        const cdk = open && left > 0 ? clamp(left / S.cd, 0, 1) : 0;
+        html += `<div class="slot spell${open ? '' : ' locked'}${open && !left && !poor ? ' ready' : ''}" style="--c:${S.col};--cd:${cdk}"><span class="key">${key}</span><span class="icon">${S.icon}</span><span class="name">${S.name}</span><span class="sub">${sub}</span></div>`;
+    }
+    return html;
+}
+
+// ---------- The Arcane Academy (Wand Wars' map) ----------
+// A castle courtyard floating in the night sky: purple flagstones with glowing rune circles, a ring of crystal pillars
+// round the Duel Circle in the middle, four wizard towers, a library of bookshelves, ruined walls, crystal clusters,
+// three pairs of portals and a scattering of bounce runes.
+const ARCANE_GLOW = ['#b26bff', '#5cc8ff', '#ff7ae0', '#7dffa0', '#ffd23d'];
+function generateArcane() {
+    const W = CONFIG.WORLD_SIZE, C = W / 2, grid = new Grid(256, 90), obstacles = [], lootSpots = [];
+    const addBox = o => { obstacles.push(o); grid.insertBox(o); return o; };
+    const stone = (x, y, hw, hh, extra) => addBox({ type: 'wall', arcane: true, x, y, hw, hh, color: '#4a3f63', glow: pick(ARCANE_GLOW), seed: randInt(1, 1e9), ...extra });
+    const crystal = (x, y, s, col) => addBox({ type: 'wall', arcane: true, crystal: true, x, y, hw: s, hh: s, color: '#2a2040', glow: col || pick(ARCANE_GLOW), seed: randInt(1, 1e9) });
+    const free = (x, y, r) => !obstacles.some(o => Math.abs(o.x - x) < o.hw + r && Math.abs(o.y - y) < o.hh + r);
+    // the castle wall all the way round the edge, with towers at the corners
+    const T = 40;
+    stone(C, T / 2, C, T / 2, { outer: true }); stone(C, W - T / 2, C, T / 2, { outer: true });
+    stone(T / 2, C, T / 2, C - T, { outer: true }); stone(W - T / 2, C, T / 2, C - T, { outer: true });
+    for (const [x, y] of [[90, 90], [W - 90, 90], [90, W - 90], [W - 90, W - 90]]) stone(x, y, 90, 90, { tower: true });
+    // the Duel Circle: eight crystal pillars round the middle
+    for (let i = 0; i < 8; i++) { const a = i * TAU / 8 + TAU / 16; crystal(C + Math.cos(a) * 460, C + Math.sin(a) * 460, 30, ARCANE_GLOW[i % ARCANE_GLOW.length]); }
+    // four wizard towers, each with a few walls round it
+    for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        const x = C + sx * 1350, y = C + sy * 1350;
+        stone(x, y, 120, 120, { tower: true });
+        stone(x - sx * 260, y, 18, 150); stone(x, y - sy * 260, 150, 18);
+    }
+    // the library: rows of bookshelves on one side, and long ruined walls on the other three
+    for (let i = 0; i < 5; i++) addBox({ type: 'wall', arcane: true, shelf: true, x: C - 300 + i * 150, y: C - 1900, hw: 14, hh: 170, color: '#5a3a22', glow: '#ffd23d', seed: randInt(1, 1e9) });
+    for (const [x, y, hw, hh] of [[C, C + 1900, 380, 18], [C - 1900, C, 18, 380], [C + 1900, C, 18, 380], [C - 1900, C - 520, 120, 18], [C + 1900, C + 520, 120, 18]]) stone(x, y, hw, hh);
+    // ruined walls and crystal clusters scattered about
+    for (let k = 0; k < 70; k++) {
+        const x = rand(300, W - 300), y = rand(300, W - 300);
+        if (Math.hypot(x - C, y - C) < 620 || !free(x, y, 130)) continue;
+        if (Math.random() < 0.55) { const horiz = Math.random() < 0.5, L = rand(90, 220); horiz ? stone(x, y, L, 16) : stone(x, y, 16, L); }
+        else { const col = pick(ARCANE_GLOW); crystal(x, y, rand(18, 30), col); if (Math.random() < 0.6) crystal(x + rand(-70, 70), y + rand(-70, 70), rand(12, 20), col); }
+    }
+    // portals in matching pairs (purple to purple...) and bounce runes
+    const portals = [], pads = [];
+    const spot = (r, near) => { for (let t = 0; t < 80; t++) { const x = near ? near.x + rand(-near.r, near.r) : rand(250, W - 250), y = near ? near.y + rand(-near.r, near.r) : rand(250, W - 250); if (free(x, y, r) && !portals.some(p => Math.hypot(p.x - x, p.y - y) < 500) && !pads.some(p => Math.hypot(p.x - x, p.y - y) < 300)) return { x, y }; } return { x: rand(300, W - 300), y: rand(300, W - 300) }; };
+    const corners = [[600, 600], [W - 600, W - 600], [W - 600, 600], [600, W - 600], [C, 500], [C, W - 500]];
+    [['#c77dff', 0, 1], ['#4fe08a', 2, 3], ['#ff9a3d', 4, 5]].forEach(([col, i, j]) => {
+        const a = spot(60, { x: corners[i][0], y: corners[i][1], r: 250 }), b = spot(60, { x: corners[j][0], y: corners[j][1], r: 250 });
+        const pa = { ...a, col }, pb = { ...b, col }; pa.to = pb; pb.to = pa; portals.push(pa, pb);
+    });
+    for (let i = 0; i < 10; i++) pads.push(spot(60));
+    // The map picture
+    const [mm, g] = makeCanvas(200, 200), k = 200 / W;
+    g.fillStyle = '#2a2142'; g.fillRect(0, 0, 200, 200);
+    g.strokeStyle = 'rgba(210,125,255,0.5)'; g.lineWidth = 1.5; g.beginPath(); g.arc(100, 100, 460 * k, 0, TAU); g.stroke();
+    for (const o of obstacles) { g.fillStyle = o.crystal ? o.glow : o.shelf ? '#8a5a2e' : '#6a5a8a'; g.fillRect((o.x - o.hw) * k, (o.y - o.hh) * k, Math.max(1.2, o.hw * 2 * k), Math.max(1.2, o.hh * 2 * k)); }
+    for (const p of portals) { g.fillStyle = p.col; g.beginPath(); g.arc(p.x * k, p.y * k, 3, 0, TAU); g.fill(); }
+    const mid = { x: C, y: C };
+    return { obstacles, grid, decorGrid: new Grid(512, 900), buildings: [], biomes: [], roads: [], lootSpots, minimap: mm, city: null, stairs: [], floor: null, terrain: 'arcane', portals, pads, maze: null, mazeExtra: null, height: null, escapeStart: mid, escapeEnd: mid };
+}
+// Flagstones in deep purple with mortar lines, glowing rune circles here and there, and the big magic circle in the middle
+function paintArcaneFloor(g, x0, y0, S) {
+    const W = CONFIG.WORLD_SIZE, C = W / 2, B = 96;
+    g.fillStyle = '#2c2346'; g.fillRect(x0, y0, S, S);
+    for (let x = Math.floor(x0 / B) * B; x < x0 + S; x += B) for (let y = Math.floor(y0 / B) * B; y < y0 + S; y += B) {
+        const h = ((x * 73856093) ^ (y * 19349663)) >>> 0, off = (y / B) % 2 ? B / 2 : 0;
+        g.fillStyle = `rgba(${h % 2 ? '255,255,255' : '0,0,0'},${0.02 + (h % 7) * 0.01})`; g.fillRect(x + off, y, B, B);
+    }
+    g.strokeStyle = 'rgba(10,6,24,0.55)'; g.lineWidth = 3; g.beginPath();
+    for (let y = Math.floor(y0 / B) * B; y <= y0 + S; y += B) { g.moveTo(x0, y); g.lineTo(x0 + S, y); const off = (y / B) % 2 ? B / 2 : 0; for (let x = Math.floor(x0 / B) * B + off; x < x0 + S + B; x += B) { g.moveTo(x, y); g.lineTo(x, y + B); } }
+    g.stroke();
+    const circle = (cx, cy, R, col) => {
+        if (cx < x0 - R || cx > x0 + S + R || cy < y0 - R || cy > y0 + S + R) return;
+        g.strokeStyle = `rgba(${col},0.18)`; g.lineWidth = 14; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.stroke();
+        g.strokeStyle = `rgba(${col},0.6)`; g.lineWidth = 3; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.arc(cx, cy, R * 0.82, 0, TAU); g.stroke();
+        g.beginPath(); for (let i = 0; i < 6; i++) { const a = i * TAU / 6, b = a + TAU / 3; g.moveTo(cx + Math.cos(a) * R * 0.82, cy + Math.sin(a) * R * 0.82); g.lineTo(cx + Math.cos(b) * R * 0.82, cy + Math.sin(b) * R * 0.82); } g.stroke();
+        g.fillStyle = `rgba(${col},0.5)`; for (let i = 0; i < 12; i++) { const a = i * TAU / 12; g.fillRect(cx + Math.cos(a) * R * 0.91 - 3, cy + Math.sin(a) * R * 0.91 - 3, 6, 6); }
+    };
+    circle(C, C, 400, '210,125,255');
+    circle(C, C, 250, '92,200,255');
+    for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + TAU / 8; circle(C + Math.cos(a) * 900, C + Math.sin(a) * 900, 130, ['255,122,224', '125,255,160', '255,210,61', '92,200,255'][i]); }
+    for (const [sx, sy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) circle(C + sx * 1350, C + sy * 1350, 160, '178,107,255');
+}
+// A stone wall with a glowing rune strip, a crystal, or a bookshelf
+function drawArcaneWall(o, x, y, w, h) {
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x + 5, y + 7, w, h);
+    if (o.crystal) {
+        const cx = o.x, cy = o.y, s = o.hw, t = G.time / 600 + (o.seed % 100);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = 0.22 + Math.sin(t) * 0.06; ctx.fillStyle = o.glow; ctx.beginPath(); ctx.arc(cx, cy, s * 2, 0, TAU); ctx.fill();
+        ctx.restore();
+        ctx.fillStyle = shade(o.glow, -0.45); ctx.beginPath(); ctx.moveTo(cx, cy - s * 1.35); ctx.lineTo(cx + s, cy - s * 0.2); ctx.lineTo(cx + s * 0.7, cy + s); ctx.lineTo(cx - s * 0.7, cy + s); ctx.lineTo(cx - s, cy - s * 0.2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = o.glow; ctx.beginPath(); ctx.moveTo(cx, cy - s * 1.35); ctx.lineTo(cx + s * 0.55, cy - s * 0.1); ctx.lineTo(cx + s * 0.3, cy + s * 0.9); ctx.lineTo(cx - s * 0.3, cy + s * 0.9); ctx.lineTo(cx - s * 0.55, cy - s * 0.1); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.beginPath(); ctx.moveTo(cx, cy - s * 1.3); ctx.lineTo(cx + s * 0.18, cy - s * 0.1); ctx.lineTo(cx - s * 0.15, cy + s * 0.6); ctx.lineTo(cx - s * 0.3, cy - s * 0.1); ctx.closePath(); ctx.fill();
+        return;
+    }
+    if (o.shelf) {
+        ctx.fillStyle = '#3a2414'; ctx.fillRect(x, y, w, h);
+        const rnd = seededRand(o.seed), cols = ['#8a2a2a', '#2a5a8a', '#2a7a4a', '#7a5a2a', '#5a2a7a', '#a07a2a'];
+        for (let by = y + 4; by < y + h - 6; by += 9) { ctx.fillStyle = cols[Math.floor(rnd() * cols.length)]; ctx.fillRect(x + 3, by, w - 6, 7); }
+        ctx.strokeStyle = '#1e120a'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+        return;
+    }
+    ctx.fillStyle = '#2e2642'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = o.color; ctx.fillRect(x + 2, y + 2, w - 4, h - 6);
+    // stone blocks
+    ctx.strokeStyle = 'rgba(20,14,34,0.55)'; ctx.lineWidth = 1.5; ctx.beginPath();
+    const horiz = w >= h, B = 34;
+    if (horiz) { for (let k = x + B; k < x + w - 4; k += B) { ctx.moveTo(k, y + 2); ctx.lineTo(k, y + h - 4); } if (h > 50) for (let k = y + B; k < y + h - 4; k += B) { ctx.moveTo(x + 2, k); ctx.lineTo(x + w - 2, k); } }
+    else { for (let k = y + B; k < y + h - 4; k += B) { ctx.moveTo(x + 2, k); ctx.lineTo(x + w - 2, k); } }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.1)'; ctx.fillRect(x + 2, y + 2, w - 4, Math.min(6, h * 0.25));
+    if (o.outer) return;
+    // the glowing rune strip
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    const pulse = 0.65 + Math.sin(G.time / 500 + (o.seed % 50)) * 0.25;
+    ctx.strokeStyle = o.glow; ctx.globalAlpha = 0.25 * pulse; ctx.lineWidth = 8;
+    if (o.tower) { ctx.beginPath(); ctx.arc(o.x, o.y, Math.min(w, h) * 0.32, 0, TAU); ctx.stroke(); ctx.globalAlpha = 0.9 * pulse; ctx.lineWidth = 2.5; ctx.stroke(); ctx.beginPath(); for (let i = 0; i < 5; i++) { const a = i * TAU * 2 / 5 - Math.PI / 2; const px = o.x + Math.cos(a) * Math.min(w, h) * 0.3, py = o.y + Math.sin(a) * Math.min(w, h) * 0.3; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); } ctx.closePath(); ctx.stroke(); }
+    else { ctx.beginPath(); if (horiz) { ctx.moveTo(x + 8, o.y); ctx.lineTo(x + w - 8, o.y); } else { ctx.moveTo(o.x, y + 8); ctx.lineTo(o.x, y + h - 8); } ctx.stroke(); ctx.globalAlpha = 0.9 * pulse; ctx.lineWidth = 2; ctx.stroke(); }
+    ctx.restore();
+}
+
 // ---------- The haunted house (Ghost's map) ----------
 // A giant old mansion in the middle - a grand hall with pillars and a staircase, and two wings of rooms (library, dining room,
 // bedrooms, parlour, a coffin room...) lit by candles - with a cemetery all round it inside a tall iron fence:
@@ -12706,6 +13411,7 @@ function paintTerrainBase(g, x0, y0, S) {
     const w = G.world;
     if (w.terrain === 'haunted') { paintHaunted(g, x0, y0, S); return; }
     if (w.terrain === 'neon') { paintNeonFloor(g, x0, y0, S); return; }
+    if (w.terrain === 'arcane') { paintArcaneFloor(g, x0, y0, S); return; }
     if (w.terrain === 'mountain') {
         const B = 16;
         for (let x = x0; x < x0 + S; x += B) for (let y = y0; y < y0 + S; y += B) { g.fillStyle = altitudeColor(w.height(x + B / 2, y + B / 2)); g.fillRect(x, y, B + 1, B + 1); }
@@ -14770,6 +15476,7 @@ function update(dt) {
     if (G.duel) updateDuel(dt);
     if ((G.survival || G.disaster) && !G.frozen && !G.world.floor) updateAnimals(dt);
     if (G.disaster && !G.frozen) updateDisaster(dt);
+    if (G.wiz && !G.frozen) updateWand(dt);
     if (!G.duel) updateCountdown();
     updateDayCycle();
     if (G.escape && !G.world.floor && G.time >= G.nextSquads) updateSquads();
@@ -14928,7 +15635,7 @@ function render() {
     else if (G.world.floor) drawFloorBase(L, T, R, B);
     else if (G.world.city) drawCity(L, T, R, B);
     else {
-        ctx.fillStyle = G.world.terrain === 'neon' ? '#0b0b1f' : SPR.grass;
+        ctx.fillStyle = G.world.terrain === 'neon' ? '#0b0b1f' : G.world.terrain === 'arcane' ? '#2c2346' : SPR.grass;
         ctx.fillRect(Math.max(0, L), Math.max(0, T), Math.min(W, R) - Math.max(0, L), Math.min(W, B) - Math.max(0, T));
         G.world.decorGrid.query(cx, cy, half, d => {
             const s = 128 * d.s;
@@ -15035,6 +15742,7 @@ function render() {
 
     drawGraves(L, T, R, B);
     if (G.world.terrain === 'neon') drawNeonLasers(L, T, R, B, now);
+    if (G.world.terrain === 'arcane') drawWandWorld(L, T, R, B, now);
     if (G.navy) drawNavy(L, T, R, B, now);
     if (G.navy) drawNavyInterior(L, T, R, B, now);
     // Fighters
@@ -15062,6 +15770,7 @@ function render() {
     if (G.world.floor && G.world.floor.heli) drawHelicopter(G.world.floor.heli.x, G.world.floor.heli.y, now);
     drawBullets(L, T, R, B);
     drawBeams();
+    if (G.wiz) drawWandSpells(now);
     drawGrenades(false, now);
     drawGadgets(now);
     if (G.fires.length && !G.world.floor) drawFires(now);
@@ -15135,6 +15844,7 @@ function render() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.drawImage(vignette, 0, 0, viewW, viewH);
     if (G.disaster) drawDisasterOverlay();
+    if (G.wiz) drawWandSky();
     if (p && p.scopeAt && !p.dead) drawScope();
     if (G.duel) drawDuelOverlay(now);
     if (p) {
@@ -15397,6 +16107,7 @@ function drawBox(o) {
     }
     const x = o.x - o.hw, y = o.y - o.hh, w = o.hw * 2, h = o.hh * 2;
     if (o.neon) { drawNeonWall(o, x, y, w, h); return; }
+    if (o.arcane) { drawArcaneWall(o, x, y, w, h); return; }
     if (o.lab) { drawLabPart(o, x, y, w, h); return; }
     ctx.fillStyle = 'rgba(10,20,10,0.25)';
     ctx.fillRect(x + 5, y + 7, w, h);
@@ -16292,7 +17003,8 @@ function gearOf(f) {
     if (!f._gear) {
         looksOf(f);
         let h = 11; for (const ch of String(f.name || '') + (f.color || '')) h = (h * 37 + ch.charCodeAt(0)) >>> 0;
-        const U = f.soldier ? UNIFORMS[0] : UNIFORMS[h % UNIFORMS.length];
+        // (Wand Wars: a wizard's robe in their own colour instead of camo)
+        const U = f.wizard ? [shade(f.color, -0.3), shade(f.color, -0.55), shade(f.color, 0.1)] : f.soldier ? UNIFORMS[0] : UNIFORMS[h % UNIFORMS.length];
         f._gear = { u: U[0], uD: U[1], uL: U[2], vest: shade(f.color, -0.15), vestD: shade(f.color, -0.5), helm: shade(U[0], -0.12), helmD: shade(U[0], -0.43), helmB: shade(U[0], -0.3), spots: Array.from({ length: 7 }, (_, i) => [((h >>> i) % 100) / 100 - 0.5, ((h >>> (i + 7)) % 100) / 100 - 0.5]) };
     }
     return f._gear;
@@ -16313,7 +17025,7 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
         ctx.beginPath(); ctx.moveTo(hx, hipY); ctx.lineTo(kx, ky); ctx.stroke();
         ctx.strokeStyle = pants; ctx.lineWidth = r * 0.42;
         ctx.beginPath(); ctx.moveTo(hx, hipY); ctx.lineTo(kx, ky); ctx.stroke();
-        if (!plain) {
+        if (!plain && !f.wizard) {
             // knee pad and a tall boot
             const nx = hx + Math.sin(a) * legL * 0.5, ny = hipY + Math.cos(a) * legL * 0.5;
             ctx.fillStyle = Gr.uD; ctx.beginPath(); ctx.ellipse(nx, ny, r * 0.18, r * 0.13, 0, 0, TAU); ctx.fill();
@@ -16333,7 +17045,15 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
     };
     ctx.fillStyle = plain ? f.dark : Gr.uD; torso(2); ctx.fill();
     ctx.fillStyle = plain ? f.color : Gr.u; torso(); ctx.fill();
-    if (!plain) {
+    if (f.wizard && !plain) {
+        // a wizard's robe: it flares out over the legs, with gold trim down the front and a high collar
+        const rb = hipY + legL * 0.78;
+        ctx.fillStyle = Gr.uD; ctx.beginPath(); ctx.moveTo(-ww - 2, waist - 2); ctx.lineTo(ww + 2, waist - 2); ctx.lineTo(ww + r * 0.32 + swing * 2, rb + 2); ctx.lineTo(-ww - r * 0.32 + swing * 2, rb + 2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = Gr.u; ctx.beginPath(); ctx.moveTo(-ww, waist - 2); ctx.lineTo(ww, waist - 2); ctx.lineTo(ww + r * 0.28 + swing * 2, rb); ctx.lineTo(-ww - r * 0.28 + swing * 2, rb); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#e8b43d'; ctx.fillRect(-r * 0.06, top + r * 0.1, r * 0.12, rb - top - r * 0.1); ctx.fillRect(-ww - r * 0.28 + swing * 2, rb - r * 0.1, (ww + r * 0.28) * 2, r * 0.1);
+        ctx.fillStyle = Gr.uL; ctx.beginPath(); ctx.moveTo(-sw * 0.7, top); ctx.lineTo(0, top + r * 0.45); ctx.lineTo(sw * 0.7, top); ctx.lineTo(sw * 0.5, top - r * 0.2); ctx.lineTo(-sw * 0.5, top - r * 0.2); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.ellipse(-r * 0.25, top + r * 0.5, r * 0.18, r * 0.35, 0, 0, TAU); ctx.fill();
+    } else if (!plain) {
         // camo blotches on the uniform
         ctx.fillStyle = Gr.uL;
         ctx.beginPath(); for (const [px, py] of Gr.spots) ctx.ellipse(px * sw * 1.6, top + (py + 0.5) * (waist - top), r * 0.16, r * 0.1, px * 3, 0, TAU); ctx.fill();
@@ -16376,8 +17096,8 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
     }
     if (f.soldier && f.boss) { ctx.fillStyle = '#ffd166'; for (const sx of [-0.5, 0.5]) { ctx.beginPath(); ctx.arc(r * sx, top + r * 0.05, 3, 0, TAU); ctx.fill(); } }
     // Belt with pouches
-    ctx.fillStyle = plain ? pantsD : '#3a3024'; ctx.fillRect(-ww, waist - r * 0.12, ww * 2, r * 0.16);
-    if (!plain) { ctx.fillStyle = '#4a3e2c'; ctx.fillRect(-ww + 2, waist - r * 0.1, r * 0.22, r * 0.2); ctx.fillRect(ww - 2 - r * 0.22, waist - r * 0.1, r * 0.22, r * 0.2); }
+    ctx.fillStyle = f.wizard && !plain ? '#e8b43d' : plain ? pantsD : '#3a3024'; ctx.fillRect(-ww, waist - r * 0.12, ww * 2, r * 0.16);
+    if (!plain && !f.wizard) { ctx.fillStyle = '#4a3e2c'; ctx.fillRect(-ww + 2, waist - r * 0.1, r * 0.22, r * 0.2); ctx.fillRect(ww - 2 - r * 0.22, waist - r * 0.1, r * 0.22, r * 0.2); }
     // Arms hanging at their sides (swinging the opposite way to the legs as they walk)
     if (relaxed) for (const side of [-1, 1]) {
         if (relaxed !== 2 && relaxed !== true && side !== relaxed) continue;
@@ -16399,7 +17119,8 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
     const hy = -r * 1.55, hr = r * 0.52;
     ctx.fillStyle = skinD; ctx.beginPath(); ctx.arc(0, hy, hr + 1.5, 0, TAU); ctx.fill();
     ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(0, hy, hr, 0, TAU); ctx.fill();
-    if (!plain) {
+    if (!plain && f.wizard) drawWizardHat(f, hy, hr, fromBack);
+    else if (!plain) {
         const boss = f.soldier && f.boss, hc = boss ? '#b3262e' : Gr.helm, hcD = boss ? '#741820' : Gr.helmD, hcB = boss ? '#8f1e25' : Gr.helmB;
         // chin strap, then the helmet dome with a rim
         if (!fromBack) { ctx.strokeStyle = '#2a2420'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, hy, hr * 0.92, 0.25, Math.PI - 0.25); ctx.stroke(); }
@@ -16462,7 +17183,7 @@ function neonGunGlow(name, w) {
 const NEON = { common: '255,236,150', uncommon: '80,255,140', rare: '50,170,255', epic: '200,80,255', legendary: '255,150,30', mythic: '255,50,120', hyper: '0,240,255' };
 const NEON_BOOM = ['255,40,200', '0,240,255', '170,255,40', '255,220,0', '160,80,255', '255,110,40'];
 // Guns fired with one hand
-const ONE_HAND = { 'Mac10': true };
+const ONE_HAND = { 'Mac10': true, 'Wand': true };
 const GUN_KIND = {
     'Pistol': 'pistol', 'Shock Pistol': 'pistol', 'Dual Shock': 'pistol', 'Revolver': 'revolver',
     'Mac10': 'smg', 'Vector': 'smg',
@@ -16658,6 +17379,8 @@ function drawFighterArms(f, w, r) {
             ctx.fillStyle = '#d8dde6'; ctx.beginPath(); ctx.moveTo(bx + 15, 0); ctx.lineTo(bx + 9, -3); ctx.lineTo(bx + 9, 3); ctx.closePath(); ctx.fill();
         }
         hands = [[bx - 2, 0], [ex - pull, 0]];
+    } else if (w.wand) {
+        hands = drawWandInHand(f, r, kick);
     } else if (w.dual) {
         // A pistol in each hand (sleeves first, so the guns sit in the hands on top of them)
         const GS = 1.3, at = sy => [r * 0.45 + (f.dualSide === sy ? kick : 0), sy * 9];
@@ -17160,6 +17883,7 @@ function updateHUD() {
     let zt;
     if (G.navy) zt = navyStatus(p);
     else if (G.duel) { const D = G.duel, rt = Math.max(0, (D.roundStart + DUEL.shrinkAt - G.time) / 1000); zt = `Round ${D.round} · You ${D.score[0]} - ${D.score[1]} Sniper · ${rt > 0 ? `circle closes in ${fmtTime(rt)}` : 'circle closing!'}${p.duelSneak ? ' · quiet' : ''}`; }
+    else if (G.wiz) zt = p.dead ? `Back in ${Math.max(1, Math.ceil((p.diedAt + WAND.respawn - G.time) / 1000))}s` : `${fmtTime(Math.max(0, (G.wiz.endAt - G.time) / 1000))} left · Damage ${fmtBig(wizScore(p))} · #${wizRank(p)} of ${G.wiz.all.length}${G.time < p.wiz.powerUntil ? ' · DOUBLE DAMAGE' : ''}`;
     else if (G.disaster) zt = G.disaster.alerted ? `Kill every parasite · ${parasitesLeft()} left` : 'Something is stirring in the Helix Tower...';
     else if (G.zombies) zt = p.zombie ? 'Hunt the survivors' : 'Survive the horde';
     else if (G.ghostMode) zt = p.ghost ? `Haunt them all · ${G.fighters.filter(f => !f.dead && !f.ghost).length} hunters left` : 'Find the ghost · follow its glowing footprints';
@@ -17174,12 +17898,16 @@ function updateHUD() {
     hud.hpBar.querySelector('.fill').style.transform = `scaleX(${hpPct})`;
     hud.hpBar.querySelector('.ghost').style.transform = `scaleX(${hpPct})`;
     hud.hpBar.classList.toggle('low', p.hp < 30);
-    setText(hud.hpBar.querySelector('span'), 'hp', String(Math.ceil(p.hp)));
+    setText(hud.hpBar.querySelector('span'), 'hp', G.wiz ? Math.max(0, Math.ceil(p.hp)).toLocaleString('en-US') : String(Math.ceil(p.hp)));
     hud.armorBar.querySelector('.fill').style.transform = `scaleX(${clamp(p.armor / CONFIG.MAX_ARMOR, 0, 1)})`;
     hud.shieldBar.classList.toggle('hidden', !(p.shield > 0));
     if (p.shield > 0) {
         hud.shieldBar.querySelector('.fill').style.transform = `scaleX(${clamp(p.shield / p.shieldMax, 0, 1)})`;
         setText(hud.shieldBar.querySelector('span'), 'shield', `${ITEMS[p.shieldKind].name.toUpperCase()} ${Math.ceil(p.shield)}`);
+    }
+    if (G.wiz && p.wiz) {
+        hud.energyBar.querySelector('.fill').style.transform = `scaleX(${clamp(p.wiz.mana / WAND.mana, 0, 1)})`;
+        setText(hud.energyBar.querySelector('span'), 'energy', `MANA ${Math.floor(p.wiz.mana)}`);
     }
     if (G.survival) {
         hud.hungerBar.querySelector('.fill').style.transform = `scaleX(${clamp(p.hunger / 100, 0, 1)})`;
@@ -17194,9 +17922,10 @@ function updateHUD() {
     }
     setText(hud.armorBar.querySelector('span'), 'armor', p.armor > 0 ? `ARMOR ${Math.ceil(p.armor)}` : '');
 
-    // Hotbar
+    // Hotbar (Wand Wars: the spell bar instead)
     let html = '';
-    for (let i = 0; i < 5; i++) {
+    if (G.wiz && p.wiz) html = wizHotbar(p);
+    else for (let i = 0; i < 5; i++) {
         if (i >= p.maxSlots) {
             html += `<div class="slot locked"><span class="key">${i + 1}</span><span class="name">Backpack ${i - 1}</span></div>`;
             continue;
@@ -17463,6 +18192,7 @@ const MODES = [
     { id: 'zombies', name: 'ZOMBIES', desc: 'Pitch dark: all you have is your flashlight, and the zombies\' glowing eyes. Pick how many survivors and zombies. Anyone the horde takes down turns into a zombie. Zombies that die stay dead.' },
     { id: 'war', name: 'TEAMS', desc: 'Teams battle it out. Arm your squad from big supply crates and wipe out the other teams.' },
     { id: 'ffa', name: 'FREE FOR ALL', desc: 'Every player for themselves. Last one standing wins.' },
+    { id: 'wand', name: 'WAND WARS', desc: 'A magic free for all. Everyone has 10,000,000 health and a wand. Every hit unlocks bigger spells: missile swarms, fireballs, black holes, a dragon spirit and Starfall. You come back after 5 seconds. Most damage in 15 minutes wins.' },
     { id: 'survival', name: 'SURVIVAL', desc: 'Hunt deer, rabbits and boars to stay fed, and hunt everyone else too. Day turns to night, and wolves come out in the dark. Last one alive wins.' },
     { id: 'ghost', name: 'GHOST', desc: 'Pitch dark. One invisible ghost hunts the hunters. It only shows when it shoots, but it leaves glowing footprints. Play as a hunter or the ghost.' },
     { id: 'duel', name: 'SNIPER DUEL', desc: 'You against one enemy sniper. One hit kills, first to 3 rounds. Listen for footsteps, watch for the glint of a scope, and never stay where you just fired from.' },
@@ -17600,7 +18330,8 @@ function sliderToCount(v) {
 }
 
 // (Ghost only takes so many players)
-const cpuCap = () => { const id = MODES[menuMode] && MODES[menuMode].id; return id === 'ghost' ? GHOST.maxPlayers - 1 : Infinity; };
+const WAND_MAX_BOTS = 40;
+const cpuCap = () => { const id = MODES[menuMode] && MODES[menuMode].id; return id === 'ghost' ? GHOST.maxPlayers - 1 : id === 'wand' ? WAND_MAX_BOTS : Infinity; };
 const showCpuValue = () => { $('cpu-value').textContent = Math.min(cpuCap(), sliderToCount(+slider.value)); };
 slider.addEventListener('input', showCpuValue);
 showCpuValue();
@@ -17713,11 +18444,12 @@ const BRIEF = {
     revolution: [['🎯', '<b>Wipe out the other side or bring down their castle.</b> Each castle has healing rooms, an armory, towers and wall cannons.'], ['💥', 'Load ammo into your boss strike pad and launch it at the enemy castle. No respawns.']],
 };
 BRIEF.disaster = [['☣️', '<b>Everyone is one team: kill every parasite.</b> They are kept in a restricted lab at the bottom of the giant Helix Tower in the middle of the city. Soon an alert goes off and a swarm of 150 breaks out, fast and deadly.'], ['🔫', 'Mostly pistols: every click fires, as fast as you can click, but each shot kicks. Parasites grow when they eat someone, so kill them while they are small.']];
+BRIEF.wand = [['🪄', '<b>Everyone has 10,000,000 health and a wand.</b> Click to fire Magic Bolts (1,000 each). Every hit fills your spell bar and unlocks the next spell: Missile Swarm, Fire Burst, Frost Nova, Blink, Chain Lightning, Missile Storm, Black Hole, Dragon Spirit and Starfall.'], ['⏱️', 'Go down and you\'re back 5 seconds later with all your spells. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Most damage after 15 minutes wins.</b>']];
 BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only shows for a moment when it shoots or gets hit, but it leaves glowing footprints.'], ['🔦', 'Pitch dark: every hunter has a flashlight and a gun. Hunters win if the ghost goes down; the ghost wins if no hunter is left.']];
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
 const BRIEF_WAR = { normal: 'Normal guns', heavy: 'Heavy guns', early: 'Swords & bows', hightech: 'High tech' };
-const BRIEF_MAP = { sea: 'Open Sea', neon: 'Neon', future: 'Future City', ordinary: 'Ordinary', city: 'City', rusty: 'Rusty', mountain: 'Mountains', wasteland: 'Wasteland', haunted: 'Haunted House' };
+const BRIEF_MAP = { arcane: 'Arcane Academy', sea: 'Open Sea', neon: 'Neon', future: 'Future City', ordinary: 'Ordinary', city: 'City', rusty: 'Rusty', mountain: 'Mountains', wasteland: 'Wasteland', haunted: 'Haunted House' };
 // Pressing Play: first what this mode is about. After the warfare type and the map are picked: the controls, then go.
 const CONTROLS_KEYS = [['⌨️', '<b>W A S D</b> move · <b>mouse</b> aim · <b>click</b> shoot · <b>1–5</b> or <b>scroll</b> switch guns · <b>right click</b> scope'], ['🎒', '<b>F</b> pick up, swap a gun, use, or get in a vehicle · <b>Q</b> bandage · <b>E</b> medkit · <b>T</b> grenade · <b>Esc</b> pause']];
 const CONTROLS_TOUCH = [['🕹️', '<b>Left stick</b> move · <b>right stick</b> aim, push it past the middle to shoot · tap a slot to switch guns'], ['🎒', 'The <b>button at the bottom</b> picks up, uses or gets in a vehicle · tap the bandage, medkit or grenade to use them']];
@@ -17727,6 +18459,7 @@ function controlsFor(id) {
     const extra = id === 'navy' ? (t ? 'At the wheel the stick steers' : 'At the wheel <b>W S</b> speed, <b>A D</b> steer')
         : id === 'survival' ? (t ? 'Tap the meat or water to eat or drink' : '<b>C</b> eat · <b>V</b> drink · <b>B</b> rest')
         : id === 'duel' ? (t ? 'Scoped in you walk quietly' : '<b>Shift</b> walks quietly')
+        : id === 'wand' ? (t ? 'Tap a spell on your spell bar to cast it' : '<b>1–9</b> cast your spells')
         : id === 'revolution' ? (t ? 'The bottom button works your strike pad' : '<b>F</b> loads or launches your strike pad') : '';
     if (extra) list[1][1] += ' · ' + extra;
     return list;
@@ -17749,11 +18482,11 @@ function openBriefing(map) {
     const m = MODES[menuMode];
     BRIEF_STAGE.stage = 'controls'; BRIEF_STAGE.map = map;
     screens.mapsel.classList.add('hidden');
-    showBrief('CONTROLS', [m.name, m.id === 'duel' || m.id === 'navy' || m.id === 'ghost' || m.id === 'disaster' ? '' : BRIEF_WAR[lastWarfare] || '', BRIEF_MAP[map] || map], controlsFor(m.id), 'BACK', 'START');
+    showBrief('CONTROLS', [m.name, m.id === 'duel' || m.id === 'navy' || m.id === 'ghost' || m.id === 'disaster' || m.id === 'wand' ? '' : BRIEF_WAR[lastWarfare] || '', BRIEF_MAP[map] || map], controlsFor(m.id), 'BACK', 'START');
 }
 $('brief-go').addEventListener('click', () => {
     $('brief').classList.add('hidden');
-    if (BRIEF_STAGE.stage === 'desc') { const id = MODES[menuMode].id; if (id === 'ghost' || id === 'duel' || id === 'navy' || id === 'disaster') openMapSelect(); else openTypeSelect(); }
+    if (BRIEF_STAGE.stage === 'desc') { const id = MODES[menuMode].id; if (id === 'ghost' || id === 'duel' || id === 'navy' || id === 'disaster' || id === 'wand') openMapSelect(); else openTypeSelect(); }
     else { const map = BRIEF_STAGE.map; quickMatch(() => startGame(map)); }
 });
 $('brief-back').addEventListener('click', () => {
@@ -17761,7 +18494,7 @@ $('brief-back').addEventListener('click', () => {
     // (a mode with only one map never showed the map screen: back to whatever came before it)
     if (BRIEF_STAGE.stage === 'desc') screens.menu.classList.remove('hidden');
     else if (!soloMap(MODES[menuMode].id)) screens.mapsel.classList.remove('hidden');
-    else if (['ghost', 'navy', 'disaster'].includes(MODES[menuMode].id)) openDescription();
+    else if (['ghost', 'navy', 'disaster', 'wand'].includes(MODES[menuMode].id)) openDescription();
     else openTypeSelect();
 });
 
@@ -17769,13 +18502,14 @@ $('brief-back').addEventListener('click', () => {
 let lastMap = 'ordinary';
 function mapAllowed(id, m) {
     if (id === 'disaster') return m === 'future';
-    if (m === 'future') return false;
+    if (id === 'wand') return m === 'arcane';
+    if (m === 'future' || m === 'arcane') return false;
     if (id === 'navy') return m === 'sea';
     return !(m === 'sea' || (m === 'wasteland' && id !== 'duel') || ((m === 'haunted') !== (id === 'ghost')));
 }
 // The one map a mode can be played on, if there's only one: then there's nothing to choose
 function soloMap(id) {
-    const all = ['ordinary', 'city', 'rusty', 'neon', 'haunted', 'wasteland', 'mountain', 'sea', 'future'].filter(m => mapAllowed(id, m));
+    const all = ['ordinary', 'city', 'rusty', 'neon', 'haunted', 'wasteland', 'mountain', 'sea', 'future', 'arcane'].filter(m => mapAllowed(id, m));
     return all.length === 1 ? all[0] : null;
 }
 function openMapSelect() {
@@ -17914,15 +18648,17 @@ function startGame(map = lastMap) {
         if (id === 'ghost') map = 'haunted'; else if (map === 'haunted') map = 'ordinary';  // (and the haunted house is the ghost's)
     if (id === 'navy') map = 'sea'; else if (map === 'sea') map = 'ordinary';
     if (id === 'disaster') map = 'future'; else if (map === 'future') map = 'ordinary';
+    if (id === 'wand') map = 'arcane'; else if (map === 'arcane') map = 'ordinary';
     lastMap = map;
     const setup = id === 'navy' ? (navyFleet === 'ffa' ? { type: id, teams: navyFfaCount(), size: NAVY_FFA.crew, ships: 1, crew: NAVY_FFA.crew, role: navyRolePick, fleet: 'ffa' } : navyFleet === 'huge' ? { type: id, teams: 2, size: navyHugeCrew(), ships: 1, crew: navyHugeCrew(), role: navyRolePick, fleet: 'huge' } : navyFleet === 'mini' ? (() => { const n = navyShipCount(), c = Math.min(NAVY_MINI.crew, Math.floor(NAVY.maxPeople / (2 * n))); return { type: id, teams: 2, size: n * c, ships: n, crew: c, role: navyRolePick, fleet: 'mini' }; })() : { type: id, teams: 2, size: navyShipCount() * (navyCrewCount() + NAVY.escortCrew), ships: navyShipCount(), crew: navyCrewCount(), role: navyRolePick })
         : war ? { type: id, teams: id === 'revolution' ? 2 : warTeams, size: teamSize() }
         : id === 'duel' ? { type: id, count: 1 }
         : id === 'ghost' ? { type: id, count: Math.max(1, Math.min(GHOST.maxPlayers - 1, sliderToCount(+slider.value))), role: ghostRolePick }
         : id === 'zombies' ? { type: id, count: survivorCount() - 1, zombies: zombieCount() }
+        : id === 'wand' ? { type: id, count: Math.min(WAND_MAX_BOTS, sliderToCount(+slider.value)) }
         : { type: id, count: sliderToCount(+slider.value) };
     setup.map = map;
-    setup.warfare = id === 'ghost' || id === 'duel' || id === 'navy' || id === 'disaster' ? 'normal' : lastWarfare;
+    setup.warfare = id === 'ghost' || id === 'duel' || id === 'navy' || id === 'disaster' || id === 'wand' ? 'normal' : lastWarfare;
     if (id === 'disaster') setup.disaster = 'parasite';
     setup.ai = aiLevel;
     newState('playing', setup);
@@ -17942,10 +18678,14 @@ function startGame(map = lastMap) {
     hud.cells.cure.classList.toggle('hidden', !G.zombies);
     hud.cells.meat.classList.toggle('hidden', !G.survival);
     // Early Warfare: nothing to throw, so no grenade panel
-    $('grenade-panel').classList.toggle('hidden', !!G.early || !!G.duel);
+    $('grenade-panel').classList.toggle('hidden', !!G.early || !!G.duel || !!G.wiz);
+    $('heal-panel').classList.toggle('hidden', !!G.wiz);
+    hud.armorBar.classList.toggle('hidden', !!G.wiz);
+    hud.hotbar.classList.toggle('spells', !!G.wiz);
     hud.hungerBar.classList.toggle('hidden', !G.survival);
     hud.thirstBar.classList.toggle('hidden', !G.survival);
-    hud.energyBar.classList.toggle('hidden', !G.survival);
+    hud.energyBar.classList.toggle('hidden', !G.survival && !G.wiz);
+    hud.energyBar.classList.toggle('mana', !!G.wiz);
     hud.cells.water.classList.toggle('hidden', !G.survival);
     hud.cells.bucket.classList.toggle('hidden', !G.survival);
     if (G.navy && G.navy.ffa) showBanner('SHIP FREE FOR ALL', true, `${G.war.teams} squads of ${G.war.size}, a mini ship each. Every ship for itself: be the last one afloat!`);
@@ -17957,6 +18697,7 @@ function startGame(map = lastMap) {
     else if (G.hightech && war) showBanner(`HIGH TECH TEAMS: ${G.war.teams} TEAMS OF ${G.war.size}`, true, 'Find quantum guns in the crates and grab a mech!');
     else if (war) showBanner(`TEAMS: ${G.war.teams} TEAMS OF ${G.war.size}`, false, 'Grab guns from the supply crates near your base');
     else if (G.zombies) { const z = G.fighters.filter(f => f.zombie).length; showBanner('ZOMBIES', true, `${z} zombies are out there. Survive with ${G.fighters.length - z - 1} other survivors.`); }
+    else if (G.wiz) showBanner('WAND WARS', true, `${G.fighters.length} wizards, 10,000,000 health each. Hit them to unlock new spells. Most damage in 15 minutes wins!`);
     else if (G.disaster) showBanner('DISASTER', true, 'Everyone is one team. Something is stirring in the Helix Tower in the middle of the city...');
     else if (G.survival) showBanner('SURVIVAL', true, 'Hunt for meat (C to eat), find water (V to drink), rest when tired (B). Everyone moves when the countdown ends!');
     else if (G.early) showBanner('EARLY WARFARE', true, `${G.alive} players. Swords, spears, bows and crossbows only!`);
@@ -18824,6 +19565,7 @@ function touchFrame() {
         const slot = e.target.closest('.slot'), p = G && G.player;
         if (!slot || !p || G.mode !== 'playing' || p.dead) return;
         const i = [...$('hotbar').children].indexOf(slot);
+        if (G.wiz) { if (i > 0) castSpell(p, i); return; }
         if (i >= 0 && i < p.inv.length) switchSlot(p, i);
     });
 })();
