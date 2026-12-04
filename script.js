@@ -63,13 +63,6 @@ const WEAPONS = {
     'Energy Gun': { damage: 14, range: 650, rate: 260, speed: 1400, spread: 0, mag: 999, rarity: 'legendary', len: 34, w: 11, sound: 'light', shake: 2, charge: 1100 },
     'Guided Rocket': { damage: 40, range: 2600, rate: 1300, speed: 600, spread: 0, mag: 999, rarity: 'mythic', len: 50, w: 12, sound: 'heavy', shake: 8, rocket: true, guided: true },
     'Burst Minigun': { damage: 12, range: 1300, rate: 55, speed: 1600, spread: 0.12, mag: 999, rarity: 'mythic', len: 44, w: 13, sound: 'mid', shake: 1.6, clip: 8, reload: 1300 },
-    // Treasure Temple's weapons
-    'Machete': { damage: 32, range: 48, rate: 420, speed: 0, spread: 0, mag: 0, rarity: 'uncommon', len: 30, w: 6, sound: 'light', shake: 1, melee: true, blade: 'sword' },
-    'Blowgun': { damage: 9, range: 900, rate: 650, speed: 1300, spread: 0.01, mag: 999, rarity: 'uncommon', len: 34, w: 4, sound: 'light', shake: 0.3, silent: true, dart: true, poison: 4000 },
-    'Whip': { damage: 18, range: 120, rate: 650, speed: 0, spread: 0, mag: 0, rarity: 'rare', len: 20, w: 5, sound: 'light', shake: 1, melee: true, whip: true, knock: -520 },
-    'Torch': { damage: 14, range: 64, rate: 450, speed: 0, spread: 0, mag: 0, rarity: 'rare', len: 26, w: 6, sound: 'light', shake: 0.5, melee: true, torch: true, burn: 3500 },
-    'Blunderbuss': { damage: 9, count: 8, range: 520, rate: 1100, speed: 1000, spread: 0.36, mag: 999, rarity: 'epic', len: 32, w: 10, sound: 'heavy', shake: 7 },
-    'Trap Trigger': { damage: 0, range: 700, rate: 4000, speed: 0, spread: 0, mag: 999, rarity: 'legendary', len: 14, w: 9, sound: 'light', shake: 0, trigger: true },
     'Shock Pistol': { damage: 24, range: 1050, rate: 260, speed: 1500, spread: 0.02, mag: 15, rarity: 'hyper', len: 18, w: 8, sound: 'light', shake: 1.6, hyper: true, chain: 2, spark: true },  // its bolts arc on to 2 more enemies
     'Tesla Cannon': { damage: 32, range: 900, rate: 420, speed: 1300, spread: 0.02, mag: 12, rarity: 'hyper', len: 34, w: 13, sound: 'heavy', shake: 4, hyper: true, chain: 3 },  // arcs to 3 more enemies
     'Laser Beam': { damage: 7, range: 950, rate: 50, speed: 0, spread: 0, mag: 120, rarity: 'hyper', len: 36, w: 9, sound: 'mid', shake: 0.3, hyper: true, beam: true },  // hold it on them
@@ -600,7 +593,6 @@ function playerAction(p, code) {
     if (code === 'KeyF') {
         // F: launch the boss strike, get out of the car, pick up what's at your feet, or get into a car nearby
         // (up on the castle walkway, the only thing to get into is a corner gun)
-        if (G.temple && templeUse(p)) return;
         if (G.navy && navyUse(p)) return;
         if (tryLaunchStrike(p)) return;
         if (nearOwnPad(p)) { if (p.remote) loadAllAmmo(p); else openStrikeLoad(p); return; }
@@ -772,7 +764,7 @@ function buildSprites() {
     SPR.bushes = [];
     for (let i = 0; i < 4; i++) SPR.bushes.push(makeBush(rand(85, 125)));
     SPR.loot = {};
-    for (const k of [...Object.keys(WEAPONS), ...Object.keys(ITEMS)]) if (!WEAPONS[k] || !WEAPONS[k].melee || WEAPONS[k].blade || WEAPONS[k].whip || WEAPONS[k].torch) SPR.loot[k] = makeLootSprite(k);
+    for (const k of [...Object.keys(WEAPONS), ...Object.keys(ITEMS)]) if (!WEAPONS[k] || !WEAPONS[k].melee || WEAPONS[k].blade) SPR.loot[k] = makeLootSprite(k);
 }
 
 function makeGrassPattern() {
@@ -1242,15 +1234,12 @@ function styleBuilding(b, rusty) {
 }
 
 // type: 'ordinary' (fields, forests and towns), 'city' (streets and towers), 'rusty' (a ruined, abandoned facility),
-// 'maze' or 'mountain' (see generateTerrain).
+// or 'mountain' (see generateTerrain).
 // floors: whether the tall buildings have upper floors you can climb (Escape only).
 function generateWorld(type = 'ordinary', opts = {}) {
-    if (type === 'maze' || type === 'mountain') return generateTerrain(type);
-    if (type === 'cavern') return generateCavern();
+    if (type === 'mountain') return generateTerrain(type);
     if (type === 'haunted') return generateHaunted();
     if (type === 'sea') return generateSea();
-    if (type === 'temple') return generateTemple();
-    if (type === 'concrete') return generateConcrete();
     // Wasteland (the sniping map): open ground with long sightlines, a few lone trees and wreckage strewn about
     const waste = type === 'wasteland';
     const city = type !== 'ordinary' && !waste, rusty = type === 'rusty';
@@ -4662,12 +4651,12 @@ function findSpawn(avoid, minDist) {
 
 // setup: { type: 'ffa' | 'epic', count }, { type: 'zombies', count, zombies } or { type: 'war' | 'hightech', teams, size }
 function newState(mode, setup) {
-    CONFIG.WORLD_SIZE = setup.type === 'temple' ? TEMPLE.W : 12000;
+    CONFIG.WORLD_SIZE = 12000;
     const W = CONFIG.WORLD_SIZE;
     const zombies = setup.type === 'zombies', survival = setup.type === 'survival';
     const hightech = setup.type === 'hightech' || setup.warfare === 'hightech', heavy = setup.warfare === 'heavy', early = setup.warfare === 'early' && !hightech;
-    const revolution = setup.type === 'revolution', bossFight = setup.type === 'boss';
-    const ghostMode = setup.type === 'ghost', templeMode = setup.type === 'temple', mechMode = setup.type === 'mech', duel = setup.type === 'duel' && mode === 'playing', navy = setup.type === 'navy';
+    const revolution = setup.type === 'revolution';
+    const ghostMode = setup.type === 'ghost', duel = setup.type === 'duel' && mode === 'playing', navy = setup.type === 'navy';
     const war = setup.type === 'war' || setup.type === 'hightech' || revolution || navy ? { teams: setup.teams, size: setup.size, out: [], centers: [], nextCenter: 0 } : null;
     const cpuCount = war ? war.teams * war.size - (mode === 'playing' ? 1 : 0) : setup.count;
     G = {
@@ -4677,7 +4666,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || bossFight, bossFight, bossF: null, ghostMode, temple: null, mech: null, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -4727,9 +4716,9 @@ function newState(mode, setup) {
     };
     setNextZoneTarget(G.zone);
     // (no red zone at all in Survival)
-    if (G.noZone || revolution || survival || navy || templeMode) Object.assign(G.zone, { r: W, tr: W, state: 'final', dmg: 0 });
+    if (G.noZone || revolution || survival || navy) Object.assign(G.zone, { r: W, tr: W, state: 'final', dmg: 0 });
     // Ghost is played in one fixed circle in the middle of the map
-    const arena = ghostMode ? GHOST.arena : mechMode ? MECH.arena : 0;
+    const arena = ghostMode ? GHOST.arena : 0;
     if (arena) Object.assign(G.zone, { cx: W / 2, cy: W / 2, tcx: W / 2, tcy: W / 2, r: arena, tr: arena, state: 'final', dmg: 2 });
     // (the haunted house has its iron fence instead)
     if (G.world.terrain === 'haunted') Object.assign(G.zone, { r: W, tr: W, state: 'final', dmg: 0 });
@@ -4737,7 +4726,7 @@ function newState(mode, setup) {
     if (early) G.world.obstacles = G.world.obstacles.filter(o => { if (!o.car || o.wreck) return true; G.world.grid.removeBox(o); return false; });
 
     // Cardboard boxes (the only source of guns) in buildings, supply stacks and out in the wild
-    const noLoot = duel || navy || templeMode || mechMode;
+    const noLoot = duel || navy;
     if (!noLoot) for (const s of G.world.lootSpots) {
         if (s.box && !blockedAt(G.world.grid, s.x, s.y, 34)) { addLootBox(s.x, s.y); continue; }
         if (Math.random() > GROUND_LOOT_CHANCE) continue;
@@ -4745,14 +4734,13 @@ function newState(mode, setup) {
         if (s.good) { const k2 = weightedPick(GROUND_TABLE); if (rarityRank(k2) > rarityRank(key)) key = k2; }
         spawnLoot(s.x, s.y, key);
     }
-    const caveK = G.world.cave ? 0.12 : 1;  // (the cavern is a lot smaller than the whole world)
-    const boxes = noLoot ? 0 : Math.min(800, 220 + cpuCount * 0.6) * caveK;
+    const boxes = noLoot ? 0 : Math.min(800, 220 + cpuCount * 0.6);
     for (let i = 0; i < boxes; i++) {
         const s = findSpawn(null, 0);
         if (!blockedAt(G.world.grid, s.x, s.y, 34) && !buildingAt(s.x, s.y, 30)) addLootBox(s.x, s.y);
     }
     // Supplies lying out in the open are rare; most loot comes from boxes, airdrops and kills
-    const scatter = noLoot ? 0 : Math.min(150, 30 + cpuCount * 0.12) * caveK;
+    const scatter = noLoot ? 0 : Math.min(150, 30 + cpuCount * 0.12);
     for (let i = 0; i < scatter; i++) {
         const s = findSpawn(null, 0);
         spawnLoot(s.x, s.y, survival && Math.random() < 0.25 ? pick(['water', 'bucket', 'meat']) : weightedPick(GROUND_TABLE));
@@ -4763,7 +4751,7 @@ function newState(mode, setup) {
     if (G.world.rusty) ruinWorld();
     if (survival) { makePonds(); spawnAnimals(); }
     // (no vehicles at all on the wasteland)
-    if (setup.map !== 'wasteland' && setup.map !== 'cavern' && !ghostMode && !templeMode && !mechMode && !duel && !navy) spawnCars(); else G.world.cars = [];
+    if (setup.map !== 'wasteland' && !ghostMode && !duel && !navy) spawnCars(); else G.world.cars = [];
     if (revolution) buildRevolution();
     else if (navy) setupNavy(setup);
     else if (war) {
@@ -4771,10 +4759,10 @@ function newState(mode, setup) {
     } else {
         if (mode === 'playing') addPlayer(findSpawn(null, 0), null);
         const avoid = G.player ? [G.player] : null;
-        if (G.player && (zombies || bossFight || ghostMode)) G.player.team = 0;
+        if (G.player && (zombies || ghostMode)) G.player.team = 0;
         for (let i = 0; i < cpuCount; i++) {
             const s = findSpawn(avoid, 600);
-            const same = zombies || bossFight || ghostMode;
+            const same = zombies || ghostMode;
             const b = createFighter(s.x, s.y, { name: botName(i), color: same ? SURVIVOR_COLOR : pick(BOT_COLORS), team: same ? 0 : null });
             if (G.epic) b.chasesDrops = Math.random() < 0.8;
             G.fighters.push(b);
@@ -4784,13 +4772,10 @@ function newState(mode, setup) {
         // Survival: everyone starts scattered across the map
         if (survival && mode === 'playing') arrangeStart();
     }
-    if (hightech && setup.map !== 'wasteland' && setup.map !== 'cavern') gearUpHighTech();
+    if (hightech && setup.map !== 'wasteland') gearUpHighTech();
     if (revolution) for (const f of G.fighters) f.hp = f.maxHp = REVO.hp;
-    if (bossFight) setupBossFight();
     if (duel) setupDuel();
     if (ghostMode && mode === 'playing') setupGhost(setup.role === 'ghost' ? G.player : null);
-    if (templeMode) setupTemple(setup);
-    if (mechMode) setupMech(setup);
     G.alive = G.fighters.length;
 }
 
@@ -4977,1540 +4962,6 @@ function drawCharges() {
         ctx.fillStyle = '#1f4dff'; ctx.beginPath(); ctx.arc(x, y, r * (0.8 + Math.sin(G.time * 0.03) * 0.1), 0, TAU); ctx.fill();
         ctx.restore();
     }
-}
-
-// ---------- Treasure Temple ----------
-// Two teams of explorers race from their jungle camps into a giant temple maze to grab the golden idol from the altar
-// in the middle and carry it home. First team to bring it home 3 times wins. The temple is huge (10 times the area it
-// used to be) and dark inside, full of traps (rolling boulders, collapsing floors, swinging axes, dart walls, spider webs)
-// and stone sentries standing guard, waiting for anyone to come into sight. Secrets too: cracked walls that open, hidden
-// tunnels. The jungle round it is safe: just buried chests and tunnels in.
-const TEMPLE = {
-    W: 23300, n: 99, cs: 210, T: 32, players: 10, time: 1800000, dark: 0.9, sentryR: 560, sentryHp: 160, sentryDmg: 14, sentryBack: 60000, wins: 3, respawn: 5000, protect: 2500, safeR: 230, safeDmg: 30,
-    idolHome: 25000, carrySlow: 0.72, blue: '#3d8bff', red: '#ff4b4b', regenAfter: 5000, regen: 6,
-    guns: ['Whip', 'Torch', 'Crossbow', 'Blunderbuss', 'Trap Trigger'], start: ['Machete', 'Blowgun']
-};
-let templeSidePick = 'blue';
-function generateTemple() {
-    const W = TEMPLE.W, n = TEMPLE.n, cs = TEMPLE.cs, T = TEMPLE.T, size = n * cs, ox = (W - size) / 2, oy = (W - size) / 2;
-    const grid = new Grid(256, 90), obstacles = [], lootSpots = [], decor = [];
-    const addBox = o => { obstacles.push(o); grid.insertBox(o); return o; };
-    const addCircle = o => { obstacles.push(o); grid.insert(o); return o; };
-    const cellC = (i, j) => ({ x: ox + (i + 0.5) * cs, y: oy + (j + 0.5) * cs });
-    const mid = (n - 1) / 2, inCenter = (i, j) => Math.abs(i - mid) <= 1 && Math.abs(j - mid) <= 1;
-    const S = n * n / 961, sc = k => Math.round(k * S);  // (counts of everything grow with the temple's area)
-    // The maze: a random walk carves it, then extra gaps make loops, and the middle 3x3 is the altar chamber
-    const east = [], south = [], seen = [];
-    for (let i = 0; i < n; i++) { east.push(new Array(n).fill(true)); south.push(new Array(n).fill(true)); seen.push(new Array(n).fill(false)); }
-    const stack = [[0, 0]]; seen[0][0] = true;
-    while (stack.length) {
-        const [i, j] = stack[stack.length - 1];
-        const next = [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].filter(([a, b]) => a >= 0 && b >= 0 && a < n && b < n && !seen[a][b]);
-        if (!next.length) { stack.pop(); continue; }
-        const [a, b] = pick(next);
-        if (a > i) east[i][j] = false; else if (a < i) east[a][j] = false; else if (b > j) south[i][j] = false; else south[i][b] = false;
-        seen[a][b] = true; stack.push([a, b]);
-    }
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        if (i < n - 1 && east[i][j] && Math.random() < 0.035) east[i][j] = false;
-        if (j < n - 1 && south[i][j] && Math.random() < 0.035) south[i][j] = false;
-        if (inCenter(i, j)) { if (i < n - 1 && inCenter(i + 1, j)) east[i][j] = false; if (j < n - 1 && inCenter(i, j + 1)) south[i][j] = false; }
-    }
-    // (the altar chamber has a doorway on each side)
-    const m = mid;
-    east[m - 2][m] = false; east[m + 1][m] = false; south[m][m - 2] = false; south[m][m + 1] = false;
-    const stone = () => pick(['#6b5838', '#665334', '#71603e', '#5f4e31']);
-    const walls = { e: {}, s: {} };
-    const seg = (x0, y0, x1, y1, extra) => addBox({ type: 'wall', x: (x0 + x1) / 2, y: (y0 + y1) / 2, hw: Math.max(T / 2, (x1 - x0) / 2), hh: Math.max(T / 2, (y1 - y0) / 2), color: stone(), temple: true, ...extra });
-    // Outer walls, with an entrance in the middle of each side
-    for (let k = 0; k < n; k++) {
-        if (k !== m) {
-            seg(ox + k * cs - T / 2, oy - T / 2, ox + (k + 1) * cs + T / 2, oy + T / 2);
-            seg(ox + k * cs - T / 2, oy + size - T / 2, ox + (k + 1) * cs + T / 2, oy + size + T / 2);
-            seg(ox - T / 2, oy + k * cs - T / 2, ox + T / 2, oy + (k + 1) * cs + T / 2);
-            seg(ox + size - T / 2, oy + k * cs - T / 2, ox + size + T / 2, oy + (k + 1) * cs + T / 2);
-        }
-    }
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        if (i < n - 1 && east[i][j]) walls.e[i + ',' + j] = seg(ox + (i + 1) * cs - T / 2, oy + j * cs - T / 2, ox + (i + 1) * cs + T / 2, oy + (j + 1) * cs + T / 2, { cell: [i, j, 'e'] });
-        if (j < n - 1 && south[i][j]) walls.s[i + ',' + j] = seg(ox + i * cs - T / 2, oy + (j + 1) * cs - T / 2, ox + (i + 1) * cs + T / 2, oy + (j + 1) * cs + T / 2, { cell: [i, j, 's'] });
-    }
-    // Secret walls: cracked ones that slide open
-    const secrets = [];
-    const inner = [...Object.values(walls.e), ...Object.values(walls.s)].filter(o => { const [i, j] = o.cell; return !inCenter(i, j) && !(o.cell[2] === 'e' ? inCenter(i + 1, j) : inCenter(i, j + 1)); });
-    const pool = shuffle(inner);
-    // Cracked walls (F opens them)
-    for (const o of pool.splice(0, sc(110))) { o.secret = true; o.open = false; secrets.push(o); }
-    // Hidden walls with no crack at all: only a symbol switch somewhere close by opens them
-    const switched = pool.splice(0, sc(28));
-    for (const o of switched) { o.secret = true; o.hiddenSecret = true; o.open = false; secrets.push(o); }
-    // Moving walls: some stand now and will slide away, others are gaps now that a wall will slide across
-    const movers = [];
-    for (const o of pool.splice(0, sc(40))) { o.mover = true; o.up = true; movers.push(o); }
-    const gaps = [];
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-        if (i < n - 1 && !east[i][j] && !inCenter(i, j) && !inCenter(i + 1, j) && j !== m) gaps.push([i, j, 'e']);
-        if (j < n - 1 && !south[i][j] && !inCenter(i, j) && !inCenter(i, j + 1) && i !== m) gaps.push([i, j, 's']);
-    }
-    for (const [i, j, d] of shuffle(gaps).slice(0, sc(44))) {
-        const o = d === 'e' ? { type: 'wall', x: ox + (i + 1) * cs, y: oy + (j + 0.5) * cs, hw: T / 2, hh: cs / 2 + T / 2 } : { type: 'wall', x: ox + (i + 0.5) * cs, y: oy + (j + 1) * cs, hw: cs / 2 + T / 2, hh: T / 2 };
-        Object.assign(o, { color: stone(), temple: true, cell: [i, j, d], mover: true, up: false });
-        movers.push(o);
-    }
-    // What's in each cell
-    const used = new Set(), key = (i, j) => i + ',' + j;
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (inCenter(i, j) || i === m || j === m && (i === 0 || i === n - 1)) used.add(key(i, j));
-    for (const [i, j] of [[0, m], [n - 1, m], [m, 0], [m, n - 1]]) used.add(key(i, j));
-    const freeCells = () => { const out = []; for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (!used.has(key(i, j))) out.push([i, j]); return shuffle(out); };
-    const wallsOf = (i, j) => ({ w: i === 0 || east[i - 1][j], e: i === n - 1 || east[i][j], n: j === 0 || south[i][j - 1], s: j === n - 1 || south[i][j] });
-    const traps = [];
-    // Rolling boulders: down long straight corridors, set off by a plate partway along
-    const runs = [];
-    for (let j = 0; j < n; j++) { let s0 = 0; for (let i = 1; i <= n; i++) { if (i === n || east[i - 1][j]) { if (i - s0 >= 4) runs.push({ h: true, a: s0, b: i - 1, k: j }); s0 = i; } } }
-    for (let i = 0; i < n; i++) { let s0 = 0; for (let j = 1; j <= n; j++) { if (j === n || south[i][j - 1]) { if (j - s0 >= 4) runs.push({ h: false, a: s0, b: j - 1, k: i }); s0 = j; } } }
-    for (const r of shuffle(runs).slice(0, sc(16))) {
-        const cells = []; for (let t = r.a; t <= r.b; t++) cells.push(r.h ? [t, r.k] : [r.k, t]);
-        if (cells.some(([i, j]) => inCenter(i, j))) continue;
-        const fwd = Math.random() < 0.5, A = cellC(...cells[fwd ? 0 : cells.length - 1]), B = cellC(...cells[fwd ? cells.length - 1 : 0]);
-        const plate = cellC(...cells[Math.floor(cells.length * 0.6)]);
-        traps.push({ kind: 'boulder', x0: A.x, y0: A.y, x1: B.x, y1: B.y, x: plate.x, y: plate.y, ready: 0 });
-        used.add(key(...cells[Math.floor(cells.length * 0.6)]));
-    }
-    const take = (k, fn) => { let c = 0; for (const [i, j] of freeCells()) { if (c >= k) break; if (fn(i, j)) { used.add(key(i, j)); c++; } } };
-    take(sc(34), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'pit', x: c.x, y: c.y, s: 58, state: 'solid', t: 0 }); return true; });
-    take(sc(26), (i, j) => {
-        const w = wallsOf(i, j), c = cellC(i, j);
-        // a corridor running straight through: the axe swings across it
-        if (w.n && w.s && !w.w && !w.e) { traps.push({ kind: 'axe', x: c.x, y: c.y, ax: 0, ay: 1, ph: rand(0, TAU), len: cs * 0.42 }); return true; }
-        if (w.w && w.e && !w.n && !w.s) { traps.push({ kind: 'axe', x: c.x, y: c.y, ax: 1, ay: 0, ph: rand(0, TAU), len: cs * 0.42 }); return true; }
-        return false;
-    });
-    take(sc(16), (i, j) => {
-        const w = wallsOf(i, j), c = cellC(i, j);
-        const side = w.n ? [0, -1] : w.s ? [0, 1] : w.w ? [-1, 0] : w.e ? [1, 0] : null;
-        if (!side) return false;
-        traps.push({ kind: 'darts', x: c.x, y: c.y, ex: c.x + side[0] * (cs / 2 - T / 2 - 4), ey: c.y + side[1] * (cs / 2 - T / 2 - 4), dx: -side[0], dy: -side[1], ready: 0 });
-        return true;
-    });
-    // 1. Sliding blades: a wall-to-wall blade sweeps up and down a corridor
-    // 3. Rolling logs: a spiked log the width of the corridor, set off by a plate (like the boulders)
-    for (const r of shuffle(runs.filter(q => q.b - q.a >= 2)).slice(0, sc(22))) {
-        const cells = []; for (let t = r.a; t <= r.b; t++) cells.push(r.h ? [t, r.k] : [r.k, t]);
-        if (cells.some(([i, j]) => inCenter(i, j))) continue;
-        const A = cellC(...cells[0]), B = cellC(...cells[cells.length - 1]);
-        if (traps.filter(q => q.kind === 'blade').length < sc(12)) { traps.push({ kind: 'blade', ax: A.x, ay: A.y, bx: B.x, by: B.y, x: A.x, y: A.y, ux: r.h ? 1 : 0, uy: r.h ? 0 : 1, per: 6000 + cells.length * 900, ph: rand(0, 10000) }); for (const c of cells) used.add(key(...c)); }
-        else { const fwd = Math.random() < 0.5, P = cellC(...cells[Math.floor(cells.length / 2)]); traps.push({ kind: 'boulder', log: true, x0: fwd ? A.x : B.x, y0: fwd ? A.y : B.y, x1: fwd ? B.x : A.x, y1: fwd ? B.y : A.y, x: P.x, y: P.y, ready: 0 }); used.add(key(...cells[Math.floor(cells.length / 2)])); }
-    }
-    // 2. Crushing walls: step into the room and its two side walls start closing in
-    take(sc(10), (i, j) => { const w = wallsOf(i, j), c = cellC(i, j); if (w.n && w.s && !w.w && !w.e) { traps.push({ kind: 'crush', x: c.x, y: c.y, vert: true, st: 0, t: 0 }); return true; } if (w.w && w.e && !w.n && !w.s) { traps.push({ kind: 'crush', x: c.x, y: c.y, vert: false, st: 0, t: 0 }); return true; } return false; });
-    // 4. Swinging maces: a spiked ball on a chain whirling round a pillar
-    take(sc(12), (i, j) => { const c = cellC(i, j); addBox({ type: 'wall', x: c.x, y: c.y, hw: 13, hh: 13, color: stone(), temple: true }); traps.push({ kind: 'mace', x: c.x, y: c.y, r: 74, ph: rand(0, TAU), sp: (Math.random() < 0.5 ? 1 : -1) * rand(2.2, 3) }); return true; });
-    // 5. Fire-breathing statues against a wall, and 6. arrow statues in a corner that turn to face you
-    take(sc(10), (i, j) => {
-        const w = wallsOf(i, j), c = cellC(i, j), side = w.n ? [0, -1] : w.s ? [0, 1] : w.w ? [-1, 0] : w.e ? [1, 0] : null;
-        if (!side) return false;
-        const sx = c.x + side[0] * (cs / 2 - T / 2 - 22), sy = c.y + side[1] * (cs / 2 - T / 2 - 22);
-        addBox({ type: 'wall', x: sx, y: sy, hw: 20, hh: 20, color: '#7a6a4c', temple: true, statue: true });
-        traps.push({ kind: 'fire', x: sx, y: sy, a: Math.atan2(-side[1], -side[0]), ready: 0, active: 0 });
-        return true;
-    });
-    take(sc(10), (i, j) => {
-        const c = cellC(i, j), qx = Math.random() < 0.5 ? -1 : 1, qy = Math.random() < 0.5 ? -1 : 1, sx = c.x + qx * (cs / 2 - T / 2 - 22), sy = c.y + qy * (cs / 2 - T / 2 - 22);
-        addBox({ type: 'wall', x: sx, y: sy, hw: 18, hh: 18, color: '#7a6a4c', temple: true, statue: true });
-        traps.push({ kind: 'archer', x: sx, y: sy, a: Math.atan2(-qy, -qx), ready: 0 });
-        return true;
-    });
-    // 8. Scorpion nests: scorpions swarm out at anyone who comes close
-    take(sc(8), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'scorpions', x: c.x, y: c.y, bugs: Array.from({ length: 4 }, () => ({ x: c.x + rand(-20, 20), y: c.y + rand(-20, 20), a: rand(0, TAU), sting: 0, dead: 0 })) }); return true; });
-    // 10. Flooding rooms: water pours in when you step inside; a symbol on the floor opens the drain
-    take(sc(7), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'flood', x: c.x, y: c.y, s: cs / 2 - T / 2, lvl: 0, st: 0, t: 0, drain: { x: c.x + rand(-50, 50), y: c.y + rand(-50, 50), glyph: randInt(0, 6), rot: rand(0, TAU) } }); return true; });
-    // NEW, nastier traps
-    const hw2 = cs / 2 - T / 2;  // (half a corridor's width)
-    const straight = (i, j) => { const w = wallsOf(i, j); return w.n && w.s && !w.w && !w.e ? [1, 0] : w.w && w.e && !w.n && !w.s ? [0, 1] : null; };
-    // Landmines: buried in the corridor floor, all but invisible. Step on one: a click, and a moment later it blows
-    take(sc(45), (i, j) => { const c = cellC(i, j); for (let k = randInt(1, 3); k > 0; k--) traps.push({ kind: 'mine', x: c.x + rand(-60, 60), y: c.y + rand(-60, 60), fuse: 0, rearm: 0 }); return true; });
-    // Ambush walls: a wall slams up out of the floor right in front of you as you come down the corridor
-    take(sc(30), (i, j) => {
-        const u = straight(i, j); if (!u) return false;
-        const c = cellC(i, j);
-        traps.push({ kind: 'ambush', x: c.x, y: c.y, ux: u[0], uy: u[1], up: false, downAt: 0, ready: 0, box: { type: 'wall', x: c.x, y: c.y, hw: u[0] ? 14 : cs / 2, hh: u[0] ? cs / 2 : 14, color: stone(), temple: true, ambush: true } });
-        return true;
-    });
-    // Blade gauntlets: three walls of blades in a row across a corridor. Each one snaps open for half a second, one after
-    // the other, so only someone who times it perfectly gets through
-    for (const r of shuffle(runs.filter(q => q.b - q.a >= 3)).slice(0, sc(14))) {
-        const cells = []; for (let t = r.a; t <= r.b; t++) cells.push(r.h ? [t, r.k] : [r.k, t]);
-        const st = randInt(0, cells.length - 3), three = cells.slice(st, st + 3);
-        if (three.some(([i, j]) => inCenter(i, j) || used.has(key(i, j)))) continue;
-        const base = rand(0, 2400), fwd = Math.random() < 0.5 ? 1 : -1;
-        three.forEach(([i, j], k) => { const c = cellC(i, j); traps.push({ kind: 'bladewall', x: c.x, y: c.y, ux: r.h ? 1 : 0, uy: r.h ? 0 : 1, h: hw2, ph: base + (fwd > 0 ? k : 2 - k) * 650, p: 1 }); used.add(key(i, j)); });
-    }
-    // Fire vents: a grid of vents in the floor; two rows blast fire while one is safe, and the safe row keeps moving
-    take(sc(10), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'vents', x: c.x, y: c.y, rows: Math.random() < 0.5, ph: rand(0, 2100), safe: 0, warn: false }); return true; });
-    // Falling ceiling: step into the room and the roof starts to crack; get out before it comes down
-    take(sc(12), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'ceiling', x: c.x, y: c.y, s: hw2, st: 0, t: 0, ready: 0 }); return true; });
-    // Saw blades: a big spinning saw races back and forth across the corridor in a slot in the floor
-    take(sc(16), (i, j) => {
-        const u = straight(i, j); if (!u) return false;
-        const c = cellC(i, j);
-        traps.push({ kind: 'saw', x: c.x, y: c.y, ux: u[0], uy: u[1], h: hw2 - 20, ph: rand(0, TAU), per: rand(1300, 1800), sx: c.x, sy: c.y });
-        return true;
-    });
-    take(sc(24), (i, j) => { const c = cellC(i, j); traps.push({ kind: 'web', x: c.x + rand(-30, 30), y: c.y + rand(-30, 30), r: rand(80, 105), burnt: 0 }); return true; });
-    // Hidden tunnels: a carved hatch you can drop into and come out of the other one
-    const passages = [];
-    const far = freeCells().filter(([i, j]) => Math.max(Math.abs(i - m), Math.abs(j - m)) >= 4);
-    for (let k = 0; k + 1 < far.length && passages.length < sc(11); k += 2) {
-        const a = far[k], b = far.slice(k + 1).find(q => Math.abs(q[0] - a[0]) + Math.abs(q[1] - a[1]) >= 9);
-        if (!b) continue;
-        used.add(key(...a)); used.add(key(...b));
-        const A = cellC(...a), B = cellC(...b);
-        passages.push({ a: { x: A.x + 50, y: A.y + 50 }, b: { x: B.x + 50, y: B.y + 50 } });
-    }
-    // Weapons waiting in dead ends
-    const spots = [];
-    take(sc(22), (i, j) => { const w = wallsOf(i, j); if (w.n + w.s + w.w + w.e < 3) return false; const c = cellC(i, j); spots.push({ x: c.x, y: c.y, key: null, every: 30000 }); return true; });
-    // Sentries: stone guards standing still all through the temple, waiting for someone to come into sight.
-    // Two more stand in opposite corners of the altar chamber.
-    const sentries = [];
-    const sentry = (x, y) => sentries.push(addBox({ type: 'box', sentry: true, x, y, hw: 17, hh: 17, hp: TEMPLE.sentryHp, maxHp: TEMPLE.sentryHp, hitAt: -9999, rot: 0, a: rand(0, TAU), home: 0, ph: rand(0, TAU), ready: 0, alert: 0, scanAt: 0, tgt: null, down: 0 }));
-    take(sc(16), (i, j) => { const c = cellC(i, j); sentry(c.x + rand(-35, 35), c.y + rand(-35, 35)); return true; });
-    for (const [di, dj] of [[-1, -1], [1, 1]]) { const c = cellC(m + di, m + dj); sentry(c.x + di * 45, c.y + dj * 45); }
-    for (const o of sentries) { o.home = o.a; o.temple = false; }
-    // The jungle: camps on the west and east, dirt paths to the four entrances, and trees everywhere else
-    const camps = [{ x: 480, y: W / 2 }, { x: W - 480, y: W / 2 }];
-    const ents = [{ x: ox - 160, y: oy + size / 2, ix: ox + cs / 2, iy: oy + size / 2 }, { x: ox + size + 160, y: oy + size / 2, ix: ox + size - cs / 2, iy: oy + size / 2 }, { x: ox + size / 2, y: oy - 160, ix: ox + size / 2, iy: oy + cs / 2 }, { x: ox + size / 2, y: oy + size + 160, ix: ox + size / 2, iy: oy + size - cs / 2 }];
-    const paths = [];
-    for (const c of camps) for (const e of ents) {
-        const pts = [{ x: c.x, y: c.y }], k = 6;
-        for (let t = 1; t < k; t++) pts.push({ x: lerp(c.x, e.x, t / k) + rand(-180, 180), y: lerp(c.y, e.y, t / k) + rand(-180, 180) });
-        pts.push({ x: e.x, y: e.y });
-        // (the far entrances go round the temple, not through it)
-        if (Math.abs(e.x - c.x) > size) continue;
-        paths.push(pts);
-    }
-    // Paths round the outside of the temple to the north and south entrances
-    for (const c of camps) for (const e of ents.slice(2)) {
-        const cornerY = e.y < W / 2 ? oy - 300 : oy + size + 300, cornerX = c.x < W / 2 ? ox - 300 : ox + size + 300;
-        paths.push([{ x: c.x, y: c.y }, { x: cornerX, y: lerp(c.y, cornerY, 0.5) + rand(-100, 100) }, { x: cornerX, y: cornerY }, { x: lerp(cornerX, e.x, 0.5), y: cornerY + rand(-80, 80) }, { x: e.x, y: e.y }]);
-    }
-    const nearPath = (x, y, d) => paths.some(pts => pts.some((p, i) => i > 0 && segHitsCircle(pts[i - 1].x, pts[i - 1].y, p.x, p.y, x, y, d)));
-    const inTemple = (x, y, mm = 0) => x > ox - mm && x < ox + size + mm && y > oy - mm && y < oy + size + mm;
-    const nearCamp = (x, y, d) => camps.some(c => Math.hypot(c.x - x, c.y - y) < d);
-    for (const [x, y, hw, hh] of [[W / 2, 20, W / 2, 20], [W / 2, W - 20, W / 2, 20], [20, W / 2, 20, W / 2], [W - 20, W / 2, 20, W / 2]]) addBox({ type: 'wall', x, y, hw, hh, color: '#2d4a22' });
-    const jungleFree = (x, y, r) => x > 120 && y > 120 && x < W - 120 && y < W - 120 && !inTemple(x, y, 120) && !nearCamp(x, y, 330) && !nearPath(x, y, 70 + r * 0.5) && !blockedAt(grid, x, y, r);
-    const JS = (W * W - size * size) / (9000 * 9000 - 6510 * 6510);
-    for (let i = 0; i < 2600 * JS; i++) { const x = rand(100, W - 100), y = rand(100, W - 100), canopy = rand(110, 175); if (jungleFree(x, y, 40)) addCircle({ type: 'tree', x, y, r: canopy * 0.27, canopy, spr: randInt(0, 7), rot: rand(0, TAU), hp: TREE_HP, maxHp: TREE_HP, hitAt: -9999 }); }
-    for (let i = 0; i < 1500 * JS; i++) { const x = rand(100, W - 100), y = rand(100, W - 100); if (jungleFree(x, y, 30)) addCircle({ type: 'bush', x, y, r: rand(30, 46), spr: randInt(0, 3), rot: rand(0, TAU), hp: BUSH_HP, maxHp: BUSH_HP, hitAt: -9999 }); }
-    for (let i = 0; i < 140 * JS; i++) { const x = rand(100, W - 100), y = rand(100, W - 100); if (jungleFree(x, y, 40)) addCircle({ type: 'rock', x, y, r: rand(24, 60), spr: randInt(0, 5), rot: rand(0, TAU) }); }
-    // Broken statues and pillars round the temple
-    for (let i = 0; i < 40 * JS; i++) { const x = rand(150, W - 150), y = rand(150, W - 150); if (!inTemple(x, y, 60) && !nearPath(x, y, 80) && !blockedAt(grid, x, y, 40)) addBox({ type: 'wall', x, y, hw: 22, hh: 22, color: '#8a7a5c', pillar: true }); }
-    for (let i = 0; i < 2000 * W * W / 81e6; i++) decor.push({ x: rand(0, W), y: rand(0, W), s: rand(0.5, 1.3), spr: randInt(0, Math.max(0, SPR.patches.length - 1)) });
-    // Jungle secrets (no traps out here: the jungle is safe, the danger's all inside)
-    const jt = (x, y) => !inTemple(x, y, 160) && !nearCamp(x, y, 420) && !blockedAt(grid, x, y, 50);
-    const onPath = () => { const pts = pick(paths), i = randInt(1, pts.length - 1), t = Math.random(); return { x: lerp(pts[i - 1].x, pts[i].x, t), y: lerp(pts[i - 1].y, pts[i].y, t) }; };
-    const chests = [];
-    for (let i = 0; i < 90 * JS && chests.length < 18 * JS; i++) { const x = rand(300, W - 300), y = rand(300, W - 300); if (jt(x, y) && !nearPath(x, y, 60)) chests.push({ x, y, full: true, at: 0 }); }
-    // Tunnels from the jungle straight into the maze, near the altar chamber
-    const ringCells = freeCells().filter(([i, j]) => Math.max(Math.abs(i - m), Math.abs(j - m)) === 2 || Math.max(Math.abs(i - m), Math.abs(j - m)) === 3);
-    for (let k = 0; k < 8 && k < ringCells.length; k++) {
-        for (let t = 0; t < 200; t++) {
-            const x = rand(300, W - 300), y = rand(300, W - 300);
-            if (!jt(x, y)) continue;
-            used.add(key(...ringCells[k])); const c = cellC(...ringCells[k]);
-            passages.push({ a: { x, y }, b: { x: c.x - 50, y: c.y + 50 }, jungle: true });
-            break;
-        }
-    }
-    for (let i = 0; i < 8; i++) { const q = onPath(); if (!blockedAt(grid, q.x, q.y, 30) && !nearCamp(q.x, q.y, 400)) spots.push({ x: q.x + rand(-40, 40), y: q.y + rand(-40, 40), key: null, every: 30000 }); }
-    // Symbol switches: a carved symbol on the floor near each hidden wall; press F on it and the wall slides open
-    const switches = switched.map(o => {
-        const [i, j, d] = o.cell, c = d === 'e' ? cellC(Math.random() < 0.5 ? i : i + 1, j) : cellC(i, Math.random() < 0.5 ? j : j + 1);
-        return { x: c.x + rand(-55, 55), y: c.y + rand(-55, 55), wall: o, glyph: randInt(0, 6), rot: rand(0, TAU) };
-    });
-    // Carved symbols all over the temple floor (the tunnels and switches hide among them)
-    const glyphs = [];
-    for (let k = 0; k < sc(900); k++) glyphs.push({ x: ox + rand(30, size - 30), y: oy + rand(30, size - 30), glyph: randInt(0, 6), rot: rand(0, TAU), s: rand(14, 22) });
-    // Some cracked walls hide a stairway down behind them: open the wall and a tunnel appears beside it
-    const fcs = freeCells();
-    for (const o of shuffle(secrets.filter(q => !q.hiddenSecret)).slice(0, sc(28))) {
-        const [i, j, d] = o.cell, near = d === 'e' ? cellC(Math.random() < 0.5 ? i : i + 1, j) : cellC(i, Math.random() < 0.5 ? j : j + 1);
-        const start = randInt(0, fcs.length - 1), fc = fcs.slice(start).concat(fcs.slice(0, start)).find(([a, b]) => Math.abs(a - i) + Math.abs(b - j) > 7);
-        if (!fc) continue;
-        const far = cellC(...fc);
-        o.tunnel = { a: { x: (near.x + o.x) / 2, y: (near.y + o.y) / 2, glyph: randInt(0, 6), rot: rand(0, TAU) }, b: { x: far.x - 40, y: far.y - 40, glyph: randInt(0, 6), rot: rand(0, TAU) }, behind: true };
-    }
-    for (const ps of passages) for (const h of [ps.a, ps.b]) { h.glyph = randInt(0, 6); h.rot = rand(0, TAU); }
-    // The map picture
-    const [mm, g] = makeCanvas(200, 200), k2 = 200 / W;
-    g.fillStyle = '#2f5a28'; g.fillRect(0, 0, 200, 200);
-    g.strokeStyle = '#8a6a44'; g.lineWidth = 2; for (const pts of paths) { g.beginPath(); for (const p of pts) g.lineTo(p.x * k2, p.y * k2); g.stroke(); }
-    for (const o of obstacles) if (o.type === 'tree') { g.fillStyle = '#1f4019'; g.beginPath(); g.arc(o.x * k2, o.y * k2, Math.max(0.8, o.canopy * 0.45 * k2), 0, TAU); g.fill(); }
-    g.fillStyle = '#b8a27a'; g.fillRect(ox * k2, oy * k2, size * k2, size * k2);
-    g.fillStyle = '#5a4a32'; for (const o of obstacles) if (o.temple && !o.secret && !o.mover && !o.cell) g.fillRect((o.x - o.hw) * k2, (o.y - o.hh) * k2, Math.max(1, o.hw * 2 * k2), Math.max(1, o.hh * 2 * k2));
-    g.fillStyle = '#ffd166'; g.beginPath(); g.arc(W / 2 * k2, W / 2 * k2, 3, 0, TAU); g.fill();
-    for (const [c, col] of [[camps[0], TEMPLE.blue], [camps[1], TEMPLE.red]]) { g.fillStyle = col; g.beginPath(); g.arc(c.x * k2, c.y * k2, 5, 0, TAU); g.fill(); }
-    const decorGrid = new Grid(512, 900);
-    for (const d of decor) decorGrid.insert(d);
-    return { obstacles, grid, decorGrid, buildings: [], biomes: [], roads: [], lootSpots, minimap: mm, city: null, stairs: [], floor: null, terrain: 'temple',
-        temple: { ox, oy, size, n, cs, east, south, secrets, traps, passages, spots, camps, ents, paths, chests, switches, glyphs, movers, sentries, altar: { x: W / 2, y: W / 2 } } };
-}
-function setupTemple(setup) {
-    const Wt = G.world.temple, T2 = G.temple = {
-        score: [0, 0], endAt: TEMPLE.time, queue: [], idol: { x: Wt.altar.x, y: Wt.altar.y, carrier: null, dropAt: 0, home: true },
-        spots: Wt.spots.map(s => ({ ...s, loot: null, next: 0 })), boulders: [], overtime: false, shiftAt: 40000, next: null
-    };
-    const all = G.fighters.slice(), p = G.player, others = all.filter(f => f !== p).sort(() => Math.random() - 0.5);
-    const mySide = setup.side === 'red' ? 1 : 0, half = Math.ceil(all.length / 2), blues = new Set();
-    if (p && mySide === 0) blues.add(p);
-    for (const f of others) if (blues.size < (p && mySide === 1 ? Math.floor(all.length / 2) : half)) blues.add(f);
-    for (const f of all) {
-        f.team = blues.has(f) ? 0 : 1;
-        f.color = f.team ? TEMPLE.red : TEMPLE.blue; f.dark = shade(f.color, -0.45); f.light = shade(f.color, 0.35);
-        templeSpawn(f);
-    }
-    if (p) { G.cam.x = p.x; G.cam.y = p.y; }
-}
-const templeCamp = t => G.world.temple.camps[t];
-const inCamp = (f, t) => G.temple && Math.hypot(f.x - templeCamp(t).x, f.y - templeCamp(t).y) < TEMPLE.safeR;
-function templeSpawn(f) {
-    const c = templeCamp(f.team);
-    let s = null;
-    for (let i = 0; i < 40 && !s; i++) { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * (TEMPLE.safeR - 40), x = c.x + Math.cos(a) * d, y = c.y + Math.sin(a) * d; if (!blockedAt(G.world.grid, x, y, 24)) s = { x, y }; }
-    s = s || c;
-    f.x = s.x; f.y = s.y; f.vx = f.vy = 0;
-    f.inv = [null, null]; f.maxSlots = 3; f.inv.push(null); f.slot = 0; f.ammo = {};
-    for (const k of TEMPLE.start) applyLoot(f, k, -1);
-    switchSlot(f, 0, true);
-    f.hp = f.maxHp = CONFIG.MAX_HEALTH; f.armor = 0; f.items.bandage = 2;
-    f.protectUntil = G.time + TEMPLE.protect; f.poisonUntil = 0; f.burnUntil = 0; f.dotAcc = 0;
-    f.mode = 'wander'; f.target = null; f.goal = null; f.nextThink = G.time;
-}
-function templeDeath(t, killer) {
-    const I = G.temple.idol;
-    if (I.carrier === t) { I.carrier = null; I.x = t.x; I.y = t.y; I.dropAt = G.time; if (G.mode === 'playing') showBanner('THE IDOL WAS DROPPED', false, `${t.isPlayer ? 'You' : t.name} dropped it. Grab it!`); }
-    G.temple.queue.push({ f: t, at: G.time + TEMPLE.respawn });
-    if (t.isPlayer && G.mode === 'playing') { G.flash = 0.4; G.flashColor = '255,40,70'; Sound.death(); }
-}
-function templeRespawn(f) {
-    const fresh = createFighter(f.x, f.y, { isPlayer: f.isPlayer, name: f.name, color: f.color, team: f.team });
-    Object.assign(f, fresh, { remote: f.remote, kills: f.kills, nextThink: G.time, cook: null, healing: null, car: null, up: null });
-    templeSpawn(f);
-    G.fighters.push(f);
-    G.alive++;
-    if (f.isPlayer) { canvas.classList.remove('dead'); G.timeScale = 1; G.cam.x = f.x; G.cam.y = f.y; }
-}
-// Secret walls: slide open (and close again a while later, once nobody's standing in the gap)
-function openSecret(o) {
-    if (o.open) return;
-    const Wt = G.world.temple, [i, j, d] = o.cell;
-    o.open = true; o.closeAt = G.time + 40000;
-    G.world.grid.removeBox(o);
-    if (o.tunnel && !o.tunnel.shown) { o.tunnel.shown = true; Wt.passages.push(o.tunnel); if (inView(o.x, o.y, 200) && G.player && dist(G.player, o) < 300) addFloat(o.x, o.y - 30, 'A STAIRWAY DOWN!', '#7ef9ff', true); }
-    if (d === 'e') Wt.east[i][j] = false; else Wt.south[i][j] = false;
-    for (const f of G.fighters) f.mzKey = null;
-    if (inView(o.x, o.y, 120)) { burst(o.x, o.y, 22, '#c9b48a', 200); G.particles.push({ type: 'smoke', x: o.x, y: o.y, vx: 0, vy: 0, life: 1, max: 1, size: 30, color: '190,170,130' }); }
-    Sound.tone(80, 0.6, 'sawtooth', 0.08 * Sound.volAt(o.x, o.y), 50);
-}
-function closeSecret(o) {
-    const Wt = G.world.temple, [i, j, d] = o.cell;
-    if (G.fighters.some(f => !f.dead && Math.abs(f.x - o.x) < o.hw + f.r + 4 && Math.abs(f.y - o.y) < o.hh + f.r + 4)) { o.closeAt = G.time + 3000; return; }
-    o.open = false;
-    G.world.grid.insertBox(o);
-    if (d === 'e') Wt.east[i][j] = true; else Wt.south[i][j] = true;
-    for (const f of G.fighters) f.mzKey = null;
-}
-// The maze moves: every so often some walls slide away and others slide across, with a rumble just before.
-// It can wall you into a dead end; there's always a secret (a cracked wall, a symbol switch or a tunnel) to get out by
-function templeShift(warnOnly) {
-    const Wt = G.world.temple, T2 = G.temple;
-    if (warnOnly) { T2.next = Wt.movers.filter(() => Math.random() < 0.5); return; }
-    for (const o of T2.next || []) setMover(o, !o.up);
-    T2.next = null;
-    templeKeepReachable();
-    for (const f of G.fighters) { f.mzKey = null; f.path = null; }
-    G.shake = Math.max(G.shake, 5);
-    Sound.tone(55, 1.4, 'sawtooth', 0.1, 35);
-}
-function setMover(o, up) {
-    const Wt = G.world.temple, [i, j, d] = o.cell;
-    if (o.up === up) return;
-    o.up = up;
-    if (up) {
-        G.world.grid.insertBox(o);
-        // anyone standing where the wall slides in gets shoved out to one side
-        for (const f of G.fighters) if (!f.dead && Math.abs(f.x - o.x) < o.hw + f.r && Math.abs(f.y - o.y) < o.hh + f.r) {
-            if (o.hw < o.hh) f.x = o.x + Math.sign(f.x - o.x || (Math.random() - 0.5)) * (o.hw + f.r + 2);
-            else f.y = o.y + Math.sign(f.y - o.y || (Math.random() - 0.5)) * (o.hh + f.r + 2);
-        }
-    } else G.world.grid.removeBox(o);
-    if (d === 'e') Wt.east[i][j] = up; else Wt.south[i][j] = up;
-    if (inView(o.x, o.y, 120)) burst(o.x, o.y, 16, '#c9b48a', 180, 'smoke');
-}
-// (no part of the maze is ever cut off for good: counting secrets as ways through, every cell can still be reached)
-function templeKeepReachable() {
-    const Wt = G.world.temple, { n } = Wt, secretAt = new Set();
-    for (const o of Wt.secrets) secretAt.add(o.cell.join());
-    const passable = (i, j, d) => !(d === 'e' ? Wt.east[i][j] : Wt.south[i][j]) || secretAt.has(i + ',' + j + ',' + d);
-    const tunnels = new Map();
-    for (const p of Wt.passages) if (!p.jungle) {
-        const [a, b] = [p.a, p.b].map(h => Math.floor((h.x - Wt.ox) / Wt.cs) + Math.floor((h.y - Wt.oy) / Wt.cs) * n);
-        for (const [x, y] of [[a, b], [b, a]]) { if (!tunnels.has(x)) tunnels.set(x, []); tunnels.get(x).push(y); }
-    }
-    const seen = new Uint8Array(n * n), q = [], m = (n - 1) / 2;
-    for (const [i, j] of [[0, m], [n - 1, m], [m, 0], [m, n - 1]]) { seen[i + j * n] = 1; q.push(i + j * n); }
-    let qi = 0;
-    // flood out from the entrances; whenever it gets stuck with cells still cut off, slide one moving wall on the edge
-    // open and carry on flooding from there
-    for (let fixes = 0; fixes < 2000; fixes++) {
-        for (; qi < q.length; qi++) {
-            const c = q[qi], i = c % n, j = (c - i) / n;
-            const nb = [];
-            if (i < n - 1 && passable(i, j, 'e')) nb.push(c + 1);
-            if (i > 0 && passable(i - 1, j, 'e')) nb.push(c - 1);
-            if (j < n - 1 && passable(i, j, 's')) nb.push(c + n);
-            if (j > 0 && passable(i, j - 1, 's')) nb.push(c - n);
-            const tn = tunnels.get(c); if (tn) nb.push(...tn);
-            for (const d of nb) if (d >= 0 && d < n * n && !seen[d]) { seen[d] = 1; q.push(d); }
-        }
-        if (q.length >= n * n) return;
-        const o = Wt.movers.find(o => { if (!o.up) return false; const [i, j, d] = o.cell, a = i + j * n, b = d === 'e' ? a + 1 : a + n; return seen[a] !== seen[b]; });
-        if (!o) return;
-        setMover(o, false);
-        const [i, j, d] = o.cell, a = i + j * n, b = d === 'e' ? a + 1 : a + n, nw = seen[a] ? b : a;
-        seen[nw] = 1; q.push(nw);
-    }
-}
-const nearSecret = (f, r = 44) => G.world.temple.secrets.find(o => !o.open && !o.hiddenSecret && Math.abs(f.x - o.x) < o.hw + r && Math.abs(f.y - o.y) < o.hh + r && Math.hypot(f.x - o.x, f.y - o.y) < Math.max(o.hw, o.hh) + r);
-const nearPassage = f => { for (const p of G.world.temple.passages) { if (Math.hypot(f.x - p.a.x, f.y - p.a.y) < 34) return { p, to: p.b }; if (Math.hypot(f.x - p.b.x, f.y - p.b.y) < 34) return { p, to: p.a }; } return null; };
-const nearSwitch = f => G.world.temple.switches.find(w => Math.hypot(f.x - w.x, f.y - w.y) < 30);
-const nearChest = f => G.world.temple.chests.find(c => c.full && Math.hypot(f.x - c.x, f.y - c.y) < 55);
-// F (or the use button): open a cracked wall, drop through a hidden tunnel, or dig up a chest
-function templeUse(f) {
-    if (!G.temple || f.dead) return false;
-    const s = nearSecret(f);
-    if (s) { openSecret(s); return true; }
-    for (const t of G.world.temple.traps) if (t.kind === 'flood' && t.st && t.st < 3 && Math.hypot(f.x - t.drain.x, f.y - t.drain.y) < 34) { t.st = 3; t.t = G.time; if (f.isPlayer) addFloat(f.x, f.y - 34, 'THE WATER DRAINS AWAY', '#7ec8ff'); Sound.tone(200, 0.8, 'sine', 0.08, 80); return true; }
-    const sw = nearSwitch(f);
-    if (sw && !sw.wall.open) {
-        openSecret(sw.wall);
-        if (inView(sw.x, sw.y, 60)) G.particles.push({ type: 'ring', x: sw.x, y: sw.y, vx: 0, vy: 0, life: 0.5, max: 0.5, size: 40, color: '#ffd166' });
-        if (f.isPlayer) addFloat(f.x, f.y - 34, 'SOMETHING MOVED...', '#ffd166');
-        return true;
-    }
-    const ps = nearPassage(f);
-    if (ps) {
-        f.x = ps.to.x + rand(-10, 10); f.y = ps.to.y + rand(-10, 10); f.vx = f.vy = 0; f.mzKey = null; f.path = null;
-        if (f.isPlayer) { G.cam.x = f.x; G.cam.y = f.y; G.flash = 0.3; G.flashColor = '20,16,10'; }
-        if (inView(f.x, f.y, 80)) burst(f.x, f.y, 12, '#8a6a44', 160, 'smoke');
-        Sound.tone(160, 0.25, 'triangle', 0.08 * Sound.volAt(f.x, f.y), 90);
-        return true;
-    }
-    const c = nearChest(f);
-    if (!c) {
-        // searched and found nothing
-        if (f.isPlayer && templeUseLabel(f) && G.time - (f.searchAt || 0) > 700) { f.searchAt = G.time; addFloat(f.x, f.y - 34, 'Nothing here...', '#c9c3dd'); }
-        return false;
-    }
-    if (c) {
-        c.full = false; c.at = G.time + 60000;
-        spawnLoot(c.x + 20, c.y, pick(TEMPLE.guns)); spawnLoot(c.x - 20, c.y, pick(['medkit', 'bandage']));
-        if (inView(c.x, c.y, 80)) burst(c.x, c.y, 18, '#ffd166', 220, 'glow');
-        Sound.tone(700, 0.2, 'square', 0.07 * Sound.volAt(c.x, c.y), 1100);
-        return true;
-    }
-    return false;
-}
-// (the button never gives a secret away: next to any wall, on any symbol or by any mossy stone it just says SEARCH)
-function templeUseLabel(f) {
-    const Wt = G.world.temple;
-    if (nearSecret(f) || nearPassage(f) || nearChest(f) || nearSwitch(f)) return 'SEARCH';
-    let near = false;
-    G.world.grid.query(f.x, f.y, 60, o => { if (!near && o.temple && Math.abs(f.x - o.x) < o.hw + 40 && Math.abs(f.y - o.y) < o.hh + 40) near = true; });
-    if (!near) for (const g2 of Wt.glyphs) if (Math.abs(g2.x - f.x) < 30 && Math.abs(g2.y - f.y) < 30) { near = true; break; }
-    return near ? 'SEARCH' : '';
-}
-// The Trap Trigger: sets off every trap near where you aim
-function triggerTraps(x, y, R, by) {
-    for (const t of G.world.temple.traps) {
-        if (Math.hypot(t.x - x, t.y - y) > R) continue;
-        if (t.kind === 'boulder') fireBoulder(t, by);
-        else if (t.kind === 'darts') fireDarts(t, by);
-        else if (t.kind === 'pit' && t.state === 'solid') { t.state = 'open'; t.t = G.time; }
-        else if (t.kind === 'crush' && !t.st) { t.st = 1; t.t = G.time; }
-        else if (t.kind === 'fire') { t.active = G.time + 1500; t.ready = G.time + 4000; }
-        else if (t.kind === 'flood' && !t.st) { t.st = 1; t.t = G.time; }
-        else if (t.kind === 'mine' && !t.fuse && G.time > t.rearm) t.fuse = G.time + 350;
-        else if (t.kind === 'ceiling' && !t.st) { t.st = 1; t.t = G.time; }
-        else if (t.kind === 'ambush') raiseAmbush(t);
-    }
-    if (inView(x, y, R)) G.particles.push({ type: 'ring', x, y, vx: 0, vy: 0, life: 0.4, max: 0.4, size: R, color: '#ffb347' });
-}
-function fireBoulder(t, by) {
-    if (G.time < t.ready) return;
-    t.ready = G.time + 12000;
-    const d = Math.hypot(t.x1 - t.x0, t.y1 - t.y0) || 1;
-    G.temple.boulders.push({ x: t.x0, y: t.y0, ux: (t.x1 - t.x0) / d, uy: (t.y1 - t.y0) / d, left: d + 60, r: 40, by: by || null, hit: new Set(), spin: 0, log: !!t.log, w: TEMPLE.cs / 2 - TEMPLE.T / 2 - 6 });
-    Sound.tone(60, 1.2, 'sawtooth', 0.12 * Sound.volAt(t.x0, t.y0), 40);
-}
-function fireDarts(t, by) {
-    if (G.time < t.ready) return;
-    t.ready = G.time + 3500;
-    const px = -t.dy, py = t.dx;
-    for (let k = -2; k <= 2; k++) G.bullets.push({ x: t.ex + px * k * 26, y: t.ey + py * k * 26, vx: t.dx * 900, vy: t.dy * 900, dmg: 16, owner: by || null, left: TEMPLE.cs, weapon: 'Dart Trap', dart: true, poison: 12 });
-    Sound.tone(1200, 0.08, 'square', 0.06 * Sound.volAt(t.x, t.y), 700);
-}
-// Sentries: stone guards that stand still, looking about, until someone comes into sight; then they turn and shoot.
-// Shoot one enough and it crumbles, but the temple rebuilds it a minute later (once nobody's standing close).
-function updateSentries(dt) {
-    const now = G.time;
-    for (const s of G.world.temple.sentries) {
-        if (s.down) {
-            if (now < s.down) continue;
-            let near = false;
-            G.fgrid.query(s.x, s.y, 120, f => { if (!f.dead && Math.hypot(f.x - s.x, f.y - s.y) < 80) near = true; });
-            if (near) { s.down = now + 3000; continue; }
-            s.down = 0; s.broken = false; s.hp = s.maxHp; s.alert = 0; s.tgt = null; G.world.grid.insertBox(s);
-            if (inView(s.x, s.y, 80)) burst(s.x, s.y, 14, '#8f8678', 160, 'smoke');
-            continue;
-        }
-        if (now >= s.scanAt) {
-            s.scanAt = now + 250 + Math.random() * 100;
-            let best = null, bd = TEMPLE.sentryR;
-            G.fgrid.query(s.x, s.y, TEMPLE.sentryR, f => {
-                if (f.dead || G.time < (f.protectUntil || 0)) return;
-                const d = Math.hypot(f.x - s.x, f.y - s.y);
-                if (d >= bd) return;
-                const ux = (f.x - s.x) / (d || 1), uy = (f.y - s.y) / (d || 1);
-                if (lineOfSight({ x: s.x + ux * 26, y: s.y + uy * 26 }, f)) { bd = d; best = f; }
-            });
-            if (best && !s.tgt && now > s.alert && inView(s.x, s.y, 60)) Sound.tone(330, 0.25, 'square', 0.05 * Sound.volAt(s.x, s.y), 660);
-            s.tgt = best;
-            if (best) s.alert = now + 3000;
-        }
-        const t = s.tgt;
-        if (t && !t.dead) {
-            const want = Math.atan2(t.y - s.y, t.x - s.x), da = angleDiff(s.a, want);
-            s.a += clamp(da, -4 * dt, 4 * dt);
-            if (Math.abs(da) < 0.15 && now >= s.ready) {
-                s.ready = now + 1100;
-                const a = s.a + rand(-0.04, 0.04);
-                G.bullets.push({ x: s.x + Math.cos(a) * 26, y: s.y + Math.sin(a) * 26, vx: Math.cos(a) * 950, vy: Math.sin(a) * 950, dmg: TEMPLE.sentryDmg, owner: null, left: TEMPLE.sentryR + 120, weapon: 'Sentry', dart: true });
-                Sound.tone(700, 0.07, 'square', 0.06 * Sound.volAt(s.x, s.y), 380);
-            }
-        } else if (now > s.alert) {
-            // waiting: just a slow look one way and the other
-            const want = s.home + Math.sin(now / 1800 + s.ph) * 0.7;
-            s.a += clamp(angleDiff(s.a, want), -1.2 * dt, 1.2 * dt);
-        }
-    }
-}
-function sentryHit(s, amount, by) {
-    if (s.down) return;
-    s.hp -= amount; s.hitAt = G.time;
-    if (by && !by.dead) { s.tgt = by; s.alert = G.time + 4000; s.scanAt = G.time + 600; }
-    if (inView(s.x, s.y, 60)) burst(s.x, s.y, 5, '#a89a7a', 150);
-    if (s.hp > 0) return;
-    s.down = G.time + TEMPLE.sentryBack; s.broken = true; s.tgt = null;
-    G.world.grid.removeBox(s);
-    if (inView(s.x, s.y, 100)) { burst(s.x, s.y, 26, '#8f8678', 240); G.shake = Math.max(G.shake, 3); }
-    Sound.tone(80, 0.5, 'sawtooth', 0.1 * Sound.volAt(s.x, s.y), 40);
-    if (by && by.isPlayer) addFloat(s.x, s.y - 30, 'SENTRY DOWN', '#ffd166');
-}
-// A sentry: a stone guard on a little plinth, holding a crossbow, eyes glowing when it has seen you
-function drawSentry(s) {
-    const alert = G.time < s.alert;
-    ctx.fillStyle = '#5f523c'; ctx.fillRect(s.x - s.hw, s.y - s.hh, s.hw * 2, s.hh * 2);
-    ctx.save(); ctx.translate(s.x, s.y); ctx.rotate(s.a);
-    ctx.fillStyle = '#8f8a78'; ctx.beginPath(); ctx.ellipse(-2, 0, 11, 17, 0, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#4a3a24'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(20, 0, 12, -1.1, 1.1); ctx.stroke();
-    ctx.fillStyle = '#6a5a40'; ctx.fillRect(6, -2, 20, 4);
-    ctx.fillStyle = '#a8a290'; ctx.beginPath(); ctx.arc(2, 0, 9, 0, TAU); ctx.fill();
-    ctx.fillStyle = alert ? '#ff3b2f' : '#c08a3a'; ctx.fillRect(7, -5, 3, 3); ctx.fillRect(7, 2, 3, 3);
-    ctx.restore();
-    if (G.time - s.hitAt < 2500) { ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(s.x - 20, s.y - 32, 40, 5); ctx.fillStyle = '#ffb347'; ctx.fillRect(s.x - 20, s.y - 32, 40 * Math.max(0, s.hp / s.maxHp), 5); }
-}
-// How dark it is: pitch black inside the temple (fading in over the first few metres past the walls)
-function templeDarkness() {
-    const Wt = G.world.temple, x = G.cam.x, y = G.cam.y;
-    const d = Math.min(x - Wt.ox, Wt.ox + Wt.size - x, y - Wt.oy, Wt.oy + Wt.size - y);
-    return clamp((d + 100) / 500, 0, 1) * TEMPLE.dark;
-}
-// Ambush walls: up out of the floor (shoving aside anyone standing on the spot), down again 7 seconds later
-function raiseAmbush(t) {
-    if (t.up || G.time < t.ready) return;
-    const o = t.box;
-    t.up = true; t.downAt = G.time + 7000;
-    G.world.grid.insertBox(o);
-    for (const f of G.fighters) if (!f.dead && Math.abs(f.x - o.x) < o.hw + f.r && Math.abs(f.y - o.y) < o.hh + f.r) {
-        if (o.hw < o.hh) f.x = o.x + Math.sign(f.x - o.x || (Math.random() - 0.5)) * (o.hw + f.r + 2);
-        else f.y = o.y + Math.sign(f.y - o.y || (Math.random() - 0.5)) * (o.hh + f.r + 2);
-        damage(f, 25, null, 'Ambush wall');
-    }
-    for (const f of G.fighters) { f.mzKey = null; f.path = null; }
-    if (inView(o.x, o.y, 200)) { burst(o.x, o.y, 22, '#c9b48a', 220, 'smoke'); G.shake = Math.max(G.shake, 5); }
-    Sound.tone(55, 0.5, 'sawtooth', 0.14 * Sound.volAt(o.x, o.y), 30);
-}
-function lowerAmbush(t) {
-    t.up = false; t.ready = G.time + 5000;
-    G.world.grid.removeBox(t.box);
-    if (inView(t.x, t.y, 200)) burst(t.x, t.y, 12, '#c9b48a', 160, 'smoke');
-}
-function updateTemple(dt) {
-    const T2 = G.temple, Wt = G.world.temple, I = T2.idol, p = G.player, now = G.time;
-    // (the traps sorted by where they are, so each explorer only checks the ones close by; the blades slide about so they're kept apart)
-    templeGrids();
-    if (T2.queue.length) { const due = T2.queue.filter(q => now >= q.at); T2.queue = T2.queue.filter(q => now < q.at); for (const q of due) templeRespawn(q.f); }
-    for (const sp of T2.spots) {
-        if (sp.loot && !sp.loot.gone) continue;
-        if (sp.loot) { sp.loot = null; sp.next = now + sp.every; }
-        if (now >= sp.next) sp.loot = spawnLoot(sp.x, sp.y, sp.key || pick(TEMPLE.guns));
-    }
-    for (const c of Wt.chests) if (!c.full && now >= c.at) c.full = true;
-    for (const o of Wt.secrets) if (o.open && now >= o.closeAt) closeSecret(o);
-    if (now >= T2.shiftAt - 3000 && !T2.next && now < T2.shiftAt) { templeShift(true); if (G.mode === 'playing') showBanner('THE TEMPLE RUMBLES...', true, 'The walls are about to move!'); Sound.tone(45, 2.5, 'sawtooth', 0.07, 30); }
-    if (now >= T2.shiftAt) { templeShift(false); T2.shiftAt = now + 40000; }
-    if (T2.next && Math.random() < 0.5) G.shake = Math.max(G.shake, 1.5);
-    // Traps that tick on their own, and the ones that go off when stepped on
-    for (const t of Wt.traps) {
-        if (t.kind === 'pit') {
-            if (t.state === 'cracking' && now - t.t > 700) { t.state = 'open'; t.t = now; }
-            else if (t.state === 'open' && now - t.t > 9000) t.state = 'solid';
-        }
-        if (t.kind === 'web' && t.burnt && now > t.burnt) t.burnt = 0;
-    }
-    for (const t of Wt.traps) {
-        switch (t.kind) {
-            // (a blade rests a moment at each end of its corridor)
-            case 'blade': { const k = ((now + t.ph) % t.per) / t.per, tri = clamp((k < 0.5 ? k * 2 : 2 - k * 2) * 1.5 - 0.25, 0, 1), e = tri * tri * (3 - 2 * tri); t.x = lerp(t.ax, t.bx, e); t.y = lerp(t.ay, t.by, e); t.dir = k < 0.5 ? 1 : -1; break; }
-            case 'mace': t.hx = t.x + Math.cos(now / 1000 * t.sp + t.ph) * t.r; t.hy = t.y + Math.sin(now / 1000 * t.sp + t.ph) * t.r; break;
-            case 'crush': {
-                // closing over 3 seconds, a moment shut, then sliding back over 2
-                const el = now - t.t;
-                if (t.st === 1) { t.p = Math.min(1, el / 3000); if (el > 3000) { t.st = 2; t.t = now; G.fgrid.query(t.x, t.y, 140, f => { if (!f.dead && Math.abs(f.x - t.x) < TEMPLE.cs / 2 && Math.abs(f.y - t.y) < TEMPLE.cs / 2) damage(f, 110, null, 'Crushing walls'); }); if (inView(t.x, t.y, 150)) { G.shake = Math.max(G.shake, 6); burst(t.x, t.y, 20, '#8f8678', 220); } Sound.tone(60, 0.5, 'sawtooth', 0.12 * Sound.volAt(t.x, t.y), 40); } }
-                else if (t.st === 2) { t.p = 1; if (el > 600) { t.st = 3; t.t = now; } }
-                else if (t.st === 3) { t.p = Math.max(0, 1 - el / 2000); if (el > 2000) { t.st = 0; t.p = 0; t.ready = now + 4000; } }
-                else t.p = 0;
-                break;
-            }
-            case 'archer': {
-                if (now < t.ready || now < (t.scanAt || 0)) break;
-                t.scanAt = now + 200;
-                let best = null, bd = 460;
-                G.fgrid.query(t.x, t.y, 460, f => { if (f.dead) return; const d = dist(f, t); if (d < bd && lineOfSight(t, f)) { bd = d; best = f; } });
-                if (!best) break;
-                t.a += angleDiff(t.a, Math.atan2(best.y - t.y, best.x - t.x)) * 0.35;
-                if (Math.abs(angleDiff(t.a, Math.atan2(best.y - t.y, best.x - t.x))) < 0.12) { t.ready = now + 1200; G.bullets.push({ x: t.x + Math.cos(t.a) * 26, y: t.y + Math.sin(t.a) * 26, vx: Math.cos(t.a) * 1000, vy: Math.sin(t.a) * 1000, dmg: 26, owner: null, left: 520, weapon: 'Arrow statue', dart: true }); Sound.tone(900, 0.06, 'square', 0.05 * Sound.volAt(t.x, t.y), 500); }
-                break;
-            }
-            case 'fire':
-                if (now < t.active) {
-                    G.fgrid.query(t.x + Math.cos(t.a) * 110, t.y + Math.sin(t.a) * 110, 140, f => { if (f.dead) return; const d = dist(f, t), da = Math.abs(angleDiff(t.a, Math.atan2(f.y - t.y, f.x - t.x))); if (d < 210 && da < 0.42 && now - (f.fireAt || 0) > 400) { f.fireAt = now; damage(f, 16, null, 'Fire statue'); f.burnUntil = now + 2500; f.burnBy = null; } });
-                    if (inView(t.x, t.y, 260)) for (let k = 0; k < 3; k++) { const a = t.a + rand(-0.35, 0.35), sp = rand(300, 480); G.particles.push({ type: 'glow', x: t.x + Math.cos(t.a) * 24, y: t.y + Math.sin(t.a) * 24, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.42, max: 0.42, size: rand(8, 15), color: k ? '#ff8a3d' : '#ffd166' }); }
-                }
-                break;
-            case 'scorpions': {
-                // (who's close to the nest, looked up once for all four scorpions)
-                const close = []; G.fgrid.query(t.x, t.y, 260, f => { if (!f.dead && Math.hypot(f.x - t.x, f.y - t.y) < 260) close.push(f); });
-                for (const s2 of t.bugs) {
-                    if (s2.dead) { if (now > s2.dead) { s2.dead = 0; s2.x = t.x; s2.y = t.y; } continue; }
-                    let tgt = null, bd = 240;
-                    for (const f of close) { const d = Math.hypot(f.x - s2.x, f.y - s2.y); if (d < bd) { bd = d; tgt = f; } }
-                    const gx = tgt ? tgt.x : t.x + Math.cos(s2.a) * 20, gy = tgt ? tgt.y : t.y + Math.sin(s2.a) * 20;
-                    const a = Math.atan2(gy - s2.y, gx - s2.x), sp = tgt ? 210 : 40;
-                    if (Math.hypot(gx - s2.x, gy - s2.y) > 8) { s2.x += Math.cos(a) * sp * dt; s2.y += Math.sin(a) * sp * dt; s2.a = a; }
-                    if (tgt && bd < tgt.r + 8 && now > s2.sting) { s2.sting = now + 900; damage(tgt, 10, null, 'Scorpion'); tgt.poisonUntil = now + 3000; tgt.poisonBy = null; }
-                }
-                break;
-            }
-            case 'mine':
-                if (t.fuse && now >= t.fuse) {
-                    t.fuse = 0; t.rearm = now + 40000;
-                    blast(t.x, t.y, null, 150, 85, 'Landmine');
-                    G.shake = Math.max(G.shake, inView(t.x, t.y, 200) ? 8 : 0);
-                    Sound.tone(70, 0.6, 'sawtooth', 0.14 * Sound.volAt(t.x, t.y), 30);
-                }
-                break;
-            case 'ambush': if (t.up && now >= t.downAt) lowerAmbush(t); break;
-            case 'bladewall': {
-                // closed, then 150ms to pull back, half a second open, 150ms to snap shut again
-                const k = (now + t.ph) % 2400;
-                const prev = t.p;
-                t.p = k < 150 ? 1 - k / 150 : k < 650 ? 0 : k < 800 ? (k - 650) / 150 : 1;
-                if (prev < 0.5 && t.p >= 0.5 && inView(t.x, t.y, 300)) Sound.tone(1600, 0.05, 'square', 0.04 * Sound.volAt(t.x, t.y), 900);
-                break;
-            }
-            case 'vents': {
-                const k = Math.floor((now + t.ph) / 700), into = (now + t.ph) % 700;
-                t.safe = k % 3; t.warn = into > 550;  // (the vents about to blast glow just before)
-                if (inView(t.x, t.y, 260)) for (let a = 0; a < 3; a++) {
-                    if (a === t.safe) continue;
-                    for (let b2 = -1; b2 <= 1; b2++) {
-                        if (Math.random() > 0.5) continue;
-                        const vx = t.x + (t.rows ? b2 : a - 1) * 60, vy = t.y + (t.rows ? a - 1 : b2) * 60;
-                        G.particles.push({ type: 'glow', x: vx + rand(-6, 6), y: vy + rand(-6, 6), vx: rand(-40, 40), vy: rand(-40, 40), life: 0.35, max: 0.35, size: rand(9, 16), color: Math.random() < 0.5 ? '#ff8a3d' : '#ffd166' });
-                    }
-                }
-                break;
-            }
-            case 'ceiling': {
-                const el = now - t.t;
-                if (t.st === 1 && el > 1000) {
-                    t.st = 2; t.t = now;
-                    G.fgrid.query(t.x, t.y, 150, f => { if (!f.dead && Math.abs(f.x - t.x) < t.s + f.r * 0.5 && Math.abs(f.y - t.y) < t.s + f.r * 0.5) damage(f, 75, null, 'Falling ceiling'); });
-                    if (inView(t.x, t.y, 200)) { G.shake = Math.max(G.shake, 9); burst(t.x, t.y, 40, '#8f8678', 300); }
-                    Sound.tone(50, 0.8, 'sawtooth', 0.14 * Sound.volAt(t.x, t.y), 30);
-                } else if (t.st === 2 && el > 2500) { t.st = 0; t.ready = now + 12000; }
-                break;
-            }
-            case 'saw': { const o = Math.sin(now / t.per * TAU + t.ph) * t.h; t.sx = t.x + t.uy * o; t.sy = t.y + t.ux * o; break; }
-            case 'flood': {
-                const el = now - t.t;
-                if (t.st === 1) { t.lvl = Math.min(1, el / 3000); if (el > 3000) { t.st = 2; t.t = now; } }
-                else if (t.st === 2) { t.lvl = 1; if (el > 10000) { t.st = 3; t.t = now; } }
-                else if (t.st === 3) { t.lvl = Math.max(0, 1 - el / 2500); if (el > 2500) { t.st = 0; t.lvl = 0; t.ready = now + 5000; } }
-                break;
-            }
-        }
-    }
-    updateSentries(dt);
-    for (const f of G.fighters) {
-        if (f.dead) continue;
-        let slow = 1;
-        for (const k of f.inv) if (k && f.ammo[k] !== Infinity && !WEAPONS[k].melee) f.ammo[k] = Infinity;
-        if (now - f.lastHurt > TEMPLE.regenAfter && f.hp < f.maxHp) f.hp = Math.min(f.maxHp, f.hp + TEMPLE.regen * dt);
-        if (inCamp(f, f.team)) f.hp = Math.min(f.maxHp, f.hp + 40 * dt);
-        else if (inCamp(f, 1 - f.team) && G.mode === 'playing') damage(f, TEMPLE.safeDmg * dt, null, 'enemy camp');
-        // Poison and burning: a little at a time
-        let dps = 0, by = null, why = '';
-        if (now < (f.poisonUntil || 0)) { dps += 4; by = f.poisonBy; why = 'Poison'; }
-        if (now < (f.burnUntil || 0)) { dps += 7; by = f.burnBy; why = 'Fire'; if (Math.random() < dt * 8 && inView(f.x, f.y, 60)) G.particles.push({ type: 'glow', x: f.x + rand(-10, 10), y: f.y + rand(-10, 10), vx: 0, vy: -60, life: 0.4, max: 0.4, size: rand(4, 7), color: '#ff8a3d' }); }
-        if (dps) { f.dotAcc = (f.dotAcc || 0) + dps * dt; if (f.dotAcc >= 5) { f.dotAcc -= 5; damage(f, 5, by && !by.dead ? by : null, why); if (f.dead) continue; } }
-        const near = []; Wt.tgrid.query(f.x, f.y, 160, t => near.push(t)); for (const t of Wt.blades) near.push(t);
-        for (const t of near) {
-            const dx = f.x - t.x, dy = f.y - t.y;
-            if (Math.abs(dx) > 160 || Math.abs(dy) > 160) continue;
-            switch (t.kind) {
-                case 'pit':
-                    if (Math.abs(dx) < t.s && Math.abs(dy) < t.s) {
-                        if (t.state === 'solid') { t.state = 'cracking'; t.t = now; if (inView(t.x, t.y, 80)) Sound.tone(220, 0.3, 'sawtooth', 0.05, 120); }
-                        else if (t.state === 'open') templeFall(f, t.x, t.y, t.s * 1.5 + f.r);
-                    }
-                    break;
-                case 'axe': {
-                    const sw = Math.sin(now / 420 + t.ph), hx = t.x + t.ax * sw * t.len, hy = t.y + t.ay * sw * t.len;
-                    if (Math.hypot(f.x - hx, f.y - hy) < f.r + 24 && now - (f.axeAt || 0) > 800) { f.axeAt = now; damage(f, 45, null, 'Swinging axe'); f.kx += t.ax * Math.sign(Math.cos(now / 420 + t.ph)) * 500; f.ky += t.ay * Math.sign(Math.cos(now / 420 + t.ph)) * 500; if (inView(f.x, f.y, 60)) burst(f.x, f.y, 10, '#a3121e', 200, 'blood'); }
-                    break;
-                }
-                case 'boulder': if (Math.hypot(dx, dy) < 40) fireBoulder(t, null); break;
-                case 'darts': if (Math.hypot(dx, dy) < 40) fireDarts(t, null); break;
-                case 'web':
-                    if (!t.burnt && Math.hypot(dx, dy) < t.r) {
-                        // a torch burns straight through
-                        if (held(f) === 'Torch') { t.burnt = now + 40000; if (inView(t.x, t.y, 120)) burst(t.x, t.y, 24, '#ff8a3d', 200, 'glow'); }
-                        else slow = Math.min(slow, 0.4);
-                    }
-                    break;
-                case 'blade':
-                    if (Math.abs((f.x - t.x) * t.ux + (f.y - t.y) * t.uy) < 10 + f.r && Math.abs((f.x - t.x) * -t.uy + (f.y - t.y) * t.ux) < TEMPLE.cs / 2 && now - (f.bladeAt || 0) > 900) { f.bladeAt = now; damage(f, 35, null, 'Sliding blade'); f.kx += t.ux * t.dir * 600; f.ky += t.uy * t.dir * 600; if (inView(f.x, f.y, 60)) burst(f.x, f.y, 10, '#a3121e', 200, 'blood'); }
-                    break;
-                case 'mace':
-                    if (t.hx !== undefined && Math.hypot(f.x - t.hx, f.y - t.hy) < f.r + 18 && now - (f.maceAt || 0) > 800) { f.maceAt = now; damage(f, 45, null, 'Swinging mace'); const a = Math.atan2(f.y - t.y, f.x - t.x); f.kx += Math.cos(a) * 650; f.ky += Math.sin(a) * 650; }
-                    break;
-                case 'crush': {
-                    const h = TEMPLE.cs / 2 - TEMPLE.T / 2, inside = Math.abs(dx) < h && Math.abs(dy) < h;
-                    if (inside && !t.st && now > (t.ready || 0)) { t.st = 1; t.t = now; Sound.tone(45, 3, 'sawtooth', 0.08 * Sound.volAt(t.x, t.y), 35); }
-                    // (the closing slabs push you toward the middle of the room)
-                    if (inside && t.p > 0) { const gap = h * (1 - t.p); if (t.vert) { if (Math.abs(dy) > gap) f.y = t.y + Math.sign(dy) * Math.max(0, gap); } else if (Math.abs(dx) > gap) f.x = t.x + Math.sign(dx) * Math.max(0, gap); }
-                    break;
-                }
-                case 'fire': { const d = Math.hypot(dx, dy), da = Math.abs(angleDiff(t.a, Math.atan2(dy, dx))); if (d < 200 && da < 0.4 && now > t.ready) { t.ready = now + 4200; t.active = now + 1500; Sound.tone(110, 1, 'sawtooth', 0.1 * Sound.volAt(t.x, t.y), 260); } break; }
-                case 'mine':
-                    if (!t.fuse && now > t.rearm && Math.hypot(dx, dy) < f.r + 12) { t.fuse = now + 350; if (inView(t.x, t.y, 100)) Sound.tone(1900, 0.05, 'square', 0.1 * Sound.volAt(t.x, t.y), 1900); if (f.isPlayer) addFloat(f.x, f.y - 34, '*CLICK*', '#ff5a3a'); }
-                    break;
-                case 'ambush': {
-                    const along = dx * t.ux + dy * t.uy, side = Math.abs(dx * t.uy - dy * t.ux);
-                    if (!t.up && now > t.ready && side < 100 && Math.abs(along) < 150 && Math.abs(along) > 34) raiseAmbush(t);
-                    break;
-                }
-                case 'bladewall': {
-                    if (t.p < 0.25 || now - (f.bwAt || 0) < 700) break;
-                    const along = dx * t.ux + dy * t.uy, side = dx * -t.uy + dy * t.ux, reach = -t.h + t.h * t.p + f.r;
-                    if (Math.abs(along) < 12 + f.r && Math.abs(side) < t.h + 10 && (side < reach || side > -reach)) {
-                        f.bwAt = now; damage(f, 40, null, 'Blade wall');
-                        const back = Math.sign(along) || 1; f.kx += t.ux * back * 750; f.ky += t.uy * back * 750;
-                        if (inView(f.x, f.y, 60)) burst(f.x, f.y, 12, '#a3121e', 220, 'blood');
-                    }
-                    break;
-                }
-                case 'vents': {
-                    if (t.warn || now - (f.ventAt || 0) < 450) break;
-                    const a = Math.round((t.rows ? dy : dx) / 60) + 1;
-                    if (Math.abs(dx) < 95 && Math.abs(dy) < 95 && a >= 0 && a <= 2 && a !== t.safe) { f.ventAt = now; damage(f, 16, null, 'Fire vent'); f.burnUntil = now + 1500; f.burnBy = null; }
-                    break;
-                }
-                case 'ceiling':
-                    if (!t.st && now > t.ready && Math.abs(dx) < t.s && Math.abs(dy) < t.s) { t.st = 1; t.t = now; Sound.tone(80, 1, 'sawtooth', 0.08 * Sound.volAt(t.x, t.y), 60); if (f.isPlayer) showBanner('THE ROOF IS COMING DOWN!', true, 'Get out of the room!'); }
-                    break;
-                case 'saw':
-                    if (Math.hypot(f.x - t.sx, f.y - t.sy) < f.r + 28 && now - (f.sawAt || 0) > 600) {
-                        f.sawAt = now; damage(f, 32, null, 'Saw blade');
-                        const a = Math.atan2(f.y - t.sy, f.x - t.sx); f.kx += Math.cos(a) * 600; f.ky += Math.sin(a) * 600;
-                        if (inView(f.x, f.y, 60)) burst(f.x, f.y, 12, '#a3121e', 220, 'blood');
-                    }
-                    break;
-                case 'flood':
-                    if (Math.abs(dx) < t.s && Math.abs(dy) < t.s) {
-                        if (!t.st && now > (t.ready || 0)) { t.st = 1; t.t = now; Sound.tone(90, 2, 'sine', 0.08 * Sound.volAt(t.x, t.y), 60); }
-                        if (t.lvl > 0.4) { slow = Math.min(slow, 0.5); if (t.lvl > 0.8 && now - (f.drownAt || 0) > 1000) { f.drownAt = now; damage(f, 9, null, 'Drowned'); } }
-                    }
-                    break;
-            }
-        }
-        if (I.carrier === f) slow *= TEMPLE.carrySlow;
-        f.slowK = slow;
-    }
-    // Rolling boulders
-    for (const b of T2.boulders) {
-        const step = 520 * dt;
-        b.x += b.ux * step; b.y += b.uy * step; b.left -= step; b.spin += step / b.r;
-        G.fgrid.query(b.x, b.y, b.r + 30, f => {
-            if (f.dead || b.hit.has(f)) return;
-            const along = (f.x - b.x) * b.ux + (f.y - b.y) * b.uy, side = Math.abs((f.x - b.x) * -b.uy + (f.y - b.y) * b.ux);
-            if (b.log ? (Math.abs(along) > 22 + f.r || side > b.w + f.r) : Math.hypot(f.x - b.x, f.y - b.y) > b.r + f.r) return;
-            b.hit.add(f); damage(f, 95, b.by && b.by !== f ? b.by : null, 'Boulder');
-            if (!f.dead) { f.kx += -b.uy * 700 * (Math.random() < 0.5 ? 1 : -1); f.ky += b.ux * 700 * (Math.random() < 0.5 ? 1 : -1); }
-        });
-        if (b.left <= 0 && inView(b.x, b.y, 100)) { burst(b.x, b.y, 24, '#8f8678', 240); G.shake = Math.max(G.shake, 4); }
-    }
-    T2.boulders = T2.boulders.filter(b => b.left > 0);
-    // The idol: picked up by walking over it, back on the altar if nobody touches it for a while
-    if (I.carrier) { if (I.carrier.dead) I.carrier = null; else { I.x = I.carrier.x; I.y = I.carrier.y; } }
-    if (!I.carrier) {
-        if (!I.home && now - I.dropAt > TEMPLE.idolHome) { I.x = Wt.altar.x; I.y = Wt.altar.y; I.home = true; if (G.mode === 'playing') showBanner('THE IDOL IS BACK ON THE ALTAR', false); }
-        let who = null;
-        G.fgrid.query(I.x, I.y, 50, f => { if (!who && !f.dead && Math.hypot(f.x - I.x, f.y - I.y) < f.r + 22 && G.time > (f.protectUntil || 0) - 1500) who = f; });
-        if (who) {
-            I.carrier = who; I.home = false;
-            if (G.mode === 'playing') { showBanner(who.team === p.team ? 'YOUR TEAM HAS THE IDOL!' : 'THEY HAVE THE IDOL!', who.team !== p.team, who === p ? 'Get it back to your camp!' : who.team === p.team ? `${who.name} has it. Cover them!` : `Stop ${who.name} before they get home!`); Sound.tone(880, 0.3, 'triangle', 0.08, 1320); }
-        }
-    }
-    if (I.carrier && inCamp(I.carrier, I.carrier.team)) {
-        const t = I.carrier.team;
-        T2.score[t]++; I.carrier = null; I.x = Wt.altar.x; I.y = Wt.altar.y; I.home = true;
-        if (G.mode === 'playing') { showBanner(t === p.team ? 'TREASURE SECURED!' : 'THEY GOT THE IDOL HOME', t !== p.team, `${T2.score[0]} – ${T2.score[1]}. The idol is back on the altar.`); Sound.tone(t === p.team ? 990 : 200, 0.6, 'square', 0.1, t === p.team ? 1480 : 120); }
-    }
-    if (G.mode === 'demo') { if (T2.score[0] + T2.score[1] >= 3) T2.score = [0, 0]; return; }
-    if (G.mode !== 'playing' || G.result || !p) return;
-    let won = null, title, sub;
-    const winner = T2.score[0] >= TEMPLE.wins ? 0 : T2.score[1] >= TEMPLE.wins ? 1 : null;
-    if (winner !== null) { won = p.team === winner; title = won ? 'THE TREASURE IS YOURS!' : 'THEY TOOK THE TREASURE'; sub = `${T2.score[0]} – ${T2.score[1]}`; }
-    else if (now >= T2.endAt) {
-        if (I.carrier && !T2.overtime) { T2.overtime = true; showBanner('OVERTIME!', true, 'The idol is being carried: the game goes on until it gets home or is dropped'); }
-        else if (!I.carrier) { const d = T2.score[0] - T2.score[1]; won = d === 0 ? null : (d > 0) === (p.team === 0); title = d === 0 ? 'DRAW' : won ? 'TIME! YOU WIN' : 'TIME! THEY WIN'; sub = `${T2.score[0]} – ${T2.score[1]}`; if (d === 0) { G.result = { won: false, place: 2, title, sub }; G.overAt = now + 2600; return; } }
-    }
-    if (won === null) return;
-    G.result = { won, place: won ? 1 : 2, title, sub };
-    G.overAt = now + 2600;
-    if (won) startVictory(sub); else { G.timeScale = 0.3; canvas.classList.add('dead'); Sound.death(); }
-}
-// Falling into a pit: it hurts, and you climb out at the edge
-function templeFall(f, x, y, R) {
-    if (G.time - (f.fallAt || 0) < 1200) return;
-    f.fallAt = G.time;
-    const a = Math.atan2(f.y - y, f.x - x) || rand(0, TAU);
-    f.x = x + Math.cos(a) * R; f.y = y + Math.sin(a) * R; f.vx = f.vy = 0;
-    f.stunUntil = G.time + 700;
-    damage(f, 28, null, 'Pit');
-    if (f.isPlayer) { G.shake = Math.max(G.shake, 6); G.flash = 0.25; G.flashColor = '20,14,8'; }
-    if (inView(x, y, 100)) burst(x, y, 14, '#5a4a32', 180, 'smoke');
-}
-// Bots: grab the idol, bring it home, chase whoever has it, cover a teammate who has it
-function templeBotPlan(b) {
-    const T2 = G.temple, I = T2.idol;
-    // (sometimes a bot spots a cracked wall it's next to and opens it, or takes a tunnel that helps)
-    if (Math.random() < 0.04) { const s = nearSecret(b, 40); if (s) openSecret(s); }
-    if (Math.random() < 0.05) { const sw = nearSwitch(b); if (sw && !sw.wall.open) openSecret(sw.wall); }
-    // Walled in with no way through: feel along the walls for a secret (it takes a while)
-    if (b.mzKey && b.mzNext === null && Math.random() < 0.06) {
-        let best = null, bd = 600;
-        for (const o of G.world.temple.secrets) { if (o.open) continue; const d = Math.hypot(o.x - b.x, o.y - b.y); if (d < bd) { bd = d; best = o; } }
-        if (best) openSecret(best);
-    }
-    if (I.carrier === b) { const c = templeCamp(b.team); b.mode = 'zone'; b.goal = { x: c.x, y: c.y }; templeBotTunnel(b, c); return true; }
-    if (b.inv.filter(Boolean).length < 3) {
-        const l = nearestLoot(b.x, b.y, 350, q => WEAPONS[q.key] && !b.inv.includes(q.key) && !claimedByOther(q, b));
-        if (l) { b.mode = 'loot'; b.goal = l; l.claim = b; return true; }
-    }
-    if (I.carrier && I.carrier.team !== b.team) { b.mode = 'zone'; b.goal = { x: I.carrier.x, y: I.carrier.y }; return true; }
-    if (I.carrier && I.carrier.team === b.team) {
-        if (b.escortOff === undefined) b.escortOff = { a: rand(0, TAU), r: rand(60, 140) };
-        b.mode = 'zone'; b.goal = { x: I.carrier.x + Math.cos(b.escortOff.a) * b.escortOff.r, y: I.carrier.y + Math.sin(b.escortOff.a) * b.escortOff.r };
-        return true;
-    }
-    b.mode = 'zone'; b.goal = { x: I.x, y: I.y }; templeBotTunnel(b, I);
-    return true;
-}
-function templeBotTunnel(b, goal) {
-    const ps = nearPassage(b);
-    if (ps && Math.hypot(ps.to.x - goal.x, ps.to.y - goal.y) < Math.hypot(b.x - goal.x, b.y - goal.y) - 700 && G.time - (b.tunnelAt || 0) > 8000) { b.tunnelAt = G.time; templeUse(b); }
-}
-// Finding the way through the maze: by its cells, through whatever secret walls are open right now
-function templeRoute(b, gx, gy) {
-    const Wt = G.world.temple, { ox, oy, cs, n } = Wt;
-    const inT = (x, y) => x > ox && x < ox + n * cs && y > oy && y < oy + n * cs;
-    const meIn = inT(b.x, b.y), goalIn = inT(gx, gy);
-    if (!meIn && !goalIn) return null;
-    // Outside, heading in: to the best entrance first
-    if (!meIn) {
-        let best = null, bd = Infinity;
-        for (const e of Wt.ents) { const d = Math.hypot(e.x - b.x, e.y - b.y) + Math.hypot(e.ix - gx, e.iy - gy) * 0.8; if (d < bd) { bd = d; best = e; } }
-        // (once at the doorway, or already closer to the inside than the doorway is, step on in)
-        const toIn = Math.hypot(best.ix - b.x, best.iy - b.y), span = Math.hypot(best.ix - best.x, best.iy - best.y);
-        return Math.hypot(best.x - b.x, best.y - b.y) < 70 || toIn < span ? { x: best.ix, y: best.iy } : { x: best.x, y: best.y };
-    }
-    // Inside, heading out: to the best entrance from in here
-    let tx = gx, ty = gy, exit = null;
-    if (!goalIn) {
-        let bd = Infinity;
-        for (const e of Wt.ents) { const d = Math.hypot(e.x - gx, e.y - gy); if (d < bd) { bd = d; exit = e; } }
-        tx = exit.ix; ty = exit.iy;
-    }
-    const ci = clamp(Math.floor((b.x - ox) / cs), 0, n - 1), cj = clamp(Math.floor((b.y - oy) / cs), 0, n - 1);
-    const ti = clamp(Math.floor((tx - ox) / cs), 0, n - 1), tj = clamp(Math.floor((ty - oy) / cs), 0, n - 1);
-    if (ci === ti && cj === tj) return exit ? { x: exit.x, y: exit.y } : { x: gx, y: gy };
-    const keyv = ci + cj * n + (ti + tj * n) * n * n;
-    if (b.mzKey !== keyv) {
-        b.mzKey = keyv;
-        const prev = new Int16Array(n * n).fill(-1), q = [ti + tj * n];
-        prev[ti + tj * n] = ti + tj * n;
-        for (let qi = 0; qi < q.length; qi++) {
-            const c = q[qi], i = c % n, j = (c - i) / n;
-            if (c === ci + cj * n) break;
-            const nb = [];
-            if (i < n - 1 && !Wt.east[i][j]) nb.push(c + 1);
-            if (i > 0 && !Wt.east[i - 1][j]) nb.push(c - 1);
-            if (j < n - 1 && !Wt.south[i][j]) nb.push(c + n);
-            if (j > 0 && !Wt.south[i][j - 1]) nb.push(c - n);
-            for (const d of nb) if (prev[d] < 0) { prev[d] = c; q.push(d); }
-        }
-        const nx = prev[ci + cj * n];
-        b.mzNext = nx < 0 ? null : { x: ox + ((nx % n) + 0.5) * cs, y: oy + (Math.floor(nx / n) + 0.5) * cs };
-        b.mzHere = { x: ox + (ci + 0.5) * cs, y: oy + (cj + 0.5) * cs };
-    }
-    const nx2 = b.mzNext, here = b.mzHere;
-    if (!nx2) return { x: gx, y: gy };
-    // (line up with the doorway first, so nobody snags on the end of a wall cutting the corner)
-    const ax = nx2.x - here.x, ay = nx2.y - here.y, al = Math.hypot(ax, ay) || 1;
-    const off = Math.abs((b.x - here.x) * ay - (b.y - here.y) * ax) / al;
-    return off > cs * 0.2 ? here : nx2;
-}
-// A carved symbol: spiral, eye, sun, snake, triangle, hand or moon
-function drawGlyph(x, y, kind, rot, s, col) {
-    ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-    ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-    ctx.beginPath();
-    switch (kind) {
-        case 0: for (let t = 0; t < 12; t++) { const a = t * 0.6, r = t * s / 12; ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r); } break;
-        case 1: ctx.ellipse(0, 0, s, s * 0.5, 0, 0, TAU); ctx.moveTo(s * 0.3, 0); ctx.arc(0, 0, s * 0.3, 0, TAU); break;
-        case 2: ctx.arc(0, 0, s * 0.45, 0, TAU); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; ctx.moveTo(Math.cos(a) * s * 0.6, Math.sin(a) * s * 0.6); ctx.lineTo(Math.cos(a) * s, Math.sin(a) * s); } break;
-        case 3: ctx.moveTo(-s, 0); for (let k = 0; k <= 8; k++) ctx.lineTo(-s + k * s / 4, Math.sin(k * 1.4) * s * 0.4); break;
-        case 4: ctx.moveTo(0, -s); ctx.lineTo(s * 0.9, s * 0.7); ctx.lineTo(-s * 0.9, s * 0.7); ctx.closePath(); ctx.moveTo(0, -s * 0.2); ctx.arc(0, 0, s * 0.2, -Math.PI / 2, Math.PI * 1.5); break;
-        case 5: ctx.moveTo(-s * 0.5, s); ctx.lineTo(-s * 0.5, -s * 0.2); for (let k = 0; k < 4; k++) { ctx.moveTo(-s * 0.5 + k * s * 0.33, -s * 0.2); ctx.lineTo(-s * 0.5 + k * s * 0.33, -s); } ctx.moveTo(-s * 0.5, s); ctx.lineTo(s * 0.5, s); ctx.lineTo(s * 0.5, -s * 0.2); break;
-        default: ctx.arc(0, 0, s * 0.8, 0.6, TAU - 0.6); ctx.arc(s * 0.35, 0, s * 0.55, TAU - 0.9, 0.9, true); break;
-    }
-    ctx.stroke(); ctx.restore();
-}
-// Drawing: the jungle floor, the temple's stone floor, and every trap and secret
-// The temple's ground never changes (jungle, paths, stone floor, carved symbols), so it's painted
-// once into tiles that get reused every frame, instead of drawing thousands of symbols each time
-const TT = { size: 512, scale: 0.5, keep: 48 };
-function templeGrids() {
-    const Wt = G.world.temple;
-    if (Wt.sGrid) return;
-    const { ox, oy, size } = Wt;
-    Wt.sGrid = new Grid(256, 0);
-    for (const g2 of Wt.glyphs) Wt.sGrid.insert(g2);
-    Wt.tgrid = new Grid(256, 0); Wt.blades = [];
-    for (const t of Wt.traps) if (t.kind === 'blade') Wt.blades.push(t); else Wt.tgrid.insert(t);
-}
-function bakeTempleTile(tx, ty) {
-    const Wt = G.world.temple, W = TEMPLE.W, S = TT.size, [c, g] = makeCanvas(S * TT.scale, S * TT.scale);
-    g.scale(TT.scale, TT.scale); g.translate(-tx * S, -ty * S);
-    const L = tx * S, T = ty * S, R = L + S, B = T + S, prev = ctx;
-    ctx = g;
-    try {
-    ctx.fillStyle = SPR.grass; ctx.fillRect(L, T, S, S);
-    G.world.decorGrid.query((L + R) / 2, (T + B) / 2, Math.hypot(R - L, B - T) / 2 + 200, d => { const s = 128 * d.s; ctx.drawImage(SPR.patches[d.spr], d.x - s, d.y - s, s * 2, s * 2); });
-    ctx.fillStyle = 'rgba(10,40,10,0.28)'; ctx.fillRect(L, T, R - L, B - T);
-    // dirt paths
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (const [wd, col] of [[110, '#6e5536'], [90, '#86683f']]) { ctx.strokeStyle = col; ctx.lineWidth = wd; for (const pts of Wt.paths) { ctx.beginPath(); for (const p of pts) ctx.lineTo(p.x, p.y); ctx.stroke(); } }
-    // the temple floor: big sandstone slabs, gold in the altar chamber
-    const { ox, oy, size, cs } = Wt;
-    ctx.fillStyle = '#8f7b57'; ctx.fillRect(ox - 20, oy - 20, size + 40, size + 40);
-    ctx.fillStyle = '#9d8862'; ctx.fillRect(ox, oy, size, size);
-    ctx.strokeStyle = 'rgba(60,48,30,0.35)'; ctx.lineWidth = 2;
-    const x0 = Math.max(ox, Math.floor((L - ox) / 115) * 115 + ox), y0 = Math.max(oy, Math.floor((T - oy) / 115) * 115 + oy);
-    ctx.beginPath();
-    for (let x = x0; x < Math.min(R, ox + size); x += 115) { ctx.moveTo(x, Math.max(T, oy)); ctx.lineTo(x, Math.min(B, oy + size)); }
-    for (let y = y0; y < Math.min(B, oy + size); y += 115) { ctx.moveTo(Math.max(L, ox), y); ctx.lineTo(Math.min(R, ox + size), y); }
-    ctx.stroke();
-    const m = (Wt.n - 1) / 2, cx0 = ox + (m - 1) * cs, cy0 = oy + (m - 1) * cs;
-    ctx.fillStyle = 'rgba(220,180,80,0.25)'; ctx.fillRect(cx0, cy0, cs * 3, cs * 3);
-    ctx.strokeStyle = 'rgba(255,209,102,0.35)'; ctx.lineWidth = 6; ctx.strokeRect(cx0 + 30, cy0 + 30, cs * 3 - 60, cs * 3 - 60);
-    // carved symbols
-    Wt.sGrid.query((L + R) / 2, (T + B) / 2, S / 2 + 230, o => drawGlyph(o.x, o.y, o.glyph, o.rot, o.s, 'rgba(58,44,26,0.45)'));
-    const a = Wt.altar;
-    ctx.fillStyle = '#6e5a3a'; ctx.fillRect(a.x - 56, a.y - 56, 112, 112); ctx.fillStyle = '#8a7450'; ctx.fillRect(a.x - 44, a.y - 44, 88, 88);
-    } finally { ctx = prev; }
-    return c;
-}
-function drawTempleGround(L, T, R, B) {
-    const Wt = G.world.temple, W = TEMPLE.W, now = performance.now() / 1000;
-    templeGrids();
-    const S = TT.size, tiles = Wt.tiles || (Wt.tiles = new Map());
-    for (let tx = Math.max(0, Math.floor(L / S)); tx <= Math.min(Math.floor(W / S), Math.floor(R / S)); tx++) {
-        for (let ty = Math.max(0, Math.floor(T / S)); ty <= Math.min(Math.floor(W / S), Math.floor(B / S)); ty++) {
-            const key = tx * 4096 + ty;
-            let c = tiles.get(key);
-            if (c) tiles.delete(key); else c = bakeTempleTile(tx, ty);
-            tiles.set(key, c);
-            ctx.drawImage(c, tx * S, ty * S, S, S);
-        }
-    }
-    // (and get one tile just off screen ready each frame, so walking along never has to paint several at once)
-    const tx0 = Math.floor(L / S) - 1, tx1 = Math.floor(R / S) + 1, ty0 = Math.floor(T / S) - 1, ty1 = Math.floor(B / S) + 1;
-    ahead: for (let tx = Math.max(0, tx0); tx <= Math.min(Math.floor(W / S), tx1); tx++) for (let ty = Math.max(0, ty0); ty <= Math.min(Math.floor(W / S), ty1); ty++) {
-        const key = tx * 4096 + ty;
-        if (!tiles.has(key)) { tiles.set(key, bakeTempleTile(tx, ty)); break ahead; }
-    }
-    while (tiles.size > TT.keep) tiles.delete(tiles.keys().next().value);
-    const { ox, oy, size } = Wt;
-    // switches look like every other symbol, until you're standing right by one
-    const pl = G.player;
-    for (const w of Wt.switches) if (inView(w.x, w.y, 40)) { const close = pl && Math.hypot(pl.x - w.x, pl.y - w.y) < 30 && !w.wall.open; drawGlyph(w.x, w.y, w.glyph, w.rot, 18, close ? `rgba(255,209,102,${0.6 + Math.sin(now * 6) * 0.3})` : 'rgba(58,44,26,0.5)'); }
-    // camps
-    for (const t of [0, 1]) {
-        const c = Wt.camps[t], col = t ? '255,75,75' : '61,139,255';
-        if (!inView(c.x, c.y, TEMPLE.safeR + 40)) continue;
-        ctx.fillStyle = `rgba(${col},0.14)`; ctx.beginPath(); ctx.arc(c.x, c.y, TEMPLE.safeR, 0, TAU); ctx.fill();
-        ctx.strokeStyle = `rgba(${col},${0.55 + Math.sin(now * 3) * 0.2})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.arc(c.x, c.y, TEMPLE.safeR, 0, TAU); ctx.stroke();
-        ctx.fillStyle = '#5a3a1e'; ctx.fillRect(c.x - 3, c.y - 60, 6, 60);
-        ctx.fillStyle = t ? TEMPLE.red : TEMPLE.blue; ctx.beginPath(); ctx.moveTo(c.x + 3, c.y - 60); ctx.lineTo(c.x + 40, c.y - 48); ctx.lineTo(c.x + 3, c.y - 36); ctx.closePath(); ctx.fill();
-        ctx.font = '800 22px Rajdhani, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = `rgba(${col},0.8)`; ctx.fillText(t ? 'RED CAMP' : 'BLUE CAMP', c.x, c.y + 40);
-    }
-    const nowMs = G.time, me = G.player;
-    // how well you can make a hidden thing out: nothing from afar, faintly as you get close
-    const seeK = (x, y, R) => me && !me.dead ? clamp(1 - Math.hypot(me.x - x, me.y - y) / R, 0, 1) : 0;
-    const vis = []; Wt.tgrid.query((L + R) / 2, (T + B) / 2, Math.hypot(R - L, B - T) / 2 + 200, t => vis.push(t));
-    for (const t of vis) {
-        if (!inView(t.x, t.y, 200)) continue;
-        switch (t.kind) {
-            case 'pit':
-                if (t.state === 'open') { ctx.fillStyle = '#0d0a07'; ctx.fillRect(t.x - t.s, t.y - t.s, t.s * 2, t.s * 2); ctx.fillStyle = 'rgba(60,45,25,0.8)'; ctx.fillRect(t.x - t.s, t.y - t.s, t.s * 2, 8); }
-                else {
-                    const k = t.state === 'cracking' ? 1 : seeK(t.x, t.y, 110) * 0.35;
-                    if (k <= 0) break;
-                    ctx.strokeStyle = `rgba(30,20,10,${k * 0.9})`; ctx.lineWidth = t.state === 'cracking' ? 3 : 1.3;
-                    ctx.beginPath(); ctx.moveTo(t.x - t.s * 0.7, t.y - t.s * 0.2); ctx.lineTo(t.x - 6, t.y + 4); ctx.lineTo(t.x + t.s * 0.6, t.y - t.s * 0.5); ctx.moveTo(t.x - 6, t.y + 4); ctx.lineTo(t.x + 10, t.y + t.s * 0.6); ctx.moveTo(t.x - 6, t.y + 4); ctx.lineTo(t.x - t.s * 0.4, t.y + t.s * 0.7); ctx.stroke();
-                }
-                break;
-            case 'darts': {
-                // (just tiny holes in the wall, if you look closely)
-                const k = seeK(t.ex, t.ey, 130);
-                if (k > 0) { ctx.fillStyle = `rgba(30,24,16,${0.7 * k})`; for (let q = -2; q <= 2; q++) { ctx.beginPath(); ctx.arc(t.ex + -t.dy * q * 26, t.ey + t.dx * q * 26, 3, 0, TAU); ctx.fill(); } }
-                break;
-            }
-            case 'boulder': break;
-            case 'mine': {
-                // (a faint bump in the floor, only seen close up; a red blink once it's clicked)
-                if (nowMs < t.rearm) { ctx.fillStyle = 'rgba(20,14,8,0.35)'; ctx.beginPath(); ctx.arc(t.x, t.y, 22, 0, TAU); ctx.fill(); break; }
-                if (t.fuse) { ctx.fillStyle = Math.floor(nowMs / 60) % 2 ? '#ff2a1a' : '#5a1a10'; ctx.beginPath(); ctx.arc(t.x, t.y, 9, 0, TAU); ctx.fill(); break; }
-                const k = seeK(t.x, t.y, 95);
-                if (k > 0) { ctx.strokeStyle = `rgba(40,32,22,${0.6 * k})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(t.x, t.y, 10, 0, TAU); ctx.stroke(); ctx.fillStyle = `rgba(90,80,70,${0.5 * k})`; ctx.beginPath(); ctx.arc(t.x, t.y, 3, 0, TAU); ctx.fill(); }
-                break;
-            }
-            case 'ambush': {
-                if (t.up) break;
-                const k = seeK(t.x, t.y, 160), o = t.box;
-                if (k > 0) { ctx.strokeStyle = `rgba(30,22,12,${0.55 * k})`; ctx.lineWidth = 2; ctx.strokeRect(o.x - o.hw, o.y - o.hh, o.hw * 2, o.hh * 2); }
-                break;
-            }
-            case 'vents':
-                for (let a = 0; a < 3; a++) for (let b2 = -1; b2 <= 1; b2++) {
-                    const vx = t.x + (t.rows ? b2 : a - 1) * 60, vy = t.y + (t.rows ? a - 1 : b2) * 60, hot = a !== t.safe && !t.warn, glow = t.warn && a !== (Math.floor((nowMs + t.ph) / 700) + 1) % 3;
-                    ctx.fillStyle = '#2a2118'; ctx.fillRect(vx - 14, vy - 14, 28, 28);
-                    ctx.strokeStyle = hot ? '#ff8a3d' : glow ? '#a0522d' : '#4a3a28'; ctx.lineWidth = 2;
-                    ctx.beginPath(); for (let q = -8; q <= 8; q += 8) { ctx.moveTo(vx - 10, vy + q); ctx.lineTo(vx + 10, vy + q); } ctx.stroke();
-                }
-                break;
-            case 'ceiling':
-                if (t.st === 1) {
-                    const k = clamp((nowMs - t.t) / 1000, 0, 1);
-                    ctx.fillStyle = `rgba(0,0,0,${0.15 + k * 0.5})`; ctx.fillRect(t.x - t.s, t.y - t.s, t.s * 2, t.s * 2);
-                    if (Math.random() < 0.4) G.particles.push({ type: 'smoke', x: t.x + rand(-t.s, t.s), y: t.y + rand(-t.s, t.s), vx: 0, vy: 0, life: 0.5, max: 0.5, size: rand(3, 6), color: '190,170,130' });
-                } else if (t.st === 2) {
-                    ctx.fillStyle = '#6b5f4c';
-                    for (let q = 0; q < 14; q++) { const rx = t.x + Math.sin(q * 5.1 + t.x) * t.s * 0.8, ry = t.y + Math.cos(q * 3.7 + t.y) * t.s * 0.8; ctx.beginPath(); ctx.arc(rx, ry, 10 + (q % 4) * 5, 0, TAU); ctx.fill(); }
-                } else { const k = seeK(t.x, t.y, 130) * 0.4; if (k > 0) { ctx.strokeStyle = `rgba(30,20,10,${k})`; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(t.x - 40, t.y - 30); ctx.lineTo(t.x, t.y); ctx.lineTo(t.x + 35, t.y - 10); ctx.moveTo(t.x, t.y); ctx.lineTo(t.x + 8, t.y + 40); ctx.stroke(); } }
-                break;
-            case 'saw':
-                ctx.strokeStyle = '#1e1810'; ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(t.x - t.uy * t.h, t.y - t.ux * t.h); ctx.lineTo(t.x + t.uy * t.h, t.y + t.ux * t.h); ctx.stroke();
-                break;
-            case 'flood':
-                drawGlyph(t.drain.x, t.drain.y, t.drain.glyph, t.drain.rot, 16, me && Math.hypot(me.x - t.drain.x, me.y - t.drain.y) < 34 && t.st ? 'rgba(126,200,255,0.9)' : 'rgba(58,44,26,0.5)');
-                if (t.lvl > 0) { ctx.fillStyle = `rgba(40,110,190,${0.55 * t.lvl})`; ctx.fillRect(t.x - t.s, t.y - t.s, t.s * 2, t.s * 2); ctx.strokeStyle = `rgba(200,235,255,${0.4 * t.lvl})`; ctx.lineWidth = 2; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(t.x + Math.sin(now + k * 2) * 40, t.y + Math.cos(now * 0.7 + k) * 40, 10 + ((now * 20 + k * 15) % 30), 0, TAU); ctx.stroke(); } }
-                break;
-            case 'web': {
-                if (t.burnt) { ctx.fillStyle = 'rgba(30,20,10,0.35)'; ctx.beginPath(); ctx.arc(t.x, t.y, t.r * 0.8, 0, TAU); ctx.fill(); break; }
-                ctx.strokeStyle = 'rgba(240,240,235,0.55)'; ctx.lineWidth = 1.5;
-                ctx.beginPath(); for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; ctx.moveTo(t.x, t.y); ctx.lineTo(t.x + Math.cos(a) * t.r, t.y + Math.sin(a) * t.r); } ctx.stroke();
-                for (let rr = t.r * 0.25; rr < t.r; rr += t.r * 0.22) { ctx.beginPath(); for (let k = 0; k <= 8; k++) { const a = k / 8 * TAU; ctx.lineTo(t.x + Math.cos(a) * rr, t.y + Math.sin(a) * rr); } ctx.stroke(); }
-                ctx.fillStyle = '#1a1a1a'; ctx.beginPath(); ctx.arc(t.x + t.r * 0.3, t.y - t.r * 0.2, 7, 0, TAU); ctx.fill();
-                break;
-            }
-        }
-    }
-    // Hidden tunnels: inside the temple just another carved symbol; out in the jungle a mossy flat stone
-    for (const ps of Wt.passages) for (const h of [ps.a, ps.b]) {
-        if (!inView(h.x, h.y, 60)) continue;
-        const close = pl && Math.hypot(pl.x - h.x, pl.y - h.y) < 34;
-        const inT = h.x > ox && h.x < ox + size && h.y > oy && h.y < oy + size;
-        if (!inT) { ctx.fillStyle = '#6f6a58'; ctx.beginPath(); ctx.ellipse(h.x, h.y, 30, 24, 0.3, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(70,110,50,0.7)'; ctx.beginPath(); ctx.ellipse(h.x - 8, h.y - 4, 16, 10, 0.5, 0, TAU); ctx.fill(); }
-        drawGlyph(h.x, h.y, h.glyph || 0, h.rot || 0, 16, close ? `rgba(126,249,255,${0.5 + Math.sin(now * 5) * 0.3})` : inT ? 'rgba(58,44,26,0.5)' : 'rgba(50,46,36,0.5)');
-    }
-    // Buried chests: a faint X in the dirt
-    for (const c of Wt.chests) {
-        if (!c.full || !inView(c.x, c.y, 60)) continue;
-        ctx.strokeStyle = `rgba(110,70,30,${0.12 + seeK(c.x, c.y, 200) * 0.4})`; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(c.x - 16, c.y - 16); ctx.lineTo(c.x + 16, c.y + 16); ctx.moveTo(c.x + 16, c.y - 16); ctx.lineTo(c.x - 16, c.y + 16); ctx.stroke();
-    }
-}
-// Over the walls: cracks on the secret ones (easier to see close up), the swinging axes, boulders and the idol
-function drawTempleProps(now) {
-    const Wt = G.world.temple, T2 = G.temple, p = G.player;
-    for (const o of Wt.secrets) {
-        if (o.open || o.hiddenSecret || !inView(o.x, o.y, 160)) continue;
-        const dd = p ? Math.hypot(p.x - o.x, p.y - o.y) - Math.max(o.hw, o.hh) : 1e9, see = 55;
-        if (dd > see) continue;
-        const near = dd < see * 0.5;
-        ctx.strokeStyle = `rgba(40,28,14,${near ? 0.8 : 0.4})`; ctx.lineWidth = near ? 2.2 : 1.4;
-        const long = o.hw > o.hh, L2 = long ? o.hw : o.hh;
-        ctx.beginPath();
-        for (let k = -1; k <= 1; k++) {
-            const c = k * L2 * 0.5;
-            const x = long ? o.x + c : o.x, y = long ? o.y : o.y + c;
-            ctx.moveTo(x - 6, y - 10); ctx.lineTo(x + 3, y - 2); ctx.lineTo(x - 2, y + 4); ctx.lineTo(x + 6, y + 11);
-        }
-        ctx.stroke();
-    }
-    // Vines on the walls and through the jungle (over the walls, under the people)
-    const camL = G.cam.x - viewW / 2 / G.zoom - 200, camR = G.cam.x + viewW / 2 / G.zoom + 200, camT = G.cam.y - viewH / 2 / G.zoom - 200, camB = G.cam.y + viewH / 2 / G.zoom + 200;
-    // Walls about to move: dust trickling off them and a dark red edge
-    if (T2 && T2.next) for (const o of T2.next) {
-        if (!inView(o.x, o.y, 120)) continue;
-        if (o.up) { ctx.strokeStyle = `rgba(140,30,20,${0.5 + Math.sin(now * 12) * 0.3})`; ctx.lineWidth = 3; ctx.strokeRect(o.x - o.hw, o.y - o.hh, o.hw * 2, o.hh * 2); }
-        else { ctx.fillStyle = `rgba(140,30,20,${0.18 + Math.sin(now * 12) * 0.1})`; ctx.fillRect(o.x - o.hw, o.y - o.hh, o.hw * 2, o.hh * 2); }
-        if (Math.random() < 0.3) G.particles.push({ type: 'smoke', x: o.x + rand(-o.hw, o.hw), y: o.y + rand(-o.hh, o.hh), vx: 0, vy: 0, life: 0.6, max: 0.6, size: rand(4, 8), color: '190,170,130' });
-    }
-    const vis = []; Wt.tgrid.query(G.cam.x, G.cam.y, Math.max(camR - camL, camB - camT) / 2 + 300, t => vis.push(t)); vis.push(...Wt.blades);
-    for (const t of vis) {
-        if (t.kind !== 'axe' || !inView(t.x, t.y, 200)) continue;
-        const sw = Math.sin(G.time / 420 + t.ph), hx = t.x + t.ax * sw * t.len, hy = t.y + t.ay * sw * t.len;
-        // the chain from the ceiling beam, and the blade
-        const px = t.x, py = t.y;
-        ctx.strokeStyle = 'rgba(40,36,30,0.6)'; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(t.x - t.ay * t.len * 1.1, t.y - t.ax * t.len * 1.1); ctx.lineTo(t.x + t.ay * t.len * 1.1, t.y + t.ax * t.len * 1.1); ctx.stroke();
-        ctx.strokeStyle = '#3a342c'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(hx, hy); ctx.stroke();
-        ctx.save(); ctx.translate(hx, hy); ctx.rotate(Math.atan2(t.ay, t.ax) + Math.PI / 2);
-        ctx.fillStyle = '#c9ced6'; ctx.beginPath(); ctx.moveTo(-26, -6); ctx.quadraticCurveTo(0, -30, 26, -6); ctx.lineTo(20, 8); ctx.lineTo(-20, 8); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#7a808a'; ctx.fillRect(-20, 4, 40, 6);
-        ctx.restore();
-    }
-    for (const t of vis) {
-        if (!inView(t.x, t.y, 260)) continue;
-        switch (t.kind) {
-            case 'blade': {
-                const w = TEMPLE.cs / 2 - TEMPLE.T / 2;
-                ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(Math.atan2(t.uy, t.ux));
-                ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(-2, -w + 6, 10, w * 2);
-                ctx.fillStyle = '#c9ced6'; ctx.beginPath(); ctx.moveTo(-4, -w); ctx.lineTo(6 * t.dir, -w); ctx.lineTo(12 * t.dir, 0); ctx.lineTo(6 * t.dir, w); ctx.lineTo(-4, w); ctx.closePath(); ctx.fill();
-                ctx.fillStyle = '#7a808a'; ctx.fillRect(-6, -w, 4, w * 2);
-                ctx.restore();
-                break;
-            }
-            case 'bladewall': {
-                // two banks of blades sliding out of the side walls to meet in the middle
-                ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(Math.atan2(t.uy, t.ux));
-                const L2 = t.h * t.p;
-                ctx.fillStyle = '#1e1810'; ctx.fillRect(-5, -t.h, 10, t.h * 2);
-                if (L2 > 1) for (const sd of [-1, 1]) {
-                    const y0 = sd * t.h, y1 = sd * (t.h - L2);
-                    ctx.fillStyle = '#c9ced6'; ctx.beginPath(); ctx.moveTo(-4, y0);
-                    for (let q = 0; q <= 6; q++) { const yy = lerp(y0, y1, q / 6); ctx.lineTo(q % 2 ? 9 : -9, yy); }
-                    ctx.lineTo(4, y0); ctx.closePath(); ctx.fill();
-                    ctx.fillStyle = '#7a808a'; ctx.fillRect(-2, Math.min(y0, y1), 4, Math.abs(y1 - y0));
-                }
-                ctx.restore();
-                break;
-            }
-            case 'saw': {
-                ctx.save(); ctx.translate(t.sx, t.sy); ctx.rotate(G.time / 40);
-                ctx.fillStyle = '#c9ced6'; ctx.beginPath();
-                for (let q = 0; q < 16; q++) { const a = q / 16 * TAU; ctx.lineTo(Math.cos(a) * 28, Math.sin(a) * 28); ctx.lineTo(Math.cos(a + 0.2) * 21, Math.sin(a + 0.2) * 21); }
-                ctx.closePath(); ctx.fill();
-                ctx.fillStyle = '#7a808a'; ctx.beginPath(); ctx.arc(0, 0, 8, 0, TAU); ctx.fill();
-                ctx.restore();
-                break;
-            }
-            case 'crush':
-                if (t.p > 0) {
-                    const h = TEMPLE.cs / 2 - TEMPLE.T / 2, L2 = h * t.p;
-                    ctx.fillStyle = '#5f4e31'; ctx.strokeStyle = '#3a2e1c'; ctx.lineWidth = 3;
-                    if (t.vert) { ctx.fillRect(t.x - h, t.y - h, h * 2, L2); ctx.fillRect(t.x - h, t.y + h - L2, h * 2, L2); ctx.strokeRect(t.x - h, t.y - h, h * 2, L2); ctx.strokeRect(t.x - h, t.y + h - L2, h * 2, L2); }
-                    else { ctx.fillRect(t.x - h, t.y - h, L2, h * 2); ctx.fillRect(t.x + h - L2, t.y - h, L2, h * 2); ctx.strokeRect(t.x - h, t.y - h, L2, h * 2); ctx.strokeRect(t.x + h - L2, t.y - h, L2, h * 2); }
-                }
-                break;
-            case 'mace':
-                if (t.hx === undefined) break;
-                ctx.strokeStyle = '#3a342c'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(t.x, t.y); ctx.lineTo(t.hx, t.hy); ctx.stroke();
-                ctx.fillStyle = '#9aa0a8'; for (let k = 0; k < 8; k++) { const a = k / 8 * TAU; ctx.beginPath(); ctx.moveTo(t.hx + Math.cos(a) * 22, t.hy + Math.sin(a) * 22); ctx.lineTo(t.hx + Math.cos(a + 0.4) * 12, t.hy + Math.sin(a + 0.4) * 12); ctx.lineTo(t.hx + Math.cos(a - 0.4) * 12, t.hy + Math.sin(a - 0.4) * 12); ctx.closePath(); ctx.fill(); }
-                ctx.fillStyle = '#4a4d55'; ctx.beginPath(); ctx.arc(t.hx, t.hy, 14, 0, TAU); ctx.fill();
-                break;
-            case 'fire': case 'archer': {
-                // a carved stone head (the fire statue's mouth glows when it's about to breathe)
-                ctx.save(); ctx.translate(t.x, t.y); ctx.rotate(t.a);
-                ctx.fillStyle = '#8a7a5c'; ctx.beginPath(); ctx.arc(0, 0, 17, 0, TAU); ctx.fill();
-                ctx.fillStyle = '#5f523c'; ctx.fillRect(4, -8, 6, 4); ctx.fillRect(4, 4, 6, 4);
-                if (t.kind === 'fire') { ctx.fillStyle = G.time < t.active || G.time > t.ready - 400 && G.time < t.ready ? '#ffb347' : '#2a2118'; ctx.fillRect(11, -4, 6, 8); }
-                else { ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(16, 0, 12, -1.1, 1.1); ctx.stroke(); ctx.fillStyle = '#c9ced6'; ctx.fillRect(14, -1, 14, 2); }
-                ctx.restore();
-                break;
-            }
-            case 'scorpions':
-                for (const s2 of t.bugs) {
-                    if (s2.dead || !inView(s2.x, s2.y, 20)) continue;
-                    ctx.save(); ctx.translate(s2.x, s2.y); ctx.rotate(s2.a);
-                    ctx.strokeStyle = '#3a1e10'; ctx.lineWidth = 1.5;
-                    for (const sy of [-1, 1]) for (let k = 0; k < 3; k++) { ctx.beginPath(); ctx.moveTo(-2 + k * 3, 0); ctx.lineTo(-4 + k * 3, sy * (7 + Math.sin(now * 20 + k) * 1.5)); ctx.stroke(); }
-                    ctx.fillStyle = '#5a2e18'; ctx.beginPath(); ctx.ellipse(0, 0, 7, 4, 0, 0, TAU); ctx.fill();
-                    ctx.strokeStyle = '#5a2e18'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.quadraticCurveTo(-14, 0, -11, -7); ctx.stroke();
-                    ctx.fillStyle = '#5a2e18'; ctx.beginPath(); ctx.arc(8, -4, 2.5, 0, TAU); ctx.arc(8, 4, 2.5, 0, TAU); ctx.fill();
-                    ctx.restore();
-                }
-                break;
-        }
-    }
-    for (const b of T2 ? T2.boulders : []) {
-        if (!inView(b.x, b.y, 140)) continue;
-        if (b.log) {
-            // a spiked log rolling down the corridor
-            ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(Math.atan2(b.uy, b.ux));
-            ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(-14, -b.w + 10, 32, b.w * 2);
-            ctx.fillStyle = '#6a4424'; ctx.fillRect(-18, -b.w, 36, b.w * 2);
-            ctx.strokeStyle = '#4a2e18'; ctx.lineWidth = 3; for (let k = -b.w + 10; k < b.w; k += 16) { const o = Math.sin(b.spin + k) * 6; ctx.beginPath(); ctx.moveTo(-18, k + o); ctx.lineTo(18, k + o); ctx.stroke(); }
-            ctx.fillStyle = '#c9ced6'; for (let k = -b.w + 8; k < b.w; k += 20) { const o = (Math.sin(b.spin * 2 + k) > 0 ? 1 : -1); ctx.beginPath(); ctx.moveTo(o * 18, k - 5); ctx.lineTo(o * 30, k); ctx.lineTo(o * 18, k + 5); ctx.closePath(); ctx.fill(); }
-            ctx.restore();
-            continue;
-        }
-        ctx.save(); ctx.translate(b.x, b.y);
-        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(8, 12, b.r, b.r * 0.85, 0, 0, TAU); ctx.fill();
-        ctx.rotate(b.spin);
-        ctx.fillStyle = '#7d7468'; ctx.beginPath(); ctx.arc(0, 0, b.r, 0, TAU); ctx.fill();
-        ctx.fillStyle = '#958b7d'; ctx.beginPath(); ctx.arc(-10, -10, b.r * 0.5, 0, TAU); ctx.fill();
-        ctx.strokeStyle = '#5a5248'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-b.r * 0.6, 0); ctx.lineTo(b.r * 0.5, b.r * 0.3); ctx.stroke();
-        ctx.restore();
-    }
-    if (!T2) return;
-    const I = T2.idol;
-    if (!I.carrier || inView(I.x, I.y, 80)) {
-        const x = I.x, y = I.y - (I.carrier ? 30 : 0), bob = Math.sin(now * 3) * 3;
-        ctx.save(); ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = `rgba(255,200,80,${0.25 + Math.sin(now * 4) * 0.1})`; ctx.beginPath(); ctx.arc(x, y + bob, 46, 0, TAU); ctx.fill();
-        ctx.restore();
-        ctx.save(); ctx.translate(x, y + bob);
-        ctx.fillStyle = '#b8860b'; ctx.beginPath(); ctx.moveTo(-14, 16); ctx.lineTo(14, 16); ctx.lineTo(10, -4); ctx.lineTo(-10, -4); ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(0, -10, 12, 0, TAU); ctx.fill();
-        ctx.fillStyle = '#e0a82e'; ctx.fillRect(-12, -2, 24, 6);
-        ctx.fillStyle = '#3ecf6e'; ctx.beginPath(); ctx.arc(-4, -11, 2.5, 0, TAU); ctx.arc(4, -11, 2.5, 0, TAU); ctx.fill();
-        ctx.restore();
-    }
-}
-function drawTempleOverlay() {
-    const T2 = G.temple, p = G.player;
-    if (!T2 || G.mode !== 'playing' || !p) return;
-    const I = T2.idol;
-    // An arrow to the idol (or home, when you've got it)
-    const tgt = I.carrier === p ? templeCamp(p.team) : I, col = I.carrier === p ? (p.team ? TEMPLE.red : TEMPLE.blue) : '#ffd166';
-    const sx = (tgt.x - G.cam.x) * G.zoom + viewW / 2, sy = (tgt.y - G.cam.y) * G.zoom + viewH / 2;
-    if (!p.dead && (sx < 0 || sy < 0 || sx > viewW || sy > viewH)) {
-        const a = Math.atan2(sy - viewH / 2, sx - viewW / 2), R = Math.min(viewW, viewH) / 2 - 50, ax = viewW / 2 + Math.cos(a) * R, ay = viewH / 2 + Math.sin(a) * R;
-        ctx.save(); ctx.translate(ax, ay); ctx.rotate(a); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(18, 0); ctx.lineTo(-10, -13); ctx.lineTo(-4, 0); ctx.lineTo(-10, 13); ctx.closePath(); ctx.fill(); ctx.restore();
-        ctx.font = '700 13px Rajdhani, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff7ec';
-        ctx.fillText(`${I.carrier === p ? 'CAMP' : 'IDOL'} ${Math.round(Math.hypot(tgt.x - p.x, tgt.y - p.y) / 10)}m`, ax - Math.cos(a) * 30, ay - Math.sin(a) * 30);
-    }
-    if (p.dead) {
-        const q = T2.queue.find(q => q.f === p);
-        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = 'rgba(10,6,20,0.45)'; ctx.fillRect(0, viewH * 0.36, viewW, viewH * 0.18);
-        ctx.font = '900 46px "Black Ops One", sans-serif'; ctx.fillStyle = '#ffd166';
-        ctx.fillText(`RESPAWNING IN ${q ? Math.max(1, Math.ceil((q.at - G.time) / 1000)) : ''}`, viewW / 2, viewH * 0.43);
-        ctx.font = '600 19px Rajdhani, sans-serif'; ctx.fillStyle = '#fff7ec';
-        ctx.fillText('You come back at your camp', viewW / 2, viewH * 0.5);
-        ctx.restore();
-    }
-}
-function templeStatus(p) {
-    const T2 = G.temple, I = T2.idol, left = fmtTime(Math.max(0, (T2.endAt - G.time) / 1000));
-    const where = I.carrier ? (I.carrier === p ? 'You have the idol! Get home' : I.carrier.team === p.team ? `${I.carrier.name} has the idol` : `${I.carrier.name} stole the idol`) : I.home ? 'The idol is on the altar' : 'The idol was dropped';
-    return `${where} · ${T2.overtime ? 'OVERTIME' : left}`;
-}
-
-// ---------- The Concrete Arena (a map for Mech Arena) ----------
-// A walled concrete stadium: painted lane markings and a big centre circle on the floor, giant pillars nothing can knock
-// down, shipping containers, concrete barriers and bunkers that a mech can smash through, and stands all round
-const CONCRETE = { R: 3550 };
-function generateConcrete() {
-    const W = CONFIG.WORLD_SIZE, c = W / 2, R = CONCRETE.R, grid = new Grid(256, 90), obstacles = [], lootSpots = [];
-    const addBox = o => { obstacles.push(o); grid.insertBox(o); return o; };
-    const inside = (x, y, m) => Math.hypot(x - c, y - c) < R - m;
-    const clear = (x, y, r) => inside(x, y, 200) && !blockedAt(grid, x, y, r) && Math.abs(Math.abs(x - c) - 2650) + Math.abs(y - c) > 520;
-    // The outer wall: thick concrete blocks all the way round
-    for (let a = 0; a < TAU; a += 0.035) addBox({ type: 'wall', x: c + Math.cos(a) * (R + 30), y: c + Math.sin(a) * (R + 30), hw: 70, hh: 70, color: '#6f737a', baked: true });
-    // Giant pillars in two rings (these never come down)
-    for (const [n, r] of [[6, 1150], [10, 2300]]) for (let k = 0; k < n; k++) { const a = k / n * TAU + (r > 2000 ? 0.3 : 0), x = c + Math.cos(a) * r, y = c + Math.sin(a) * r; if (Math.abs(Math.abs(x - c) - 2650) + Math.abs(y - c) > 500) addBox({ type: 'wall', x, y, hw: 62, hh: 62, color: '#8a8e95', baked: true, pillar: true }); }
-    // Shipping containers, alone and stacked in rows
-    const box = ['#c0583f', '#3f7a9c', '#d9a23a', '#5a7a46', '#8a4a8a'];
-    for (let i = 0, made = 0; i < 400 && made < 34; i++) {
-        const x = rand(c - R, c + R), y = rand(c - R, c + R), horiz = Math.random() < 0.5, n = Math.random() < 0.35 ? 2 : 1;
-        if (!clear(x, y, 150)) continue;
-        for (let k = 0; k < n; k++) addBox({ type: 'wall', x: horiz ? x : x + k * 52, y: horiz ? y + k * 52 : y, hw: horiz ? 120 : 24, hh: horiz ? 24 : 120, color: pick(box), container: true });
-        made++;
-    }
-    // Bunkers: a U of thick concrete facing a random way
-    for (let i = 0, made = 0; i < 200 && made < 8; i++) {
-        const x = rand(c - R, c + R), y = rand(c - R, c + R);
-        if (!clear(x, y, 170)) continue;
-        const d = randInt(0, 3), s2 = 95, t = 18;
-        const parts = [[0, -s2, s2, t], [0, s2, s2, t], [-s2, 0, t, s2], [s2, 0, t, s2]].filter((_, k) => k !== d);
-        for (const [ox, oy, hw, hh] of parts) addBox({ type: 'wall', x: x + ox, y: y + oy, hw, hh, color: '#7d8189' });
-        made++;
-    }
-    // Concrete barriers scattered for cover
-    for (let i = 0, made = 0; i < 900 && made < 110; i++) {
-        const x = rand(c - R, c + R), y = rand(c - R, c + R), horiz = Math.random() < 0.5;
-        if (!clear(x, y, 60)) continue;
-        addBox({ type: 'wall', x, y, hw: horiz ? 46 : 12, hh: horiz ? 12 : 46, color: '#a9adb3', barrier: true });
-        made++;
-    }
-    for (let i = 0; i < 120; i++) { const x = rand(c - R, c + R), y = rand(c - R, c + R); if (clear(x, y, 30)) lootSpots.push({ x, y, box: Math.random() < 0.4 }); }
-    // Oil stains and cracks on the floor
-    const stains = [];
-    for (let i = 0; i < 220; i++) { const a = rand(0, TAU), d = Math.sqrt(Math.random()) * (R - 100); stains.push({ x: c + Math.cos(a) * d, y: c + Math.sin(a) * d, r: rand(20, 90), crack: Math.random() < 0.4, rot: rand(0, TAU) }); }
-    const [mm, g] = makeCanvas(200, 200), k = 200 / W;
-    g.fillStyle = '#2a2c31'; g.fillRect(0, 0, 200, 200);
-    g.fillStyle = '#8e9299'; g.beginPath(); g.arc(c * k, c * k, R * k, 0, TAU); g.fill();
-    for (const o of obstacles) { g.fillStyle = o.container ? o.color : o.baked ? '#4a4d55' : '#62666e'; g.fillRect((o.x - o.hw) * k, (o.y - o.hh) * k, Math.max(1, o.hw * 2 * k), Math.max(1, o.hh * 2 * k)); }
-    return { obstacles, grid, decorGrid: new Grid(512, 900), buildings: [], biomes: [], roads: [], lootSpots, minimap: mm, city: null, stairs: [], floor: null, terrain: 'concrete', concrete: { c, R, stains } };
-}
-function drawConcreteGround(L, T, Rr, B) {
-    const A = G.world.concrete, { c, R } = A, now = performance.now() / 1000;
-    // the stands outside the wall: rows of seats
-    ctx.fillStyle = '#25272c'; ctx.fillRect(L, T, Rr - L, B - T);
-    ctx.strokeStyle = 'rgba(70,74,82,0.6)'; ctx.lineWidth = 10;
-    for (let r = R + 160; r < R + 1400; r += 70) { ctx.beginPath(); ctx.arc(c, c, r, 0, TAU); ctx.stroke(); }
-    // the floor
-    ctx.save(); ctx.beginPath(); ctx.arc(c, c, R, 0, TAU); ctx.clip();
-    ctx.fillStyle = '#8e9299'; ctx.fillRect(L, T, Rr - L, B - T);
-    ctx.strokeStyle = 'rgba(60,62,68,0.35)'; ctx.lineWidth = 3;
-    ctx.beginPath();
-    for (let x = Math.floor(L / 240) * 240; x < Rr; x += 240) { ctx.moveTo(x, T); ctx.lineTo(x, B); }
-    for (let y = Math.floor(T / 240) * 240; y < B; y += 240) { ctx.moveTo(L, y); ctx.lineTo(Rr, y); }
-    ctx.stroke();
-    for (const st of A.stains) {
-        if (st.x < L - 100 || st.x > Rr + 100 || st.y < T - 100 || st.y > B + 100) continue;
-        if (st.crack) { ctx.strokeStyle = 'rgba(50,50,54,0.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(st.x, st.y); for (let k = 1; k < 5; k++) ctx.lineTo(st.x + Math.cos(st.rot + k * 0.7) * st.r * k / 4, st.y + Math.sin(st.rot + k * 0.5) * st.r * k / 4); ctx.stroke(); }
-        else { ctx.fillStyle = 'rgba(40,40,46,0.22)'; ctx.beginPath(); ctx.ellipse(st.x, st.y, st.r, st.r * 0.7, st.rot, 0, TAU); ctx.fill(); }
-    }
-    // painted markings: the centre circle, a ring, and the lanes to each hangar
-    ctx.strokeStyle = 'rgba(255,209,102,0.55)'; ctx.lineWidth = 14;
-    ctx.beginPath(); ctx.arc(c, c, 420, 0, TAU); ctx.stroke();
-    ctx.beginPath(); ctx.arc(c, c, 1700, 0, TAU); ctx.stroke();
-    ctx.setLineDash([80, 60]); ctx.beginPath(); ctx.moveTo(c - R, c); ctx.lineTo(c + R, c); ctx.moveTo(c, c - R); ctx.lineTo(c, c + R); ctx.stroke(); ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(c, c, R - 60, 0, TAU); ctx.stroke();
-    ctx.restore();
-    // floodlights on the wall
-    ctx.save(); ctx.globalCompositeOperation = 'lighter';
-    for (let k = 0; k < 8; k++) { const a = k / 8 * TAU + 0.2, x = c + Math.cos(a) * (R + 30), y = c + Math.sin(a) * (R + 30); if (!inView(x, y, 300)) continue; const gr = ctx.createRadialGradient(x, y, 0, x, y, 260); gr.addColorStop(0, `rgba(255,250,220,${0.25 + Math.sin(now * 2 + k) * 0.03})`); gr.addColorStop(1, 'rgba(255,250,220,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, 260, 0, TAU); ctx.fill(); }
-    ctx.restore();
-}
-
-// ---------- Mech Arena ----------
-// Two teams of five, every pilot in a giant walking mech: a fast Striker with jump jets, a Brawler with twin miniguns,
-// or a slow Titan with a heavy gun and rocket pods. When a mech is destroyed its pilot ejects on foot (with a pair of
-// shock pistols). Climb out to repair your mech by standing next to it, steal an empty one, or grab a fresh one from
-// your team's hangar. Pilots who die come back at the hangar. First team to 20 kills wins.
-const MECH = { arena: 3300, players: 10, time: 480000, win: 30, respawn: 5000, protect: 2500, spares: 3, repair: 170, hangarR: 260,
-    classes: { striker: 'mechlight', brawler: 'mech', titan: 'mechheavy' }, blue: '#3d8bff', red: '#ff4b4b' };
-let mechSidePick = 'blue', mechClassPick = 'brawler';
-function mechHangar(t) { const c = CONFIG.WORLD_SIZE / 2; return { x: c + (t ? 1 : -1) * (MECH.arena - 650), y: c }; }
-function makeMech(type, x, y, a, team) {
-    const T = VTYPES[type];
-    const c = { type, x, y, a, speed: 0, hp: T.hp, color: team ? '#8a2a2a' : '#2a4a8a', driver: null, riders: [], dead: false, box: null, braking: false, fireAt: 0, turret: a, team, mechArena: true };
-    parkCar(c);
-    G.world.cars.push(c);
-    return c;
-}
-// A clear spot round the hangar for a mech to stand on
-function hangarSpot(t, pad = 70) {
-    const h = mechHangar(t);
-    for (let i = 0; i < 60; i++) { const a = rand(0, TAU), d = rand(60, MECH.hangarR), x = h.x + Math.cos(a) * d, y = h.y + Math.sin(a) * d; if (!blockedAt(G.world.grid, x, y, pad) && !G.world.cars.some(c => !c.dead && Math.hypot(c.x - x, c.y - y) < 110)) return { x, y }; }
-    return { x: h.x + rand(-100, 100), y: h.y + rand(-100, 100) };
-}
-function setupMech(setup) {
-    G.world.cars = G.world.cars || [];
-    // Clear the ground round each hangar
-    for (const t of [0, 1]) {
-        const h = mechHangar(t), gone = [];
-        G.world.grid.query(h.x, h.y, MECH.hangarR + 120, o => { if (Math.hypot(o.x - h.x, o.y - h.y) < MECH.hangarR + 120 && !o.mazeWall) gone.push(o); });
-        for (const o of gone) { if (o.hw !== undefined) G.world.grid.removeBox(o); else G.world.grid.remove(o); const k = G.world.obstacles.indexOf(o); if (k >= 0) G.world.obstacles.splice(k, 1); }
-    }
-    G.mech = { score: [0, 0], queue: [], endAt: MECH.time, nextSpare: 0 };
-    const all = G.fighters.slice(), p = G.player, others = all.filter(f => f !== p).sort(() => Math.random() - 0.5);
-    const mySide = setup.side === 'red' ? 1 : 0, half = Math.ceil(all.length / 2), blues = new Set();
-    if (p && mySide === 0) blues.add(p);
-    for (const f of others) if (blues.size < (p && mySide === 1 ? Math.floor(all.length / 2) : half)) blues.add(f);
-    for (const f of all) {
-        f.team = blues.has(f) ? 0 : 1;
-        f.color = f.team ? MECH.red : MECH.blue; f.dark = shade(f.color, -0.45); f.light = shade(f.color, 0.35);
-        f.mechClass = f === p ? MECH.classes[setup.mechClass] || 'mech' : pick(Object.values(MECH.classes));
-        mechSpawn(f, true);
-    }
-    for (const t of [0, 1]) for (let i = 0; i < MECH.spares; i++) { const s = hangarSpot(t); makeMech(pick(Object.values(MECH.classes)), s.x, s.y, t ? Math.PI : 0, t); }
-    if (p) { G.cam.x = p.x; G.cam.y = p.y; }
-}
-// A pilot (back) at the hangar, climbing straight into a fresh mech
-function mechSpawn(f, first) {
-    const s = hangarSpot(f.team);
-    f.x = s.x; f.y = s.y; f.vx = f.vy = 0;
-    f.inv = [null, null]; f.slot = 0; f.ammo = {};
-    applyLoot(f, 'Dual Shock', -1); f.ammo['Dual Shock'] = Infinity;
-    f.hp = f.maxHp = CONFIG.MAX_HEALTH; f.items.bandage = 2;
-    f.protectUntil = G.time + MECH.protect;
-    f.tanker = true;  // (bots stay in their mech until it's badly hurt)
-    const m = makeMech(f.mechClass || 'mech', s.x, s.y, f.team ? Math.PI : 0, f.team);
-    f.myMech = m;
-    enterCar(f, m);
-    if (!isHuman(f)) f.driveUntil = Infinity;
-}
-function mechRespawn(f) {
-    const fresh = createFighter(f.x, f.y, { isPlayer: f.isPlayer, name: f.name, color: f.color, team: f.team });
-    Object.assign(f, fresh, { remote: f.remote, kills: f.kills, nextThink: G.time, cook: null, healing: null, car: null, up: null, mechClass: f.mechClass });
-    G.fighters.push(f);
-    G.alive++;
-    mechSpawn(f);
-    if (f.isPlayer) { canvas.classList.remove('dead'); G.timeScale = 1; G.cam.x = f.x; G.cam.y = f.y; showBanner('BACK IN A MECH', false, 'A fresh one from your hangar'); }
-}
-function mechDeath(t, killer) {
-    const M = G.mech;
-    if (killer && killer !== t && killer.team !== undefined && killer.team !== t.team) M.score[killer.team]++;
-    M.queue.push({ f: t, at: G.time + MECH.respawn });
-    if (t.isPlayer && G.mode === 'playing') { G.flash = 0.4; G.flashColor = '255,40,70'; Sound.death(); }
-}
-function updateMech(dt) {
-    const M = G.mech, p = G.player, now = G.time;
-    if (M.queue.length) { const due = M.queue.filter(q => now >= q.at); M.queue = M.queue.filter(q => now < q.at); for (const q of due) mechRespawn(q.f); }
-    // Keep a few spare mechs waiting at each hangar
-    if (now >= M.nextSpare) {
-        M.nextSpare = now + 8000;
-        for (const t of [0, 1]) {
-            const h = mechHangar(t), spare = G.world.cars.filter(c => !c.dead && !c.driver && c.mechArena && Math.hypot(c.x - h.x, c.y - h.y) < MECH.hangarR + 150).length;
-            if (spare < MECH.spares) { const s = hangarSpot(t); makeMech(pick(Object.values(MECH.classes)), s.x, s.y, t ? Math.PI : 0, t); }
-        }
-        G.world.cars = G.world.cars.filter(c => !c.dead || c.driver);
-    }
-    for (const f of G.fighters) {
-        if (f.dead) continue;
-        for (const k of f.inv) if (k && f.ammo[k] !== Infinity && !WEAPONS[k].melee) f.ammo[k] = Infinity;
-        // On foot beside one of your side's empty mechs: you patch it up
-        if (!f.car) {
-            let m = null, bd = 115;
-            for (const c of G.world.cars) { if (c.dead || c.driver || c.team !== f.team || c.hp >= VTYPES[c.type].hp) continue; const d = Math.hypot(c.x - f.x, c.y - f.y) - VTYPES[c.type].len / 2; if (d < bd) { bd = d; m = c; } }
-            if (m) {
-                m.hp = Math.min(VTYPES[m.type].hp, m.hp + MECH.repair * dt);
-                m.repairAt = now;
-                if (Math.random() < dt * 12 && inView(m.x, m.y, 80)) G.particles.push({ type: 'glow', x: m.x + rand(-25, 25), y: m.y + rand(-25, 25), vx: rand(-80, 80), vy: rand(-80, 80), life: 0.25, max: 0.25, size: rand(3, 5), color: '#ffd166' });
-            }
-        }
-        // Bot pilots in a mech go looking for the nearest enemy
-        if (f.car && !isHuman(f) && now >= (f.huntAt || 0)) {
-            f.huntAt = now + 2000;
-            let best = null, bd = Infinity;
-            for (const e of G.fighters) if (!e.dead && e.team !== f.team) { const d = dist(e, f); if (d < bd) { bd = d; best = e; } }
-            if (best) f.driveGoal = { x: best.x + rand(-200, 200), y: best.y + rand(-200, 200) };
-        }
-    }
-    if (G.mode !== 'playing' || G.result || !p) return;
-    let won = null;
-    const w = M.score[0] >= MECH.win ? 0 : M.score[1] >= MECH.win ? 1 : null;
-    if (w !== null) won = p.team === w;
-    else if (now >= M.endAt) { if (M.score[0] === M.score[1]) { G.result = { won: false, place: 2, title: 'DRAW', sub: `${M.score[0]} – ${M.score[1]}` }; G.overAt = now + 2600; return; } won = (M.score[0] > M.score[1]) === (p.team === 0); }
-    if (won === null) return;
-    G.result = { won, place: won ? 1 : 2, title: won ? 'VICTORY!' : 'DEFEAT', sub: `${M.score[0]} – ${M.score[1]} kills` };
-    G.overAt = now + 2600;
-    if (won) startVictory(G.result.sub); else { G.timeScale = 0.3; canvas.classList.add('dead'); Sound.death(); }
-}
-// A bot on foot: back to its own mech to repair it (and climb in when it's patched up), or into any empty mech
-function mechBotPlan(b) {
-    if (b.car) return false;
-    const m = b.myMech;
-    if (m && !m.dead && !m.driver) {
-        const T = VTYPES[m.type], d = Math.hypot(m.x - b.x, m.y - b.y) - T.len / 2;
-        if (m.hp < T.hp * 0.92) {
-            if (d > 80) { b.mode = 'zone'; b.goal = { x: m.x + Math.cos(m.a + Math.PI / 2) * (T.wid / 2 + 30), y: m.y + Math.sin(m.a + Math.PI / 2) * (T.wid / 2 + 30) }; }
-            else b.mode = 'rest';
-            return true;
-        }
-        b.mode = 'tocar'; b.goal = m;
-        return true;
-    }
-    let best = null, bd = Infinity;
-    for (const c of G.world.cars) { if (c.dead || c.driver || !c.mechArena) continue; const d = Math.hypot(c.x - b.x, c.y - b.y) + (c.team === b.team ? 0 : 400); if (d < bd) { bd = d; best = c; } }
-    if (best) { b.myMech = best; b.mode = 'tocar'; b.goal = best; return true; }
-    return false;
-}
-function drawMechArena(now) {
-    const M = G.mech;
-    if (!M) return;
-    for (const t of [0, 1]) {
-        const h = mechHangar(t), col = t ? '255,75,75' : '61,139,255';
-        if (!inView(h.x, h.y, MECH.hangarR + 60)) continue;
-        ctx.fillStyle = 'rgba(40,44,52,0.55)'; ctx.beginPath(); ctx.arc(h.x, h.y, MECH.hangarR, 0, TAU); ctx.fill();
-        ctx.strokeStyle = `rgba(${col},0.7)`; ctx.lineWidth = 6; ctx.setLineDash([26, 16]); ctx.beginPath(); ctx.arc(h.x, h.y, MECH.hangarR, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
-        ctx.font = '800 26px Rajdhani, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = `rgba(${col},0.75)`; ctx.fillText(t ? 'RED HANGAR' : 'BLUE HANGAR', h.x, h.y - MECH.hangarR - 22);
-    }
-    // a wrench over mechs being repaired
-    for (const c of G.world.cars) if (c.mechArena && !c.dead && G.time - (c.repairAt || -1e9) < 200 && inView(c.x, c.y, 80)) {
-        const T = VTYPES[c.type], k = c.hp / T.hp;
-        ctx.fillStyle = 'rgba(14,10,28,0.7)'; ctx.fillRect(c.x - 34, c.y - T.len / 2 - 22, 68, 8);
-        ctx.fillStyle = '#ffd166'; ctx.fillRect(c.x - 33, c.y - T.len / 2 - 21, 66 * k, 6);
-        ctx.font = '700 12px Rajdhani, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff7ec'; ctx.fillText('REPAIRING', c.x, c.y - T.len / 2 - 30);
-    }
-}
-function drawMechOverlay() {
-    const M = G.mech, p = G.player;
-    if (!M || G.mode !== 'playing' || !p || !p.dead) return;
-    const q = M.queue.find(q => q.f === p);
-    ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = 'rgba(10,6,20,0.45)'; ctx.fillRect(0, viewH * 0.36, viewW, viewH * 0.18);
-    ctx.font = '900 46px "Black Ops One", sans-serif'; ctx.fillStyle = '#ffd166';
-    ctx.fillText(`RESPAWNING IN ${q ? Math.max(1, Math.ceil((q.at - G.time) / 1000)) : ''}`, viewW / 2, viewH * 0.43);
-    ctx.font = '600 19px Rajdhani, sans-serif'; ctx.fillStyle = '#fff7ec'; ctx.fillText('A fresh mech is waiting at your hangar', viewW / 2, viewH * 0.5);
-    ctx.restore();
-}
-function mechStatus(p) {
-    const M = G.mech, left = fmtTime(Math.max(0, (M.endAt - G.time) / 1000));
-    const st = p.car ? `${VTYPES[p.car.type].name} ${Math.ceil(p.car.hp / VTYPES[p.car.type].hp * 100)}%` : p.myMech && !p.myMech.dead ? 'On foot: stand by your mech to repair it, F to climb in' : 'On foot: find an empty mech (F to climb in)';
-    return `${st} · first to ${MECH.win} · ${left}`;
 }
 
 // ---------- Sniper Duel ----------
@@ -8514,132 +6965,6 @@ function drawNavyPreview(g, W, H, now) {
     g.fillStyle = 'rgba(255,190,90,0.95)'; g.beginPath(); g.arc(lerp(W * 0.4, W * 0.62, t), lerp(H * 0.6, H * 0.3, t), 4, 0, TAU); g.fill();
 }
 
-// ---------- Boss Fight ----------
-// Everyone against one giant: a minigun and a rocket launcher, a stomp that throws you back, and lots of health.
-// At half health he calls in helpers and gets angry; at a quarter he calls in more.
-const BOSS = {
-    r: 46, hpBase: 3000, hpPer: 600, armor: 400, takes: 0.35, dmgMul: 0.25, speed: 0.95, rageSpeed: 1.2, color: '#5a1620',
-    guns: { normal: ['Minigun', 'Rocket Launcher'], heavy: ['Minigun', 'Rocket Launcher'], hightech: ['Minigun of Doom', 'Homing Launcher'], early: ['War Hammer', 'Longbow'] },
-    spray: 4500, rockets: 2600,  // how long he sprays the minigun, then how long he fires rockets
-    stomp: { every: 5000, reach: 190, dmg: 22, push: 900 },
-    waves: [{ at: 0.5, n: 4, title: 'HE CALLED FOR HELP!', sub: 'Guards are coming, and he\'s angry now!' },
-            { at: 0.25, n: 5, title: 'LAST STAND!', sub: 'More guards! Finish him off!' }],
-    allyGuns: ['Assault Rifle', 'Machine Gun', 'Shotgun', 'Sniper', 'Vector', 'Heavy MG', 'Mac10'],
-    allyHigh: ['Plasma Rifle', 'Tesla Cannon', 'Laser Beam', 'Railgun'], allyEarly: ['Longbow', 'Crossbow', 'Spear', 'Sword', 'Bow'],
-    ring: [700, 1300]
-};
-const ALLY_COLOR = '#3d8bff';
-function setupBossFight() {
-    const W = CONFIG.WORLD_SIZE, c = spawnNear({ x: W / 2, y: W / 2 }, 400, BOSS.r + 30, true);
-    const allies = G.fighters.filter(f => !f.isPlayer);
-    const b = createFighter(c.x, c.y, { name: 'THE BOSS', color: BOSS.color, team: 1 });
-    const hp = BOSS.hpBase + BOSS.hpPer * (allies.length + 1);
-    Object.assign(b, { boss: true, giant: true, r: BOSS.r, hp, maxHp: hp, armor: BOSS.armor, dmgMul: BOSS.dmgMul, rage: 0, nextStomp: 0, chasesDrops: false, likesCars: false });
-    b.dark = shade(b.color, -0.45); b.light = shade(b.color, 0.35);
-    const guns = BOSS.guns[G.warfare] || BOSS.guns.normal;
-    b.inv = guns.slice(); b.maxSlots = 2; b.slot = 0;
-    for (const g of guns) equipNew(b, g);
-    b.items.grenade = G.early ? 0 : 3;
-    G.fighters.push(b);
-    G.bossF = b;
-    // You and your team start in a ring round him, armed and ready
-    const team = G.fighters.filter(f => f.team === 0);
-    const pool = G.hightech ? BOSS.allyHigh : G.early ? BOSS.allyEarly : BOSS.allyGuns;
-    team.forEach((f, i) => {
-        const a = (i / team.length) * TAU + rand(-0.15, 0.15), d = rand(...BOSS.ring);
-        const s = spawnNear({ x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d }, 150, 30, true);
-        f.x = s.x; f.y = s.y; f.vx = f.vy = 0;
-        f.angle = Math.atan2(c.y - s.y, c.x - s.x);
-        if (f.inv.length < 3) { f.maxSlots = Math.max(f.maxSlots, 3); while (f.inv.length < 3) f.inv.push(null); }
-        applyLoot(f, f.isPlayer ? (G.hightech ? 'Plasma Rifle' : G.early ? 'Longbow' : 'Assault Rifle') : pick(pool), -1);
-        f.armor = Math.max(f.armor, 50);
-        if (!f.isPlayer) f.likesCars = false;  // (bots on bikes just ride into him and blow up)
-        f.items.bandage = Math.max(f.items.bandage, 3);
-        f.items.medkit = Math.max(f.items.medkit, 1);
-        if (!G.early) f.items.grenade = Math.max(f.items.grenade, 2);
-    });
-    // Ammo and medkits lying round the arena (outside his reach at the start)
-    for (let i = 0; i < 26 + team.length; i++) {
-        const a = rand(0, TAU), d = rand(500, 1600);
-        const s = spawnNear({ x: c.x + Math.cos(a) * d, y: c.y + Math.sin(a) * d }, 120, 30, true);
-        spawnLoot(s.x, s.y, pick(['ammo', 'ammo', 'ammo', 'bandage', 'medkit', 'armor', G.early ? 'ammo' : 'grenade']));
-    }
-    if (G.player) { G.cam.x = G.player.x; G.cam.y = G.player.y; }
-}
-// The boss picks his gun: minigun bursts, then a run of rockets (and the hammer when you're right on him)
-function bossWeapon(b, d) {
-    const cyc = BOSS.spray + BOSS.rockets, t = (G.time + (b.cycOff || 0)) % cyc;
-    let i = t < BOSS.spray ? 0 : 1;
-    if (G.early) i = d < 140 ? 0 : 1;
-    else if (i === 1 && d < ROCKET.radius + 60) i = 0;  // (no rockets in his own face)
-    switchSlot(b, i);
-}
-// Who the boss goes after with nobody in sight: the nearest of the team. His team goes after him
-function bossHunt(b) {
-    const boss = G.bossF;
-    if (!boss || boss.dead) return false;
-    let t = null;
-    if (b === boss) {
-        let bd = Infinity;
-        for (const f of G.fighters) if (!f.dead && f.team === 0 && !f.downed) { const d = dist(b, f); if (d < bd) { bd = d; t = f; } }
-    } else if (b.team === 0) t = boss;
-    else return false;
-    if (!t || dist(b, t) < 380) return false;
-    b.mode = 'zone';
-    if (!b.goal || b.goal.huntOf !== t) b.goal = { x: t.x, y: t.y, huntOf: t };
-    else { b.goal.x = t.x; b.goal.y = t.y; }
-    return true;
-}
-function updateBossFight(dt) {
-    const b = G.bossF;
-    if (!b) return;
-    if (b.dead) {
-        if (G.mode === 'demo' && G.time - b.diedAt > 4000) newDemo();
-        return;
-    }
-    for (const g of b.inv) if (g && !WEAPONS[g].melee) b.ammo[g] = 999;  // (he never runs out)
-    if (!G.early) b.items.grenade = Math.max(b.items.grenade, 1);
-    // The stomp: anyone right up against him is hurt and thrown back
-    if (G.time >= b.nextStomp) {
-        let hit = 0;
-        G.fgrid.query(b.x, b.y, BOSS.stomp.reach + 30, f => {
-            if (f.dead || f === b || !foe(b, f)) return;
-            const d = Math.hypot(f.x - b.x, f.y - b.y);
-            if (d > BOSS.stomp.reach + f.r) return;
-            hit++;
-            const k = (d || 1);
-            f.vx += ((f.x - b.x) / k) * BOSS.stomp.push; f.vy += ((f.y - b.y) / k) * BOSS.stomp.push;
-            damage(f, BOSS.stomp.dmg * (b.rage ? 1.3 : 1), b, 'Stomp');
-        });
-        if (hit) {
-            b.nextStomp = G.time + BOSS.stomp.every * (b.rage ? 0.65 : 1);
-            G.particles.push({ type: 'ring', x: b.x, y: b.y, vx: 0, vy: 0, life: 0.5, max: 0.5, size: BOSS.stomp.reach, color: '#ffb347' });
-            burst(b.x, b.y, 26, '#c9a46a', 260);
-            if (inView(b.x, b.y, 200)) G.shake = Math.max(G.shake, 14);
-            Sound.tone(55, 0.5, 'sawtooth', 0.09, 30);
-        } else b.nextStomp = G.time + 400;
-    }
-    // Hurt enough, he calls in his soldiers
-    const frac = b.hp / b.maxHp;
-    while (b.rage < BOSS.waves.length && frac <= BOSS.waves[b.rage].at) {
-        const w = BOSS.waves[b.rage];
-        b.rage++;
-        const n = Math.min(w.n + Math.floor(G.fighters.filter(f => f.team === 0 && !f.dead).length / 6), 12);
-        for (let i = 0; i < n; i++) {
-            const s = spawnNear(b, 320, 30, true);
-            addSoldier(s, i);
-            const f = G.fighters[G.fighters.length - 1];
-            f.name = `Guard ${i + 1}`; f.dmgMul = 0.45; f.helper = true;
-            burst(s.x, s.y, 12, '#ff4f6d', 200, 'glow');
-        }
-        G.alive += n;
-        b.cycOff = rand(0, 3000);
-        burst(b.x, b.y, 40, '#ff4f6d', 320, 'glow');
-        G.particles.push({ type: 'ring', x: b.x, y: b.y, vx: 0, vy: 0, life: 0.8, max: 0.8, size: 260, color: '#ff4f6d' });
-        if (G.mode === 'playing') { showBanner(w.title, true, w.sub); Sound.tone(70, 1.4, 'sawtooth', 0.08, 40); G.flash = 0.35; G.flashColor = '255,60,60'; }
-    }
-}
-
 // Drops n supply crates (already landed) at open outdoor spots within r of c
 function scatterSupply(n, c, r) {
     for (let i = 0; i < n; i++) {
@@ -8875,7 +7200,7 @@ function checkStairs(dt) {
 function addSoldier(s, i, guard) {
     const f = createFighter(s.x, s.y, { name: `Soldier ${i + 1}`, color: ESCAPE.soldier, team: 1 });
     f.soldier = true;
-    f.dmgMul = G.world.terrain === 'maze' ? ESCAPE.maze.dmg : ESCAPE.soldierDmg;
+    f.dmgMul = ESCAPE.soldierDmg;
     const gun = G.early ? gunFrom() : pick(ESCAPE.guns);
     if (gun !== 'Pistol') applyLoot(f, gun, -1);
     f.items.grenade = G.early ? 0 : 2;
@@ -8900,7 +7225,7 @@ function updateOutbreak(dt) {
         if (f.dead) continue;
         if (G.zombies) {
             if (f.zombie) { b++; f.hp = Math.min(f.maxHp, f.hp + ZOMBIE.regen * dt); } else a++;
-        } else if (f.soldier || f.giant) b++;
+        } else if (f.soldier) b++;
         else {
             if (!f.sailor) a++;
             // Out of the fight for a while, the group patches itself up
@@ -8910,15 +7235,9 @@ function updateOutbreak(dt) {
     // People left behind on other floors still count as alive
     for (const k in G.layers) if (k !== G.layerKey) for (const f of G.layers[k].fighters) if (!f.dead) { if (G.zombies ? !f.zombie : !f.soldier) a++; else b++; }
     G.sides = { a, b };
-    if (G.bossFight) updateBossFight(dt);
     if (G.mode !== 'playing' || G.result) return;
     const p = G.player;
-    if (G.bossFight) {
-        if (!G.bossF || !G.bossF.dead || p.dead) return;
-        G.result = { won: true, place: 1, title: 'BOSS DEFEATED!', sub: G.bossF.killedBy === p ? 'You landed the final blow!' : 'Your team brought the giant down.' };
-        G.overAt = G.time + 2600;
-        startVictory(G.result.sub);
-    } else if (G.zombies && (a === 0 || b === 0)) {
+    if (G.zombies && (a === 0 || b === 0)) {
         // You're on whichever side you're on now: the horde can win with you in it
         const zombieWin = a === 0;
         G.result = { won: true, place: 1, title: zombieWin ? 'THE HORDE WINS' : 'SURVIVED!', sub: zombieWin ? 'Every last survivor has been turned.' : 'The last zombie is down. The outbreak is over.' };
@@ -8948,24 +7267,6 @@ function newDemo() {
         newState('demo', { type: 'navy', teams: 2, size: 30, ships: 1, crew: 25, map: 'sea' });
         G.alive = G.fighters.length;
         G.cam.x = c; G.cam.y = c;
-        return;
-    }
-    if (id === 'boss') {
-        newState('demo', { type: 'boss', count: 24, map: 'cavern' });
-        G.alive = G.fighters.length;
-        G.cam.x = G.bossF.x; G.cam.y = G.bossF.y;
-        return;
-    }
-    if (id === 'mech') {
-        newState('demo', { type: 'mech', count: MECH.players, map: 'concrete' });
-        G.alive = G.fighters.length;
-        G.cam.x = CONFIG.WORLD_SIZE / 2; G.cam.y = CONFIG.WORLD_SIZE / 2;
-        return;
-    }
-    if (id === 'temple') {
-        newState('demo', { type: 'temple', count: TEMPLE.players, map: 'temple' });
-        G.alive = G.fighters.length;
-        G.cam.x = TEMPLE.W / 2; G.cam.y = TEMPLE.W / 2;
         return;
     }
     newState('demo', { type: epic || zombies || id === 'survival' ? id : 'ffa', count: 0 });
@@ -9124,7 +7425,6 @@ function addLootBox(x, y, kind) {
 }
 
 function damageBox(o, amount, attacker) {
-    if (o.sentry) { sentryHit(o, amount, attacker); return; }
     if (o.broken) return;
     o.hp -= amount;
     o.hitAt = G.time;
@@ -9134,7 +7434,6 @@ function damageBox(o, amount, attacker) {
 }
 
 function breakBox(o) {
-    if (o.sentry) { sentryHit(o, 1e6, null); return; }
     o.broken = true;
     G.world.grid.removeBox(o);
     if (inView(o.x, o.y, 100)) {
@@ -9315,13 +7614,13 @@ function spawnAirdrop(kind = 'airdrop') {
 
 function updateAirdrops(dt) {
     // The only thing that falls from the sky now: a hyper drop early in the match, then very rarely after
-    if (G.ghostMode || G.temple || G.mech || G.duel || G.navy) return;
+    if (G.ghostMode || G.duel || G.navy) return;
     if (G.time >= G.nextHyper && G.zone.r > 400 && !G.early) {
         spawnAirdrop('hyper');
         G.nextHyper = G.time + rand(...(G.hightech ? HIGHTECH.drops : HYPER.every));
     }
     // And now and then a high-tech vehicle, lowered on a big parachute
-    if (G.time >= G.nextTech && G.zone.r > 400 && !G.early && G.map !== 'wasteland' && G.map !== 'cavern') {
+    if (G.time >= G.nextTech && G.zone.r > 400 && !G.early && G.map !== 'wasteland') {
         spawnAirdrop('vehicle');
         G.nextTech = G.time + rand(...(G.hightech ? HIGHTECH.drops : TECH_DROP.every));
     }
@@ -9511,7 +7810,6 @@ function playerPickup(p = G.player) {
 }
 
 function botWants(b, key) {
-    if (b.giant) return false;  // (the boss doesn't go shopping)
     const w = WEAPONS[key];
     if (w) {
         if (b.inv.includes(key)) return key !== 'Pistol' && b.ammo[key] < w.mag;
@@ -9570,7 +7868,6 @@ function tryAttack(f) {
             if (Math.abs(angleDiff(f.angle, Math.atan2(t.y - f.y, t.x - f.x))) > 0.9) return;
             if (w.crush && t.armor > 0) t.armor = Math.max(0, t.armor - w.crush);  // mace: dents the armor right off
             damage(t, w.damage, f, name);
-            if (w.burn) { t.burnUntil = G.time + w.burn; t.burnBy = f; }
             if (w.knock && !t.car) { const ka = Math.atan2(t.y - f.y, t.x - f.x); t.kx += Math.cos(ka) * w.knock; t.ky += Math.sin(ka) * w.knock; }
             burst(t.x, t.y, 6, '#a3121e', 120, 'blood');
             if (!(t.armor > 0)) bloodSplat(t.x, t.y, f.angle, 0.8);
@@ -9599,16 +7896,6 @@ function tryAttack(f) {
 
     if (!(f.ammo[name] > 0)) {
         if (isHuman(f)) { Sound.empty(); f.lastShot = G.time; }
-        return;
-    }
-    // Trap Trigger: sets off every trap round where you're aiming
-    if (w.trigger) {
-        if (!G.temple) return;
-        f.lastShot = G.time;
-        const I = inputOf(f), tx = isHuman(f) && I ? I.world().x : f.x + Math.cos(f.angle) * 350, ty = isHuman(f) && I ? I.world().y : f.y + Math.sin(f.angle) * 350;
-        const d = Math.min(w.range, Math.hypot(tx - f.x, ty - f.y)), a = Math.atan2(ty - f.y, tx - f.x);
-        triggerTraps(f.x + Math.cos(a) * d, f.y + Math.sin(a) * d, 420, f);
-        Sound.tone(500, 0.15, 'square', 0.08 * Sound.volAt(f.x, f.y), 250);
         return;
     }
     // (a bot with the Energy Gun charges it up for a moment, then lets go)
@@ -10085,7 +8372,6 @@ function damage(t, amount, attacker, weapon) {
     if (G.duel && t.duel) { duelHit(t, attacker, weapon); return; }
     if (t.car && !t.car.dead) return;
     if (G.time < (t.protectUntil || 0)) return;  // just respawned
-    if (G.temple && inCamp(t, t.team)) return;  // (nobody can hurt you at your own camp)  // (nobody can hurt you in your own safe zone)
     if (t.downed) { t.downHp -= amount * (G.war && attacker && attacker !== t ? closeGameMul(attacker.team, t.team) : 1); t.hitFlash = 1; if (t.downHp <= 0) { t.downBy = attacker || t.downBy; t.downWeapon = weapon; finishDowned(t); } return; }
     let dmg = amount;
     if (G.war && attacker && attacker !== t) dmg *= closeGameMul(attacker.team, t.team);
@@ -10094,7 +8380,6 @@ function damage(t, amount, attacker, weapon) {
     if (G.escape && !attacker && !t.soldier) dmg *= ESCAPE.ambient;
     if (G.time < (t.frozenUntil || 0)) dmg *= 1.5;  // frozen solid: hits shatter
     dmg *= edgeOf(t).takes;
-    if (t.giant) dmg *= BOSS.takes;  // (his hide is thick)
     if (t.ghost) dmg *= 0.45;  // (bullets half pass through)
     if (attacker && attacker.ghost && attacker !== t) dmg *= 1.8;  // (and its blasts hit hard)
     if (attacker !== t) dmg *= edgeOf(attacker).hits;
@@ -10165,7 +8450,7 @@ function killFighter(t, killer, weapon) {
 
     // (in the menu's background battle people fall as bodies; in a real game they're just gone, no effect)
     if (!t.escaped && !t.vaporized && G.mode === 'demo') addCorpse(t);
-    if (!G.temple && !G.mech) dropDeathWeapons(t);  // (Treasure Temple: guns come from the racks and chests)
+    dropDeathWeapons(t);
     if (G.mode === 'demo' && inView(t.x, t.y, 100)) {
         burst(t.x, t.y, 22, t.color, 260, 'blood');
         burst(t.x, t.y, 10, '#ff4f6d', 180, 'blood');
@@ -10176,11 +8461,9 @@ function killFighter(t, killer, weapon) {
     if (G.mode !== 'demo' && !t.vaporized && inView(t.x, t.y, 300)) goldSkull(t);
 
     if (G.war) { warDeath(t, killer, weapon); return; }
-    if (G.temple) { templeDeath(t, killer); return; }
-    if (G.mech) { mechDeath(t, killer); return; }
     if (t.isPlayer && G.result) return;
     if (t.isPlayer) {
-        G.result = { won: false, place: G.escape ? G.sides.a + G.escaped : G.alive + 1, sub: G.escape ? `The army got you. ${G.escaped} of ${ESCAPE.people} people escaped.` : G.bossFight && G.bossF && !G.bossF.dead ? `The boss still has ${Math.ceil(G.bossF.hp / G.bossF.maxHp * 100)}% of his health left.` : null, killer: killer && killer !== t ? killer.name : killer === t ? `your own ${weapon.toLowerCase()}` : (weapon === 'zone' ? 'the zone' : null) };
+        G.result = { won: false, place: G.escape ? G.sides.a + G.escaped : G.alive + 1, sub: G.escape ? `The army got you. ${G.escaped} of ${ESCAPE.people} people escaped.` : null, killer: killer && killer !== t ? killer.name : killer === t ? `your own ${weapon.toLowerCase()}` : (weapon === 'zone' ? 'the zone' : null) };
         G.overAt = G.time + 1800;
         G.timeScale = 0.25;
         G.flash = 0.5;
@@ -10682,7 +8965,6 @@ function botThink(b) {
     if (b.zombie) { zombieThink(b); return; }
     if (G.duel && b.duel) { duelThink(b); return; }
     if (G.ghostMode && b.ghost) { ghostBot(b); return; }
-    if (G.mech && mechBotPlan(b)) { b.nextThink = G.time + 400; return; }
     const K = AIK();
     b.nextThink = G.time + (b.boss ? rand(90, 160) : rand(220, 480) * K.think);
     // Escape: the group follows you (or, on the title screen, whoever's in front)
@@ -10791,14 +9073,11 @@ function botThink(b) {
         chooseBotWeapon(b, bestD);
         return;
     }
-    if (G.temple && templeBotPlan(b)) return;
     if (outside) {
         b.mode = 'zone';
         b.goal = goal;
         return;
     }
-    // Boss Fight: the giant tracks down the team, and the team goes after him
-    if (G.bossFight && (b.giant || b.team === 0) && (b.giant || b.inv.some(Boolean)) && bossHunt(b)) return;
     // Already on the way to some loot, a crate or a car: see it through instead of changing its mind as it walks
     if (b.mode === 'loot' && b.goal && !b.goal.gone && !claimedByOther(b.goal, b)) return;
     if (b.mode === 'box' && b.goal && !b.goal.broken) return;
@@ -10870,7 +9149,6 @@ function findBoxFor(b) {
 }
 
 function chooseBotWeapon(b, d) {
-    if (b.giant) { bossWeapon(b, d); return; }
     let best = 0, score = -1;
     b.inv.forEach((slot, i) => {
         const n = slot || 'Fist', w = WEAPONS[n];
@@ -10884,8 +9162,6 @@ function chooseBotWeapon(b, d) {
 
 // Next waypoint toward (gx, gy): bots use doorways to get into and out of buildings
 function routeTo(b, gx, gy) {
-    if (G.world.maze) return mazeRoute(b, gx, gy);
-    if (G.world.temple) { const r = templeRoute(b, gx, gy); if (r) return r; }
     // Up on a deck: straight there if it's up here too, otherwise to the nearest stairs down
     if (b.up) return onDeck(b.up, { x: gx, y: gy }) ? deckWaypoint(b.up, b, { x: gx, y: gy }) : deckWaypoint(b.up, b, b.up.stairs.reduce((p, s) => (dist(b, s.t) < dist(b, p) ? s.t : p), b.up.stairs[0].t));
     // Following a planned route round the walls
@@ -10960,7 +9236,7 @@ function checkProgress(b) {
         if (d > b.progBest + 400) { b.progBest = d; b.progAt = G.time; return; }  // the target moved away: fresh start
     }
     if (b.path ? G.time - b.progAt < 3500 : G.time - b.progAt < 1200) return;
-    if (!b.path && !G.world.maze && G.time > (b.planAt || 0)) {
+    if (!b.path && G.time > (b.planAt || 0)) {
         b.planAt = G.time + 600;
         // A long way off: plan round the walls toward a point part of the way there, and carry on from that
         let px = g.x, py = g.y, reach = 50 + (b.mode === 'box' ? g.hw : b.mode === 'tocar' ? vt(g).len * 0.5 : 0);
@@ -11050,7 +9326,7 @@ function updateBot(b, dt) {
     if (G.time >= b.nextThink) botThink(b);
     checkProgress(b);
     if (G.duel && b.duel && duelBotMove(b, dt)) return;
-    let dx = 0, dy = 0, speed = CONFIG.BOT_SPEED * (b.slowK || 1) * (b.duelSneak ? 0.6 : 1) * (b.zombie ? ZOMBIE.speed : 1) * (b.ghost ? GHOST.speed : 1) * (b.giant ? (b.rage ? BOSS.rageSpeed : BOSS.speed) : 1), faceMove = true;
+    let dx = 0, dy = 0, speed = CONFIG.BOT_SPEED * (b.slowK || 1) * (b.duelSneak ? 0.6 : 1) * (b.zombie ? ZOMBIE.speed : 1) * (b.ghost ? GHOST.speed : 1), faceMove = true;
 
     switch (b.mode) {
         case 'fight': {
@@ -11060,10 +9336,7 @@ function updateBot(b, dt) {
             const ax = (t.x - b.x) / d, ay = (t.y - b.y) / d;
             const w = WEAPONS[held(b)];
             const pref = w.melee ? 0 : Math.min(w.range * 0.55, 380);
-            if (G.temple && G.temple.idol.carrier === b) {
-                // (carrying the idol: keep running for home, shooting on the way)
-                const c = templeCamp(b.team), wp = routeTo(b, c.x, c.y); dx = wp.x - b.x; dy = wp.y - b.y;
-            } else if (G.escape && b.lead && b.lead !== b && dist(b, b.lead) > 380) {
+            if (G.escape && b.lead && b.lead !== b && dist(b, b.lead) > 380) {
                 // The group shoots on the move: nobody gets left behind
                 const wp = routeTo(b, b.lead.x, b.lead.y);
                 dx = wp.x - b.x; dy = wp.y - b.y;
@@ -11078,7 +9351,7 @@ function updateBot(b, dt) {
             }
             if (Math.random() < dt * 0.25) b.strafe *= -1;
 
-            if (Math.random() < dt * 2.5) b.aimErr = rand(-1, 1) * (0.06 + d / 3500) * (b.boss ? 0.7 : b.soldier ? (G.world.maze ? ESCAPE.maze.aim : ESCAPE.soldierAim) : 1) * (G.time < (b.blindUntil || 0) ? 6 : 1) * AIK().aim * edgeOf(b).aim;
+            if (Math.random() < dt * 2.5) b.aimErr = rand(-1, 1) * (0.06 + d / 3500) * (b.boss ? 0.7 : b.soldier ? ESCAPE.soldierAim : 1) * (G.time < (b.blindUntil || 0) ? 6 : 1) * AIK().aim * edgeOf(b).aim;
             const want = Math.atan2(t.y - b.y, t.x - b.x) + b.aimErr;
             b.angle += angleDiff(b.angle, want) * Math.min(1, dt * (b.boss ? 16 : 9 * AIK().turn));
             faceMove = false;
@@ -11987,16 +10260,6 @@ function buildGroundDetail() {
             const x = rand(0, W), y = rand(0, W);
             add({ k: 'litter', x, y, a: rand(0, TAU), c: pick(['#e9e4d8', '#d8d0c0', '#c0392b', '#2e86de', '#7f8c8d', '#e9c46a']), s: rand(3, 7) });
         }
-    } else if (G.world.terrain === 'cavern') {
-        // Loose stones and cracks across the cave floor
-        const cave = G.world.cave;
-        for (let i = 0; i < 4000 * MAP_AREA; i++) {
-            const x = rand(0, W), y = rand(0, W), r = Math.random();
-            if (!cave.inside(x, y)) continue;
-            if (r < 0.6) add({ k: 'pebble', x, y, s: rand(2, 6), c: pick(['#6e655b', '#7d7368', '#544c44', '#8a8075']) });
-            else if (r < 0.85) add({ k: 'rubble', x, y, s: rand(3, 8), a: rand(0, TAU), c: pick(['#5a524a', '#6a6158', '#3e3832']) });
-            else { const pts = [[0, 0]]; let a = rand(0, TAU); for (let j = 0; j < 6; j++) { a += rand(-0.8, 0.8); const l = pts[pts.length - 1]; pts.push([l[0] + Math.cos(a) * rand(15, 35), l[1] + Math.sin(a) * rand(15, 35)]); } add({ k: 'crack', x, y, pts }); }
-        }
     } else if (G.world.terrain === 'haunted') {
         // Dead grass, dry leaves and stones over the grounds (nothing inside the house)
         const h = G.world.haunt;
@@ -12008,7 +10271,7 @@ function buildGroundDetail() {
             else if (r < 0.93) add({ k: 'pebble', x, y, s: rand(2, 4), c: pick(['#77736b', '#5f5c56']) });
             else add({ k: 'dirt', x, y, r: rand(20, 50), a: rand(0, TAU) });
         }
-    } else if (G.world.terrain !== 'maze') {
+    } else {
         for (let i = 0; i < 5500 * MAP_AREA; i++) {
             const x = rand(0, W), y = rand(0, W), r = Math.random();
             if (G.world.height && G.world.height(x, y) > 0.7 && r < 0.75) continue;  // no grass up in the snow
@@ -12112,7 +10375,7 @@ function bakeGroundTile(tx, ty) {
     return c;
 }
 function drawGroundDetail(L, T, R, B) {
-    if (lowDetail && !G.world.terrain) return;  // the maze and mountains need their ground even zoomed right out
+    if (lowDetail && !G.world.terrain) return;  // the mountains need their ground even zoomed right out
     if (!G.world.detail) buildGroundDetail();
     const S = TILE.size, W = CONFIG.WORLD_SIZE, tiles = G.world.tiles || (G.world.tiles = new Map());
     for (let tx = Math.max(0, Math.floor(L / S)); tx <= Math.min(Math.floor(W / S), Math.floor(R / S)); tx++) {
@@ -12135,8 +10398,6 @@ const ZOMBIE_DARK = 1;
 const pitchDark = () => !!G && (G.zombies || G.ghostMode) && G.mode !== 'demo';  // Zombies is played in pitch dark: your flashlight is all you've got
 function darkness() {
     if ((G.zombies || G.ghostMode) && G.mode !== 'demo') return ZOMBIE_DARK;
-    if (G.world.terrain === 'cavern') return CAVERN.dark;
-    if (G.temple && G.world.temple && G.mode !== 'demo') return templeDarkness();
     if (!G.dayCycle || G.world.floor) return 0;
     const t = dayT();
     if (t < 0.45) return 0;
@@ -12257,15 +10518,7 @@ function drawLighting(camX, camY, zoom) {
         return;
     }
     if (G.world.lampGrid) G.world.lampGrid.query(G.cam.x, G.cam.y, viewW / zoom, l => light(l.x, l.y, 240, 0.85));
-    if (G.temple) {
-        const I = G.temple.idol;
-        light(I.x, I.y, 320, 0.8);
-        for (const f of G.fighters) if (!f.dead && held(f) === 'Torch') light(f.x, f.y, 420 * (0.93 + Math.sin(G.time / 80 + f.x) * 0.07), 0.9);
-        // a sentry's eyes shine out of the dark (brighter once it has seen you)
-        const vw = viewW / zoom / 2 + 40, vh = viewH / zoom / 2 + 40;
-        for (const q of G.world.temple.sentries) if (!q.down && Math.abs(q.x - G.cam.x) < vw && Math.abs(q.y - G.cam.y) < vh) light(q.x + Math.cos(q.a) * 9, q.y + Math.sin(q.a) * 9, G.time < q.alert ? 26 : 18, G.time < q.alert ? 1 : 0.75);
-    }
-    if (G.world.glows) for (const q of G.world.glows) light(q.x, q.y, q.lava ? q.r * 3.2 : q.r * 6, q.lava ? 0.9 : 0.75);
+    if (G.world.glows) for (const q of G.world.glows) light(q.x, q.y, q.r * 6, 0.75);
     for (const q of G.particles) {
         if (q.type === 'glow' && q.size > 5) light(q.x, q.y, q.size * 5, 0.5);
         else if (q.type === 'cube') light(q.x, q.y - q.z, q.size * 5, 0.5 * (1 - q.fade));
@@ -13260,8 +11513,7 @@ function drawCountdown() {
     ctx.restore();
 }
 
-// ---------- Terrains: a walled maze, and a mountain range (any mode; Escape adds its own dangers on top) ----------
-const MAZE = { cells: Math.round(18 * MAP_SCALE), wall: 36, loops: 0.03 };
+// ---------- Terrain: a mountain range ----------
 const MOUNTAIN = { pass: 300, summit: 380 };
 
 function generateTerrain(type) {
@@ -13269,168 +11521,52 @@ function generateTerrain(type) {
     const addBox = o => { obstacles.push(o); grid.insertBox(o); return o; };
     const addCircle = o => { obstacles.push(o); grid.insert(o); return o; };
     const [mm, g] = makeCanvas(200, 200), k = 200 / W;
-    let start, end, maze = null, height = null, maze_extra = null;
+    let start, end, height = null;
 
-    if (type === 'maze') {
-        // A perfect maze carved by a random walk, then a few extra gaps knocked through so there's more than one way
-        const n = MAZE.cells, cs = W / n, T = MAZE.wall;
-        const east = [], south = [], seen = [];
-        for (let i = 0; i < n; i++) { east.push(new Array(n).fill(true)); south.push(new Array(n).fill(true)); seen.push(new Array(n).fill(false)); }
-        const stack = [[0, 0]];
-        seen[0][0] = true;
-        while (stack.length) {
-            const [i, j] = stack[stack.length - 1];
-            const next = [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]].filter(([a, b]) => a >= 0 && b >= 0 && a < n && b < n && !seen[a][b]);
-            if (!next.length) { stack.pop(); continue; }
-            const [a, b] = pick(next);
-            if (a > i) east[i][j] = false; else if (a < i) east[a][j] = false; else if (b > j) south[i][j] = false; else south[i][b] = false;
-            seen[a][b] = true;
-            stack.push([a, b]);
+    // Mountains: the land climbs from a green valley in one corner to a snowy summit in the other.
+    // Ridges of rock wall it off, with passes carved through so there's always a way up
+    const P = Array.from({ length: 6 }, () => [rand(0.0006, 0.0016), rand(0.0006, 0.0016), rand(0, TAU), rand(0, TAU)]);
+    height = makeHeight(P);
+    start = { x: 600, y: 600 };
+    end = { x: W - 650, y: W - 650 };
+    // The route up: a winding line through a handful of waypoints, plus a second, longer one
+    const routes = [];
+    for (let r = 0; r < 2; r++) {
+        const pts = [start];
+        for (let i = 1; i < 8; i++) {
+            const t = i / 8, side = (r === 0 ? 1 : -1) * rand(300, 1100) * (i % 2 ? 1 : -1);
+            pts.push({ x: clamp(lerp(start.x, end.x, t) + side * 0.7, 300, W - 300), y: clamp(lerp(start.y, end.y, t) - side * 0.7, 300, W - 300) });
         }
-        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-            if (i < n - 1 && east[i][j] && Math.random() < MAZE.loops) east[i][j] = false;
-            if (j < n - 1 && south[i][j] && Math.random() < MAZE.loops) south[i][j] = false;
-        }
-        const wallCol = () => pick(['#6b6e75', '#64676e', '#72757c', '#5f6b5a']);
-        const seg = (x0, y0, x1, y1) => addBox({ type: 'wall', mazeWall: true, x: (x0 + x1) / 2, y: (y0 + y1) / 2, hw: Math.max(T / 2, (x1 - x0) / 2), hh: Math.max(T / 2, (y1 - y0) / 2), color: wallCol() });
-        // Outer wall, then the inside walls (each runs a little long to close the corners)
-        seg(0, 0, W, T); seg(0, W - T, W, W); seg(0, 0, T, W); seg(W - T, 0, W, W);
-        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-            if (i < n - 1 && east[i][j]) seg((i + 1) * cs - T / 2, j * cs - T / 2, (i + 1) * cs + T / 2, (j + 1) * cs + T / 2);
-            if (j < n - 1 && south[i][j]) seg(i * cs - T / 2, (j + 1) * cs - T / 2, (i + 1) * cs + T / 2, (j + 1) * cs + T / 2);
-        }
-        maze = { n, cs, east, south, seen: new Uint8Array(n * n) };
-        start = { x: cs / 2, y: cs / 2 };
-        end = { x: W - cs / 2, y: W - cs / 2 };
-        // Cover in the corridors, and supplies tucked into the dead ends
-        const walls = (i, j) => (i === 0 || east[i - 1][j]) + (i === n - 1 || east[i][j]) + (j === 0 || south[i][j - 1]) + (j === n - 1 || south[i][j]);
-        // Machine-gun nests at junctions: a horseshoe of sandbags (a gunner is put in each when Escape starts)
-        const nests = [], mineSpots = [];
-        const junctions = [];
-        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (walls(i, j) <= 1 && i + j > 4) junctions.push([i, j]);
-        for (const [i, j] of shuffle(junctions).slice(0, ESCAPE.maze.nests)) {
-            const cx = (i + 0.5) * cs, cy = (j + 0.5) * cs;
-            addBox({ type: 'wall', sandbags: true, x: cx, y: cy - 46, hw: 50, hh: 13, color: '#8d7d5a' });
-            addBox({ type: 'wall', sandbags: true, x: cx - 50, y: cy - 10, hw: 13, hh: 36, color: '#8d7d5a' });
-            addBox({ type: 'wall', sandbags: true, x: cx + 50, y: cy - 10, hw: 13, hh: 36, color: '#8d7d5a' });
-            nests.push({ x: cx, y: cy - 6, i, j });
-        }
-        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i + j > 4 && !nests.some(q => q.i === i && q.j === j)) mineSpots.push({ x: (i + 0.5) * cs + rand(-150, 150), y: (j + 0.5) * cs + rand(-150, 150) });
-        maze_extra = { nests, mines: shuffle(mineSpots).slice(0, ESCAPE.maze.mines) };
-        for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
-            const cx = (i + 0.5) * cs, cy = (j + 0.5) * cs;
-            if ((i === 0 && j === 0) || (i === n - 1 && j === n - 1) || maze_extra.nests.some(q => q.i === i && q.j === j)) continue;
-            if (walls(i, j) === 3) { lootSpots.push({ x: cx, y: cy, box: true }); lootSpots.push({ x: cx + 60, y: cy + 40, good: true }); }
-            else if (Math.random() < 0.3) lootSpots.push({ x: cx + rand(-120, 120), y: cy + rand(-120, 120), box: Math.random() < 0.4 });
-            const r = Math.random();
-            if (r < 0.25) { const horiz = Math.random() < 0.5; addBox({ type: 'wall', sandbags: true, x: cx + rand(-100, 100), y: cy + rand(-100, 100), hw: horiz ? 60 : 13, hh: horiz ? 13 : 60, color: '#8d7d5a' }); }
-            else if (r < 0.45) { for (let c = 0; c < 2; c++) addBox({ type: 'crate', x: cx + rand(-130, 130), y: cy + rand(-130, 130), hw: 20, hh: 20 }); }
-            else if (r < 0.55) addBox({ type: 'crate', barrel: true, x: cx + rand(-150, 150), y: cy + rand(-150, 150), hw: 14, hh: 14, color: pick(['#7a3b22', '#5a5f3a', '#3b4a5a']) });
-        }
-        g.fillStyle = '#4a4c52'; g.fillRect(0, 0, 200, 200);
-        g.fillStyle = '#c9ccd2';
-        for (const o of obstacles) if (o.mazeWall) g.fillRect((o.x - o.hw) * k, (o.y - o.hh) * k, Math.max(1, o.hw * 2 * k), Math.max(1, o.hh * 2 * k));
-    } else {
-        // Mountains: the land climbs from a green valley in one corner to a snowy summit in the other.
-        // Ridges of rock wall it off, with passes carved through so there's always a way up
-        const P = Array.from({ length: 6 }, () => [rand(0.0006, 0.0016), rand(0.0006, 0.0016), rand(0, TAU), rand(0, TAU)]);
-        height = makeHeight(P);
-        start = { x: 600, y: 600 };
-        end = { x: W - 650, y: W - 650 };
-        // The route up: a winding line through a handful of waypoints, plus a second, longer one
-        const routes = [];
-        for (let r = 0; r < 2; r++) {
-            const pts = [start];
-            for (let i = 1; i < 8; i++) {
-                const t = i / 8, side = (r === 0 ? 1 : -1) * rand(300, 1100) * (i % 2 ? 1 : -1);
-                pts.push({ x: clamp(lerp(start.x, end.x, t) + side * 0.7, 300, W - 300), y: clamp(lerp(start.y, end.y, t) - side * 0.7, 300, W - 300) });
-            }
-            pts.push(end);
-            routes.push(pts);
-        }
-        const nearRoute = (x, y, d) => routes.some(pts => pts.some((p, i) => i > 0 && segHitsCircle(pts[i - 1].x, pts[i - 1].y, p.x, p.y, x, y, d)));
-        const ridge = (x, y) => Math.abs(Math.sin(x * 0.0021 + Math.sin(y * 0.0013) * 2.2) * Math.cos(y * 0.0019 + Math.sin(x * 0.0011) * 1.8));
-        for (let x = 150; x < W - 150; x += 120) for (let y = 150; y < W - 150; y += 120) {
-            const h = height(x, y), rv = ridge(x, y);
-            if (Math.hypot(x - start.x, y - start.y) < 500 || Math.hypot(x - end.x, y - end.y) < MOUNTAIN.summit + 100) continue;
-            const qx = x + rand(-50, 50), qy = y + rand(-50, 50);
-            if (rv > 0.55 - h * 0.15 && !nearRoute(qx, qy, MOUNTAIN.pass)) {
-                addCircle({ type: 'rock', x: qx, y: qy, r: rand(80, 150) + h * 50, spr: randInt(0, 5), rot: rand(0, TAU), cliff: true, snow: h > 0.72 });
-            } else if (h > 0.25 && h < 0.7 && Math.random() < 0.28 && !nearRoute(qx, qy, 120)) {
-                const canopy = rand(110, 160);
-                addCircle({ type: 'tree', x: qx, y: qy, r: canopy * 0.27, canopy, spr: randInt(0, 7), rot: rand(0, TAU), hp: TREE_HP, maxHp: TREE_HP, hitAt: -9999 });
-            } else if (Math.random() < 0.06) {
-                addCircle({ type: 'rock', x: qx, y: qy, r: rand(22, 45), spr: randInt(0, 5), rot: rand(0, TAU), snow: h > 0.72 });
-            }
-        }
-        // Supply caches along the routes, and a few hidden off them
-        for (const pts of routes) for (let i = 1; i < pts.length - 1; i++) lootSpots.push({ x: pts[i].x + rand(-120, 120), y: pts[i].y + rand(-120, 120), box: Math.random() < 0.5, good: true });
-        for (let i = 0; i < 160 * MAP_AREA; i++) { const x = rand(300, W - 300), y = rand(300, W - 300); if (!blockedAt(grid, x, y, 30)) lootSpots.push({ x, y, box: Math.random() < 0.4 }); }
-        for (let x = 0; x < 200; x += 4) for (let y = 0; y < 200; y += 4) { g.fillStyle = altitudeColor(height(x / k, y / k)); g.fillRect(x, y, 4, 4); }
-        for (const o of obstacles) if (o.type === 'rock' && o.cliff) { g.fillStyle = o.snow ? '#f2f5f8' : '#6a655c'; g.beginPath(); g.arc(o.x * k, o.y * k, Math.max(1.5, o.r * k), 0, TAU); g.fill(); }
+        pts.push(end);
+        routes.push(pts);
     }
+    const nearRoute = (x, y, d) => routes.some(pts => pts.some((p, i) => i > 0 && segHitsCircle(pts[i - 1].x, pts[i - 1].y, p.x, p.y, x, y, d)));
+    const ridge = (x, y) => Math.abs(Math.sin(x * 0.0021 + Math.sin(y * 0.0013) * 2.2) * Math.cos(y * 0.0019 + Math.sin(x * 0.0011) * 1.8));
+    for (let x = 150; x < W - 150; x += 120) for (let y = 150; y < W - 150; y += 120) {
+        const h = height(x, y), rv = ridge(x, y);
+        if (Math.hypot(x - start.x, y - start.y) < 500 || Math.hypot(x - end.x, y - end.y) < MOUNTAIN.summit + 100) continue;
+        const qx = x + rand(-50, 50), qy = y + rand(-50, 50);
+        if (rv > 0.55 - h * 0.15 && !nearRoute(qx, qy, MOUNTAIN.pass)) {
+            addCircle({ type: 'rock', x: qx, y: qy, r: rand(80, 150) + h * 50, spr: randInt(0, 5), rot: rand(0, TAU), cliff: true, snow: h > 0.72 });
+        } else if (h > 0.25 && h < 0.7 && Math.random() < 0.28 && !nearRoute(qx, qy, 120)) {
+            const canopy = rand(110, 160);
+            addCircle({ type: 'tree', x: qx, y: qy, r: canopy * 0.27, canopy, spr: randInt(0, 7), rot: rand(0, TAU), hp: TREE_HP, maxHp: TREE_HP, hitAt: -9999 });
+        } else if (Math.random() < 0.06) {
+            addCircle({ type: 'rock', x: qx, y: qy, r: rand(22, 45), spr: randInt(0, 5), rot: rand(0, TAU), snow: h > 0.72 });
+        }
+    }
+    // Supply caches along the routes, and a few hidden off them
+    for (const pts of routes) for (let i = 1; i < pts.length - 1; i++) lootSpots.push({ x: pts[i].x + rand(-120, 120), y: pts[i].y + rand(-120, 120), box: Math.random() < 0.5, good: true });
+    for (let i = 0; i < 160 * MAP_AREA; i++) { const x = rand(300, W - 300), y = rand(300, W - 300); if (!blockedAt(grid, x, y, 30)) lootSpots.push({ x, y, box: Math.random() < 0.4 }); }
+    for (let x = 0; x < 200; x += 4) for (let y = 0; y < 200; y += 4) { g.fillStyle = altitudeColor(height(x / k, y / k)); g.fillRect(x, y, 4, 4); }
+    for (const o of obstacles) if (o.type === 'rock' && o.cliff) { g.fillStyle = o.snow ? '#f2f5f8' : '#6a655c'; g.beginPath(); g.arc(o.x * k, o.y * k, Math.max(1.5, o.r * k), 0, TAU); g.fill(); }
     // The landing zone at the end is kept clear
     const gone = [];
-    grid.query(end.x, end.y, 300, o => { if (!o.mazeWall && Math.hypot(o.x - end.x, o.y - end.y) < 300) gone.push(o); });
+    grid.query(end.x, end.y, 300, o => { if (Math.hypot(o.x - end.x, o.y - end.y) < 300) gone.push(o); });
     for (const o of gone) { o.type === 'tree' || o.type === 'rock' ? grid.remove(o) : grid.removeBox(o); obstacles.splice(obstacles.indexOf(o), 1); }
-    return { obstacles, grid, decorGrid: new Grid(512, 900), buildings: [], biomes: [], roads: [], lootSpots, minimap: mm, city: null, stairs: [], floor: null, terrain: type, maze, mazeExtra: maze_extra, height, escapeStart: start, escapeEnd: end };
+    return { obstacles, grid, decorGrid: new Grid(512, 900), buildings: [], biomes: [], roads: [], lootSpots, minimap: mm, city: null, stairs: [], floor: null, terrain: type, height, escapeStart: start, escapeEnd: end };
 }
 
-// ---------- The Cavern (Boss Fight's own arena) ----------
-// One giant cave deep underground: walls of rock all the way round, boulders everywhere, glowing crystals and
-// cracks of lava in the floor. It's dim down here; the crystals and the lava give the only light besides yours.
-const CAVERN = { r: 2700, clear: 420, step: 175, dark: 0.6 };
-function cavernShape() {
-    const W = CONFIG.WORLD_SIZE, cx = W / 2, cy = W / 2, P = [[3, rand(0, TAU), 0.11], [5, rand(0, TAU), 0.07], [9, rand(0, TAU), 0.035]];
-    const edge = a => CAVERN.r * (1 + P.reduce((n, [f, ph, amp]) => n + Math.sin(a * f + ph) * amp, 0));
-    return { cx, cy, edge, inside: (x, y, m = 0) => Math.hypot(x - cx, y - cy) < edge(Math.atan2(y - cy, x - cx)) - m };
-}
-function generateCavern() {
-    const W = CONFIG.WORLD_SIZE, grid = new Grid(256, 90), obstacles = [], lootSpots = [], glows = [];
-    const addCircle = o => { obstacles.push(o); grid.insert(o); return o; };
-    const cave = cavernShape(), { cx, cy, edge } = cave;
-    const rock = (x, y, r, cliff) => addCircle({ type: 'rock', x, y, r, spr: randInt(0, 5), rot: rand(0, TAU), cliff });
-    // The cave wall: two rings of huge rocks, packed so there's no way through
-    for (const [off, big] of [[60, 1], [330, 1.3]]) {
-        for (let a = 0; a < TAU; ) {
-            const R = edge(a) + off + rand(0, 60), r = rand(130, 180) * big;
-            rock(cx + Math.cos(a) * R, cy + Math.sin(a) * R, r, true);
-            a += (r * 1.2) / R;
-        }
-    }
-    // Rocks everywhere inside: boulders, stones and pebbles, with the middle (where the boss waits) kept open
-    for (let x = cx - CAVERN.r * 1.2; x < cx + CAVERN.r * 1.2; x += CAVERN.step) for (let y = cy - CAVERN.r * 1.2; y < cy + CAVERN.r * 1.2; y += CAVERN.step) {
-        const qx = x + rand(-60, 60), qy = y + rand(-60, 60), d = Math.hypot(qx - cx, qy - cy);
-        if (d < CAVERN.clear || !cave.inside(qx, qy, 200)) continue;
-        const r = Math.random();
-        if (r < 0.09) rock(qx, qy, rand(70, 125), true);
-        else if (r < 0.3) rock(qx, qy, rand(32, 58), false);
-        else if (r < 0.48) rock(qx, qy, rand(16, 28), false);
-    }
-    // Crystals (blue and purple) and lava cracks: the light down here
-    for (let i = 0; i < 70; i++) {
-        const a = rand(0, TAU), d = Math.sqrt(Math.random()) * (CAVERN.r - 250), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
-        if (d < CAVERN.clear || !cave.inside(x, y, 220) || blockedAt(grid, x, y, 40)) continue;
-        const lava = Math.random() < 0.3;
-        glows.push(lava ? { x, y, lava: true, r: rand(60, 120), pts: Array.from({ length: 5 }, () => [rand(-1, 1), rand(-1, 1)]) }
-            : { x, y, r: rand(28, 48), c: pick(['#5fe1ff', '#5fe1ff', '#b47dff', '#7dffc8']), n: randInt(3, 6), seed: Math.random() * 1000 });
-    }
-    // Supplies scattered round the cave
-    for (let i = 0; i < 90; i++) {
-        const a = rand(0, TAU), d = rand(CAVERN.clear + 100, CAVERN.r - 250), x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
-        if (cave.inside(x, y, 220) && !blockedAt(grid, x, y, 30)) lootSpots.push({ x, y, box: Math.random() < 0.45, good: Math.random() < 0.3 });
-    }
-    // The map: black rock, the cave floor, the boulders and the glowing bits
-    const [mm, g] = makeCanvas(200, 200), k = 200 / W;
-    g.fillStyle = '#0d0a08'; g.fillRect(0, 0, 200, 200);
-    g.fillStyle = '#4a4038'; g.beginPath();
-    for (let a = 0; a <= TAU + 0.01; a += 0.05) { const R = edge(a); g.lineTo((cx + Math.cos(a) * R) * k, (cy + Math.sin(a) * R) * k); }
-    g.fill();
-    for (const o of obstacles) { g.fillStyle = o.cliff ? '#26201b' : '#6e655b'; g.beginPath(); g.arc(o.x * k, o.y * k, Math.max(0.8, o.r * k), 0, TAU); g.fill(); }
-    for (const q of glows) { g.fillStyle = q.lava ? '#ff7a2a' : q.c; g.beginPath(); g.arc(q.x * k, q.y * k, 1.3, 0, TAU); g.fill(); }
-    const mid = { x: cx, y: cy };
-    return { obstacles, grid, decorGrid: new Grid(512, 900), buildings: [], biomes: [], roads: [], lootSpots, minimap: mm, city: null, stairs: [], floor: null, terrain: 'cavern', cave, glows, maze: null, mazeExtra: null, height: null, escapeStart: mid, escapeEnd: mid };
-}
 // ---------- The haunted house (Ghost's map) ----------
 // A giant old mansion in the middle - a grand hall with pillars and a staircase, and two wings of rooms (library, dining room,
 // bedrooms, parlour, a coffin room...) lit by candles - with a cemetery all round it inside a tall iron fence:
@@ -13888,40 +12024,6 @@ function drawHaunted(o, x, y, w, h) {
     }
 }
 
-// The cave floor: dark stone inside, black rock beyond the walls, with the crystals and lava painted in
-function paintCavern(g, x0, y0, S) {
-    const w = G.world, cave = w.cave, B = 16;
-    for (let x = x0; x < x0 + S; x += B) for (let y = y0; y < y0 + S; y += B) {
-        const inn = cave.inside(x + B / 2, y + B / 2, -40), v = ((Math.sin(x * 0.013) * Math.cos(y * 0.011) + Math.sin(x * 0.0041 + y * 0.0037)) * 6) | 0;
-        g.fillStyle = inn ? `rgb(${58 + v},${50 + v},${44 + v})` : `rgb(${18 + v / 2},${14 + v / 2},${12 + v / 2})`;
-        g.fillRect(x, y, B + 1, B + 1);
-    }
-    for (const q of w.glows) {
-        if (q.x + 200 < x0 || q.y + 200 < y0 || q.x - 200 > x0 + S || q.y - 200 > y0 + S) continue;
-        if (q.lava) {
-            const gr = g.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r * 1.8);
-            gr.addColorStop(0, 'rgba(255,120,30,0.35)'); gr.addColorStop(1, 'rgba(255,80,20,0)');
-            g.fillStyle = gr; g.beginPath(); g.arc(q.x, q.y, q.r * 1.8, 0, TAU); g.fill();
-            g.lineCap = 'round';
-            for (const [lw, col] of [[9, '#5a1a08'], [5, '#ff6a1a'], [2, '#ffd27a']]) {
-                g.strokeStyle = col; g.lineWidth = lw; g.beginPath();
-                q.pts.forEach(([a, b], i) => { const px = q.x + a * q.r, py = q.y + b * q.r; i ? g.lineTo(px, py) : g.moveTo(px, py); });
-                g.stroke();
-            }
-        } else {
-            const gr = g.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.r * 3);
-            gr.addColorStop(0, q.c + '55'); gr.addColorStop(1, q.c + '00');
-            g.fillStyle = gr; g.beginPath(); g.arc(q.x, q.y, q.r * 3, 0, TAU); g.fill();
-            const rnd = seededRand(q.seed | 0);
-            for (let i = 0; i < q.n; i++) {
-                const a = rnd() * TAU, L = q.r * (0.6 + rnd() * 0.7), wdt = 6 + rnd() * 6, bx = q.x + Math.cos(a) * rnd() * 10, by = q.y + Math.sin(a) * rnd() * 10;
-                const tx = bx + Math.cos(a) * L, ty = by + Math.sin(a) * L, nx = -Math.sin(a) * wdt, ny = Math.cos(a) * wdt;
-                g.fillStyle = shade(q.c, -0.35); g.beginPath(); g.moveTo(bx + nx, by + ny); g.lineTo(tx, ty); g.lineTo(bx - nx, by - ny); g.closePath(); g.fill();
-                g.fillStyle = q.c; g.beginPath(); g.moveTo(bx + nx * 0.4, by + ny * 0.4); g.lineTo(tx, ty); g.lineTo(bx, by); g.closePath(); g.fill();
-            }
-        }
-    }
-}
 
 // Smooth rolling height, rising from the start corner to the far one (0 = valley, 1 = peak)
 function makeHeight(P) {
@@ -13941,69 +12043,17 @@ function altitudeColor(h) {
     return `rgb(${Math.round(lerp(c0[0], c1[0], t))},${Math.round(lerp(c0[1], c1[1], t))},${Math.round(lerp(c0[2], c1[2], t))})`;
 }
 
-// Ground for the maze (concrete slabs) and the mountains (grass to rock to snow), painted into the cached tiles
+// Ground for the mountains (grass to rock to snow), painted into the cached tiles
 function paintTerrainBase(g, x0, y0, S) {
     const w = G.world;
-    if (w.terrain === 'cavern') { paintCavern(g, x0, y0, S); return; }
     if (w.terrain === 'haunted') { paintHaunted(g, x0, y0, S); return; }
-    if (w.terrain === 'maze') {
-        g.fillStyle = '#5a5c62'; g.fillRect(x0, y0, S, S);
-        g.strokeStyle = 'rgba(0,0,0,0.18)'; g.lineWidth = 2;
-        g.beginPath();
-        for (let x = x0; x <= x0 + S; x += 64) { g.moveTo(x, y0); g.lineTo(x, y0 + S); }
-        for (let y = y0; y <= y0 + S; y += 64) { g.moveTo(x0, y); g.lineTo(x0 + S, y); }
-        g.stroke();
-        for (let i = 0; i < 6; i++) { g.fillStyle = 'rgba(30,25,20,0.12)'; g.beginPath(); g.arc(x0 + Math.random() * S, y0 + Math.random() * S, 20 + Math.random() * 50, 0, TAU); g.fill(); }
-    } else if (w.terrain === 'mountain') {
+    if (w.terrain === 'mountain') {
         const B = 16;
         for (let x = x0; x < x0 + S; x += B) for (let y = y0; y < y0 + S; y += B) { g.fillStyle = altitudeColor(w.height(x + B / 2, y + B / 2)); g.fillRect(x, y, B + 1, B + 1); }
     }
 }
 
-// Maze: the minimap only shows the corridors you've been through (and the ones opening off them)
-
-function drawMazeMap() {
-    const M = G.world.maze, n = M.n, cs = M.cs, k = 200 / CONFIG.WORLD_SIZE, g = G.world.minimap.getContext('2d');
-    g.fillStyle = '#121317'; g.fillRect(0, 0, 200, 200);
-    g.save();
-    g.beginPath();
-    for (let c = 0; c < n * n; c++) if (M.seen[c]) g.rect((c % n) * cs * k - 1, Math.floor(c / n) * cs * k - 1, cs * k + 2, cs * k + 2);
-    g.clip();
-    g.fillStyle = '#4a4c52'; g.fillRect(0, 0, 200, 200);
-    g.fillStyle = '#c9ccd2';
-    for (const o of G.world.obstacles) if (o.mazeWall) g.fillRect((o.x - o.hw) * k, (o.y - o.hh) * k, Math.max(1, o.hw * 2 * k), Math.max(1, o.hh * 2 * k));
-    g.restore();
-}
-
-// Maze: walk the corridors cell by cell toward the goal (breadth-first search over the cells)
-function mazeRoute(b, gx, gy) {
-    const M = G.world.maze, n = M.n, cs = M.cs;
-    const ci = Math.floor(clamp(b.x / cs, 0, n - 1)), cj = Math.floor(clamp(b.y / cs, 0, n - 1));
-    const ti = Math.floor(clamp(gx / cs, 0, n - 1)), tj = Math.floor(clamp(gy / cs, 0, n - 1));
-    if (ci === ti && cj === tj) return { x: gx, y: gy };
-    const key = ci + cj * n + (ti + tj * n) * 1000;
-    if (b.mzKey !== key) {
-        b.mzKey = key;
-        const prev = new Int16Array(n * n).fill(-1), q = [ti + tj * n];
-        prev[ti + tj * n] = ti + tj * n;
-        // Search back from the goal so the first step from the bot falls out directly
-        while (q.length) {
-            const c = q.shift(), i = c % n, j = (c - i) / n;
-            if (c === ci + cj * n) break;
-            const nb = [];
-            if (i < n - 1 && !M.east[i][j]) nb.push(c + 1);
-            if (i > 0 && !M.east[i - 1][j]) nb.push(c - 1);
-            if (j < n - 1 && !M.south[i][j]) nb.push(c + n);
-            if (j > 0 && !M.south[i][j - 1]) nb.push(c - n);
-            for (const d of nb) if (prev[d] < 0) { prev[d] = c; q.push(d); }
-        }
-        const nx = prev[ci + cj * n];
-        b.mzNext = nx < 0 ? null : { x: ((nx % n) + 0.5) * cs, y: (Math.floor(nx / n) + 0.5) * cs };
-    }
-    return b.mzNext || { x: gx, y: gy };
-}
-
-// The extraction helicopter waiting at the end of the maze or on the summit
+// The extraction helicopter waiting on the summit
 
 // Snow drifting down once you're high on the mountain
 function drawSnowfall(now) {
@@ -14255,16 +12305,16 @@ const DRIVE_COLORS = ['#d63031', '#0984e3', '#fdcb6e', '#00b894', '#e17055', '#2
 
 function spawnCars() {
     const cars = G.world.cars = [];
-    const city = !!G.world.city, maze = G.world.terrain === 'maze', mountain = G.world.terrain === 'mountain';
+    const city = !!G.world.city, mountain = G.world.terrain === 'mountain';
     // How many of each kind, before scaling for the map size
     const tech = G.hightech;
-    const mix = { car: tech ? 8 : maze ? 12 : mountain ? 12 : 26, bike: 10, gunjeep: 5, tank: 3, truck: 5, quad: mountain ? 15 : 8, heli: 2.5, dozer: maze ? 7 : 5, supercar: city ? 3 : 1, icecream: city ? 2 : 1 };
+    const mix = { car: tech ? 8 : mountain ? 12 : 26, bike: 10, gunjeep: 5, tank: 3, truck: 5, quad: mountain ? 15 : 8, heli: 2.5, dozer: 5, supercar: city ? 3 : 1, icecream: city ? 2 : 1 };
     if (tech) { for (const k in mix) mix[k] = 0; Object.assign(mix, { hovertank: 6, jetbike: 12, mech: 4, stealth: 6, gunship: 4 }); }
     else if (G.heavy) Object.assign(mix, { tank: 8, gunjeep: 12, truck: 8, heli: 4 });
-    if (G.early) { for (const k in mix) mix[k] = 0; Object.assign(mix, { horse: maze ? 14 : 30, wagon: maze ? 4 : 9 }); }
+    if (G.early) { for (const k in mix) mix[k] = 0; Object.assign(mix, { horse: 30, wagon: 9 }); }
     const place = (type, s) => {
         const T = VTYPES[type];
-        const a = city || maze ? randInt(0, 3) * Math.PI / 2 : rand(0, TAU);
+        const a = city ? randInt(0, 3) * Math.PI / 2 : rand(0, TAU);
         const c = { type, x: s.x, y: s.y, a, speed: 0, hp: T.hp, color: T.animal ? animalColor(type) : type === 'tank' || type === 'gunjeep' || type === 'truck' ? '#4f5d33' : type === 'icecream' ? '#f4f0ff' : type === 'dozer' ? '#e8b13a' : type === 'supercar' ? pick(['#ff2d55', '#ffcc00', '#00e0ff']) : pick(DRIVE_COLORS), driver: null, riders: [], dead: false, box: null, braking: false, fireAt: 0, turret: a };
         parkCar(c);
         cars.push(c);
@@ -14492,10 +12542,10 @@ function updateCars(dt) {
 
 // Tank and bulldozer: crates, cars, wrecks, rubble, trees and rocks in the way are flattened; the dozer takes walls too
 function crushAhead(c, pts) {
-    const T = vt(c), walls = T.walls || c.mechArena;  // (Mech Arena: the mechs smash straight through buildings)
+    const T = vt(c), walls = T.walls;
     const gone = new Set();
     for (const q of pts.slice(0, 3)) G.world.grid.query(q.x, q.y, 20, o => {
-        if (gone.has(o) || o.baked || o.mazeWall && !walls) return;
+        if (gone.has(o) || o.baked) return;
         const hit = isBox(o) ? Math.abs(q.x - o.x) < o.hw + 6 && Math.abs(q.y - o.y) < o.hh + 6 : Math.hypot(q.x - o.x, q.y - o.y) < (o.r || 0) + 6;
         if (!hit) return;
         if (o.drivecar) { damageCar(o.drivecar, 400, c.driver); return; }
@@ -14577,7 +12627,6 @@ function vehicleFire(c, p) {
 
 function damageCar(c, dmg, by) {
     if (c.dead) return;
-    if (c.mechArena) dmg *= 0.9;
     c.hp -= dmg;
     c.hitAt = G.time;
     if (c.hp <= 0) explodeCar(c, by);
@@ -14589,7 +12638,6 @@ function explodeCar(c, by) {
     const p = c.driver, T = vt(c);
     if (p) exitCar(p);
     // (Mech Arena: the pilot ejects as it goes up)
-    if (p && c.mechArena) { p.protectUntil = G.time + 3000; if (p.isPlayer && G.mode === 'playing') showBanner('EJECTED!', true, 'Your mech is gone: steal an empty one, or get a fresh one at your hangar'); }
     unparkCar(c);
     if (T.animal) { animalDown(c); return; }
     // The blast goes off before the burnt shell is there to soak it up (it was shielding everyone from it)
@@ -16073,8 +14121,6 @@ function update(dt) {
     if (G.war && G.time >= G.war.nextCenter) updateTeamCenters();
     if (G.noZone) updateOutbreak(dt);
     if (G.ghostMode) updateGhost(dt);
-    if (G.temple) updateTemple(dt);
-    if (G.mech) updateMech(dt);
     if (G.duel) updateDuel(dt);
     if (G.survival && !G.frozen && !G.world.floor) updateAnimals(dt);
     if (!G.duel) updateCountdown();
@@ -16232,8 +14278,6 @@ function render() {
     // Ground
     const W = CONFIG.WORLD_SIZE;
     if (G.navy) drawSea(L, T, R, B, now);
-    else if (G.world.temple) drawTempleGround(L, T, R, B);
-    else if (G.world.concrete) drawConcreteGround(L, T, R, B);
     else if (G.world.floor) drawFloorBase(L, T, R, B);
     else if (G.world.city) drawCity(L, T, R, B);
     else {
@@ -16344,8 +14388,6 @@ function render() {
 
     if (G.navy) drawNavy(L, T, R, B, now);
     if (G.navy) drawNavyInterior(L, T, R, B, now);
-    if (G.world.temple) drawTempleProps(now);
-    if (G.mech) drawMechArena(now);
     // Fighters
     const visible = [];
     const deckOf = f => (f && f.room && f.ship ? f.ship : null), myDeck = G.player ? G.player.room || null : null, myShip = deckOf(G.player);
@@ -16450,8 +14492,6 @@ function render() {
         const a = Math.min(1, G.hurt * 0.8 + low);
         if (a > 0.01) { ctx.globalAlpha = a; ctx.drawImage(hurtVignette, 0, 0, viewW, viewH); ctx.globalAlpha = 1; }
     }
-    if (G.temple) drawTempleOverlay();
-    if (G.mech) drawMechOverlay();
     if (G.whiteout > 0.01) { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, G.whiteout * 1.6)})`; ctx.fillRect(0, 0, viewW, viewH); }
     if (G.flash > 0.01) {
         ctx.fillStyle = `rgba(${G.flashColor},${G.flash * 0.6})`;
@@ -16704,7 +14744,7 @@ function drawBox(o) {
     const x = o.x - o.hw, y = o.y - o.hh, w = o.hw * 2, h = o.hh * 2;
     ctx.fillStyle = 'rgba(10,20,10,0.25)';
     ctx.fillRect(x + 5, y + 7, w, h);
-    if (o.type === 'box') { if (o.on) return; o.sentry ? drawSentry(o) : o.chest ? drawChest(o) : drawLootBox(o); return; }
+    if (o.type === 'box') { if (o.on) return; o.chest ? drawChest(o) : drawLootBox(o); return; }
     if (o.car && o.wreck) {
         // Burnt-out shell, burning for good
         if (o.driven) { ctx.save(); ctx.translate(o.x, o.y); ctx.rotate(o.wa); ctx.drawImage(wreckSprite(o.driven, o.color), -wreckSprite(o.driven, o.color).width / 2, -wreckSprite(o.driven, o.color).height / 2); ctx.restore(); }
@@ -17495,16 +15535,10 @@ function playerGlow(x, y, r) {
 function drawFighter(f) {
     if (f.duelOut) return;
     if (f.downed) { drawDowned(f); return; }
-    // (the boss is drawn as a normal fighter blown up to giant size, gun and all)
-    const gk = f.giant ? f.r / CONFIG.RADIUS : 1, r = f.giant ? CONFIG.RADIUS : f.r;
+    const r = f.r;
     const w = WEAPONS[held(f)];
     ctx.save();
     ctx.translate(f.x, f.y);
-    if (f.giant) {
-        // An angry red glow round him once he's raging
-        if (f.rage) { const pu = 0.5 + Math.sin(G.time / 140) * 0.2; ctx.fillStyle = `rgba(255,60,60,${0.18 * pu + 0.08})`; ctx.beginPath(); ctx.arc(0, 0, f.r * 1.45, 0, TAU); ctx.fill(); }
-        ctx.scale(gk, gk);
-    }
 
     if (!lowDetail) {
         ctx.fillStyle = 'rgba(0,0,0,0.25)';
@@ -17555,23 +15589,6 @@ function drawFighter(f) {
         ctx.fillStyle = '#c9a24a'; ctx.fillRect(tip - 3, y - 3, 3, 6);
         ctx.fillStyle = '#dfe4ec'; ctx.beginPath(); ctx.moveTo(tip, y - 5.5); ctx.lineTo(tip + 16, y); ctx.lineTo(tip, y + 5.5); ctx.closePath(); ctx.fill();
         hands = [[r * 0.25 + ext, y], [r * 0.95 + ext, y]];
-    } else if (w.whip) {
-        // A coiled whip that cracks out on a swing
-        const ext = Math.sin(f.punch * Math.PI), L2 = 18 + ext * (w.range - 10);
-        ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(r * 0.8, 6);
-        if (ext > 0.05) ctx.quadraticCurveTo(r + L2 * 0.5, 6 + Math.sin(G.time / 40) * 14 * (1 - ext), r + L2, 0); else { ctx.arc(r * 0.9, 12, 8, 0, TAU); }
-        ctx.stroke();
-        ctx.fillStyle = '#3a2614'; ctx.fillRect(r * 0.5, 3, 12, 6);
-        hands = [[r * 0.75, 6], [r * 0.45, -r * 0.7]];
-    } else if (w.torch) {
-        // A wooden torch with a flickering flame on the end
-        const ext = Math.sin(f.punch * Math.PI) * 14, tx2 = r * 0.6 + w.len + ext;
-        ctx.fillStyle = '#6a4424'; ctx.fillRect(r * 0.6 + ext, 2, w.len, 6);
-        ctx.save(); ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = `rgba(255,140,40,${0.55 + Math.random() * 0.25})`; ctx.beginPath(); ctx.arc(tx2 + 4, 5, 11 + Math.random() * 3, 0, TAU); ctx.fill();
-        ctx.fillStyle = 'rgba(255,230,120,0.9)'; ctx.beginPath(); ctx.arc(tx2 + 4, 5, 5, 0, TAU); ctx.fill();
-        ctx.restore();
-        hands = [[r * 0.7 + ext, 5], [r * 0.45, -r * 0.7]];
     } else if (w.melee) {
         const ext = Math.sin(f.punch * Math.PI) * 18;
         hands = [[r * 0.72 + (f.punchHand === 0 ? ext : 0), -r * 0.68], [r * 0.72 + (f.punchHand === 1 ? ext : 0), r * 0.68]];
@@ -17623,21 +15640,6 @@ function drawFighter(f) {
         ctx.beginPath(); ctx.arc(r * 0.35, r * 0.3, r * 0.32, 0, TAU); ctx.arc(-r * 0.4, r * 0.45, r * 0.2, 0, TAU); ctx.arc(r * 0.1, -r * 0.55, r * 0.17, 0, TAU); ctx.fill();
         ctx.fillStyle = 'rgba(120,30,30,0.6)';
         ctx.beginPath(); ctx.arc(-r * 0.5, -r * 0.1, r * 0.16, 0, TAU); ctx.fill();
-    }
-    if (f.giant) {
-        // Armor plates, two horns and glowing eyes, all facing where he looks
-        ctx.save(); ctx.rotate(f.angle);
-        ctx.fillStyle = 'rgba(20,6,10,0.55)';
-        ctx.beginPath(); ctx.arc(-r * 0.15, 0, r * 0.62, 0, TAU); ctx.fill();
-        ctx.fillStyle = '#e8dcc0'; ctx.strokeStyle = '#3a2a1a'; ctx.lineWidth = 1;
-        for (const sy of [-1, 1]) {
-            ctx.beginPath(); ctx.moveTo(r * 0.05, sy * r * 0.55); ctx.quadraticCurveTo(-r * 0.2, sy * r * 1.35, -r * 0.85, sy * r * 1.25); ctx.quadraticCurveTo(-r * 0.25, sy * r * 0.95, -r * 0.3, sy * r * 0.5); ctx.closePath(); ctx.fill(); ctx.stroke();
-        }
-        const glow = f.rage ? '#ff3030' : '#ffb000';
-        ctx.fillStyle = glow; ctx.shadowColor = glow; ctx.shadowBlur = 8;
-        for (const sy of [-1, 1]) { ctx.beginPath(); ctx.ellipse(r * 0.55, sy * r * 0.28, r * 0.16, r * 0.1, 0, 0, TAU); ctx.fill(); }
-        ctx.shadowBlur = 0;
-        ctx.restore();
     }
     if (f.soldier) {
         // Camo blotches and a helmet
@@ -17729,13 +15731,13 @@ function drawOverhead(f) {
     }
     if (f.boss) {
         // The Commander's health and armor are always shown, with his title
-        const w = f.giant ? 130 : 70, x = f.x - w / 2, y = f.y - f.r - 20, title = f.giant ? 'THE BOSS' : 'COMMANDER';
-        ctx.font = `700 ${f.giant ? 18 : 14}px Rajdhani, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        const w = 70, x = f.x - w / 2, y = f.y - f.r - 20, title = 'COMMANDER';
+        ctx.font = `700 14px Rajdhani, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
         ctx.lineWidth = 3; ctx.strokeStyle = '#160e28'; ctx.strokeText(title, f.x, y - 4);
-        ctx.fillStyle = f.rage ? '#ff4f6d' : '#ffd166'; ctx.fillText(title, f.x, y - 4);
+        ctx.fillStyle = '#ffd166'; ctx.fillText(title, f.x, y - 4);
         ctx.fillStyle = 'rgba(18,10,38,0.8)'; roundRect(ctx, x - 2, y - 2, w + 4, 11, 3); ctx.fill();
         ctx.fillStyle = '#ff4f6d'; ctx.fillRect(x, y, w * clamp(f.hp / f.maxHp, 0, 1), 5);
-        ctx.fillStyle = '#4cc3ff'; ctx.fillRect(x, y + 5, w * clamp(f.armor / (f.giant ? BOSS.armor : COMMANDER.armor), 0, 1), 3);
+        ctx.fillStyle = '#4cc3ff'; ctx.fillRect(x, y + 5, w * clamp(f.armor / COMMANDER.armor, 0, 1), 3);
         return;
     }
     if (G.time - f.lastHurt > 2500) return;
@@ -17762,16 +15764,6 @@ function drawBullets(L, T, R, B) {
             ctx.fillStyle = `rgba(${gl},0.4)`; ctx.beginPath(); ctx.arc(b.x, b.y, r * 1.9, 0, TAU); ctx.fill();
             ctx.fillStyle = b.ball.core || '#8fb0ff'; ctx.beginPath(); ctx.arc(b.x, b.y, r, 0, TAU); ctx.fill();
             ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.beginPath(); ctx.arc(b.x - r * 0.3, b.y - r * 0.3, r * 0.35, 0, TAU); ctx.fill();
-            continue;
-        }
-        if (b.dart) {
-            // A little dart with a tuft on the end
-            const a = Math.atan2(b.vy, b.vx);
-            ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(a);
-            ctx.strokeStyle = '#3a2a18'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(0, 0); ctx.stroke();
-            ctx.fillStyle = '#6fbf4a'; ctx.beginPath(); ctx.moveTo(2, 0); ctx.lineTo(-3, -2.5); ctx.lineTo(-3, 2.5); ctx.closePath(); ctx.fill();
-            ctx.fillStyle = '#e8d8b0'; ctx.beginPath(); ctx.arc(-17, 0, 3, 0, TAU); ctx.fill();
-            ctx.restore();
             continue;
         }
         if (b.bolt) {
@@ -18136,30 +16128,18 @@ function updateHUD() {
     } else if (G.war) {
         setHTML(hud.teamScore, 'teams', G.teamAlive.map((n, t) =>
             `<div class="ts${t === p.team ? ' mine' : ''}${n === 0 ? ' out' : ''}"><i style="background:${TEAMS[t].color}"></i><b>${n}</b><span>${t === p.team ? 'Your team' : TEAMS[t].name}</span></div>`).join('<em>vs</em>'));
-    } else if (G.mech) {
-        const sc = G.mech.score, chip = (n, color, label, mine) => `<div class="ts${mine ? ' mine' : ''}"><i style="background:${color}"></i><b>${n}</b><span>${label}</span></div>`;
-        setHTML(hud.teamScore, 'teams', chip(sc[0], MECH.blue, `Blue kills (first to ${MECH.win})`, p.team === 0) + '<em>vs</em>' + chip(sc[1], MECH.red, 'Red kills', p.team === 1));
-    } else if (G.temple) {
-        const sc = G.temple.score, chip = (n, color, label, mine) => `<div class="ts${mine ? ' mine' : ''}"><i style="background:${color}"></i><b>${n}</b><span>${label}</span></div>`;
-        setHTML(hud.teamScore, 'teams', chip(sc[0], TEMPLE.blue, `Blue (first to ${TEMPLE.wins})`, p.team === 0) + '<em>vs</em>' + chip(sc[1], TEMPLE.red, 'Red', p.team === 1));
     } else if (G.noZone) {
         const { a, b } = G.sides;
         const chip = (n, color, label, mine) => `<div class="ts${mine ? ' mine' : ''}${n === 0 ? ' out' : ''}"><i style="background:${color}"></i><b>${n}</b><span>${label}</span></div>`;
-        const B = G.bossF, pct = B ? Math.max(0, Math.ceil(B.hp / B.maxHp * 100)) : 0;
-        if (G.bossFight) setHTML(hud.teamScore, 'teams', chip(a, SURVIVOR_COLOR, 'Your team', true) + '<em>vs</em>'
-            + `<div class="boss-hp${B && B.rage ? ' rage' : ''}"><span>THE BOSS${b > 1 ? ` + ${b - 1} guard${b === 2 ? '' : 's'}` : ''}</span><div><i style="width:${pct}%"></i><s style="width:${B ? clamp(B.armor / BOSS.armor, 0, 1) * 100 : 0}%"></s></div><b>${pct}%</b></div>`);
-        else setHTML(hud.teamScore, 'teams', G.zombies
+        setHTML(hud.teamScore, 'teams', G.zombies
             ? chip(a, SURVIVOR_COLOR, 'Survivors', !p.zombie) + '<em>vs</em>' + chip(b, ZOMBIE.color, 'Zombies', p.zombie)
             : chip(a, '#fff7ec', 'Running', true) + chip(G.escaped, '#7dffb0', 'Escaped', false) + '<em>vs</em>' + chip(b, '#9aa86a', 'Soldiers', false));
     }
 
     let zt;
     if (G.navy) zt = navyStatus(p);
-    else if (G.temple) zt = templeStatus(p);
-    else if (G.mech) zt = mechStatus(p);
     else if (G.duel) { const D = G.duel, rt = Math.max(0, (D.roundStart + DUEL.shrinkAt - G.time) / 1000); zt = `Round ${D.round} · You ${D.score[0]} - ${D.score[1]} Sniper · ${rt > 0 ? `circle closes in ${fmtTime(rt)}` : 'circle closing!'}${p.duelSneak ? ' · quiet' : ''}`; }
     else if (G.zombies) zt = p.zombie ? 'Hunt the survivors' : 'Survive the horde';
-    else if (G.bossFight) zt = G.bossF && G.bossF.rage ? 'Guards! Take them out or go for the boss' : 'Take down the boss · beware his stomp';
     else if (G.ghostMode) zt = p.ghost ? `Haunt them all · ${G.fighters.filter(f => !f.dead && !f.ghost).length} hunters left` : 'Find the ghost · follow its glowing footprints';
     else if (G.revolution) zt = p.dead ? (G.revolution.queue.some(q => q.f === p) ? `Respawning in ${Math.ceil((G.revolution.queue.find(q => q.f === p).at - G.time) / 1000)}s` : 'Dead: spectating') : `Wipe out the ${revoName(1 - p.team)} · ${fmtTime(Math.max(0, (REVO.timeLimit - G.time) / 1000))} left`;
     else if (z.state === 'wait') zt = `Zone shrinks in ${fmtTime(z.timer)}`;
@@ -18462,9 +16442,6 @@ const MODES = [
     { id: 'war', name: 'TEAMS', desc: 'Teams battle it out. Arm your squad from big supply crates and wipe out the other teams.' },
     { id: 'ffa', name: 'FREE FOR ALL', desc: 'Every player for themselves. Last one standing wins.' },
     { id: 'survival', name: 'SURVIVAL', desc: 'Hunt deer, rabbits and boars to stay fed, and hunt everyone else too. Day turns to night, and wolves come out in the dark. Last one alive wins.' },
-    { id: 'boss', name: 'BOSS FIGHT', desc: 'Everyone teams up against one giant boss with a minigun, rockets and a huge stomp. At half health he calls in soldiers to help him.' },
-    { id: 'mech', name: 'MECH ARENA', desc: 'Five against five in giant walking mechs: a fast Striker with jump jets, a Brawler with twin miniguns or a slow Titan with rockets. Lose your mech and you eject: repair it, steal an empty one, or grab one at your hangar.' },
-    { id: 'temple', name: 'TREASURE TEMPLE', desc: 'Two teams race into a giant, pitch-dark temple maze full of traps, secret passages and stone sentries standing guard, to grab the golden idol and carry it home.' },
     { id: 'ghost', name: 'GHOST', desc: 'Pitch dark. One invisible ghost hunts the hunters. It only shows when it shoots, but it leaves glowing footprints. Play as a hunter or the ghost.' },
     { id: 'duel', name: 'SNIPER DUEL', desc: 'You against one enemy sniper. One hit kills, first to 3 rounds. Listen for footsteps, watch for the glint of a scope, and never stay where you just fired from.' },
     { id: 'navy', name: 'BATTLESHIPS', desc: 'Two fleets at sea. Giant ships with turning cannons, deck guns, torpedoes and helicopters, up to 100 people on each. Take the wheel, man the guns, fly, or board the enemy and capture their ship.' }
@@ -18488,12 +16465,10 @@ function setMenuMode(i, dir) {
     $('mode-desc').textContent = m.desc;
     $('settings-navy').classList.toggle('hidden', m.id !== 'navy');
     $('solo-friends').classList.toggle('hidden', !soloMap(m.id));
-    $('settings-ffa').classList.toggle('hidden', m.id === 'mech' || m.id === 'temple' || m.id === 'navy' || m.id === 'duel' || m.id === 'war' || m.id === 'hightech' || m.id === 'zombies' || m.id === 'revolution');
+    $('settings-ffa').classList.toggle('hidden', m.id === 'navy' || m.id === 'duel' || m.id === 'war' || m.id === 'hightech' || m.id === 'zombies' || m.id === 'revolution');
     $('settings-zombies').classList.toggle('hidden', m.id !== 'zombies');
     $('settings-ghost').classList.toggle('hidden', m.id !== 'ghost');
-    $('settings-temple').classList.toggle('hidden', m.id !== 'temple');
-    $('settings-mech').classList.toggle('hidden', m.id !== 'mech');
-    document.querySelector('#settings-ffa .cpu-row span').textContent = m.id === 'boss' ? 'Teammates' : m.id === 'ghost' ? `Other players (up to ${GHOST.maxPlayers - 1})` : 'Opponents';
+    document.querySelector('#settings-ffa .cpu-row span').textContent = m.id === 'ghost' ? `Other players (up to ${GHOST.maxPlayers - 1})` : 'Opponents';
     $('settings-war').classList.toggle('hidden', m.id !== 'war' && m.id !== 'hightech' && m.id !== 'revolution');
     // Revolution is always two sides
     $('team-count').closest('.cpu-row').classList.toggle('hidden', m.id === 'revolution');
@@ -18811,7 +16786,7 @@ function drawWarfarePreview(cv, type) {
     g.restore();
 }
 $('again-btn').addEventListener('click', () => startGame(lastMap));
-$('mapsel-back').addEventListener('click', () => { const id = MODES[menuMode].id; screens.mapsel.classList.add('hidden'); (id === 'ghost' || id === 'temple' || id === 'mech' || id === 'duel' ? screens.menu : screens.typesel).classList.remove('hidden'); });
+$('mapsel-back').addEventListener('click', () => { const id = MODES[menuMode].id; screens.mapsel.classList.add('hidden'); (id === 'ghost' || id === 'duel' ? screens.menu : screens.typesel).classList.remove('hidden'); });
 for (const card of document.querySelectorAll('#mapsel .map-card')) {
     drawMapPreview(card.querySelector('canvas'), card.dataset.map);
     card.addEventListener('click', () => openBriefing(card.dataset.map));
@@ -18824,15 +16799,12 @@ const BRIEF = {
     zombies: [['🎯', '<b>Survive the horde.</b> Survivors win when every zombie is dead; the horde wins when everyone is turned. Get caught and you become one.'], ['🌑', 'It is pitch dark: your flashlight is all you have, and zombies show glowing eyes. Cures turn zombies back.']],
     survival: [['🎯', '<b>Last one alive wins.</b> Hunt deer, rabbits and boars for meat, drink at ponds, and rest when you are tired.'], ['🐺', 'Day turns to night, and wolf packs come out in the dark.']],
     revolution: [['🎯', '<b>Wipe out the other side or bring down their castle.</b> Each castle has healing rooms, an armory, towers and wall cannons.'], ['💥', 'Load ammo into your boss strike pad and launch it at the enemy castle. No respawns.']],
-    boss: [['🎯', '<b>Your whole team against one giant boss.</b> He sprays a minigun and fires rockets, and stomps anyone who gets too close.'], ['🪖', 'At half health he calls in soldiers and gets faster. Everyone starts armed, with ammo and medkits around the arena.']]
 };
-BRIEF.mech = [['🤖', '<b>5 against 5, all in giant mechs.</b> Striker: fast, with jump jets (hold <b>Shift</b>). Brawler: twin miniguns. Titan: slow and tough, with a heavy gun and rockets. First team to 30 kills wins.'], ['🔧', 'When your mech is destroyed you eject on foot. Stand next to a damaged mech of yours to repair it, press <b>F</b> to climb into any empty mech (even the enemy\'s), or get a fresh one at your hangar.']];
-BRIEF.temple = [['🗿', '<b>5 against 5.</b> Grab the golden idol from the middle of a giant, pitch-dark temple maze and carry it back to your camp. First to bring it home 3 times wins.'], ['⚠️', 'Stone sentries stand guard in the dark, waiting to shoot whoever comes into sight. Their eyes glow, so look out for them. The maze is full of traps: landmines, walls that slam up in front of you, walls of blades that only open for a moment, fire vents, falling ceilings and saw blades. Its walls move too. A torch lights up the dark. Press <b>F</b> at a cracked wall, a carved hatch or a dug-up X to find secrets and shortcuts.']];
 BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only shows for a moment when it shoots or gets hit, but it leaves glowing footprints.'], ['🔦', 'Pitch dark: every hunter has a flashlight and a gun. Hunters win if the ghost goes down; the ghost wins if no hunter is left.']];
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
 const BRIEF_WAR = { normal: 'Normal guns', heavy: 'Heavy guns', early: 'Swords & bows', hightech: 'High tech' };
-const BRIEF_MAP = { temple: 'Jungle Temple', concrete: 'Concrete Arena', sea: 'Open Sea', ordinary: 'Ordinary', city: 'City', rusty: 'Rusty', maze: 'Maze', mountain: 'Mountains', wasteland: 'Wasteland', cavern: 'Cavern', haunted: 'Haunted House' };
+const BRIEF_MAP = { sea: 'Open Sea', ordinary: 'Ordinary', city: 'City', rusty: 'Rusty', mountain: 'Mountains', wasteland: 'Wasteland', haunted: 'Haunted House' };
 // Pressing Play: first what this mode is about. After the warfare type and the map are picked: the controls, then go.
 const CONTROLS_KEYS = [['⌨️', '<b>W A S D</b> move · <b>mouse</b> aim · <b>click</b> shoot · <b>1–5</b> or <b>scroll</b> switch guns · <b>right click</b> scope'], ['🎒', '<b>F</b> pick up, swap a gun, use, or get in a vehicle · <b>Q</b> bandage · <b>E</b> medkit · <b>T</b> grenade · <b>Esc</b> pause']];
 const CONTROLS_TOUCH = [['🕹️', '<b>Left stick</b> move · <b>right stick</b> aim, push it past the middle to shoot · tap a slot to switch guns'], ['🎒', 'The <b>button at the bottom</b> picks up, uses or gets in a vehicle · tap the bandage, medkit or grenade to use them']];
@@ -18858,17 +16830,17 @@ function openDescription() {
     const m = MODES[menuMode];
     BRIEF_STAGE.stage = 'desc';
     screens.menu.classList.add('hidden');
-    showBrief(m.name, [m.id === 'ghost' ? `You: ${ghostRolePick === 'ghost' ? 'Ghost' : 'Hunter'}` : m.id === 'temple' ? `You: ${templeSidePick === 'red' ? 'Red' : 'Blue'} team` : m.id === 'mech' ? `You: ${mechSidePick === 'red' ? 'Red' : 'Blue'} · ${VTYPES[MECH.classes[mechClassPick]].name}` : m.id === 'navy' ? `You: ${{ captain: 'Pilot at the wheel', gunner: 'Gunner', pilot: 'Helicopter pilot', marine: 'Marine' }[navyRolePick]}` : ''], BRIEF[m.id] || BRIEF.ffa, 'BACK', 'NEXT');
+    showBrief(m.name, [m.id === 'ghost' ? `You: ${ghostRolePick === 'ghost' ? 'Ghost' : 'Hunter'}` : m.id === 'navy' ? `You: ${{ captain: 'Pilot at the wheel', gunner: 'Gunner', pilot: 'Helicopter pilot', marine: 'Marine' }[navyRolePick]}` : ''], BRIEF[m.id] || BRIEF.ffa, 'BACK', 'NEXT');
 }
 function openBriefing(map) {
     const m = MODES[menuMode];
     BRIEF_STAGE.stage = 'controls'; BRIEF_STAGE.map = map;
     screens.mapsel.classList.add('hidden');
-    showBrief('CONTROLS', [m.name, m.id === 'duel' || m.id === 'navy' || m.id === 'ghost' || m.id === 'temple' || m.id === 'mech' ? '' : BRIEF_WAR[lastWarfare] || '', BRIEF_MAP[map] || map], controlsFor(m.id), 'BACK', 'START');
+    showBrief('CONTROLS', [m.name, m.id === 'duel' || m.id === 'navy' || m.id === 'ghost' ? '' : BRIEF_WAR[lastWarfare] || '', BRIEF_MAP[map] || map], controlsFor(m.id), 'BACK', 'START');
 }
 $('brief-go').addEventListener('click', () => {
     $('brief').classList.add('hidden');
-    if (BRIEF_STAGE.stage === 'desc') { const id = MODES[menuMode].id; if (id === 'ghost' || id === 'temple' || id === 'mech' || id === 'duel' || id === 'navy') openMapSelect(); else openTypeSelect(); }
+    if (BRIEF_STAGE.stage === 'desc') { const id = MODES[menuMode].id; if (id === 'ghost' || id === 'duel' || id === 'navy') openMapSelect(); else openTypeSelect(); }
     else { const map = BRIEF_STAGE.map; quickMatch(() => startGame(map)); }
 });
 $('brief-back').addEventListener('click', () => {
@@ -18876,7 +16848,7 @@ $('brief-back').addEventListener('click', () => {
     // (a mode with only one map never showed the map screen: back to whatever came before it)
     if (BRIEF_STAGE.stage === 'desc') screens.menu.classList.remove('hidden');
     else if (!soloMap(MODES[menuMode].id)) screens.mapsel.classList.remove('hidden');
-    else if (['ghost', 'temple', 'mech', 'navy'].includes(MODES[menuMode].id)) openDescription();
+    else if (['ghost', 'navy'].includes(MODES[menuMode].id)) openDescription();
     else openTypeSelect();
 });
 
@@ -18884,14 +16856,11 @@ $('brief-back').addEventListener('click', () => {
 let lastMap = 'ordinary';
 function mapAllowed(id, m) {
     if (id === 'navy') return m === 'sea';
-    if (id === 'temple') return m === 'temple';
-    if (id === 'mech') return m === 'concrete' || m === 'ordinary' || m === 'city' || m === 'rusty';
-    if (m === 'temple' || m === 'concrete') return false;
-    return !(m === 'sea' || ((id === 'survival' || id === 'revolution') && m === 'maze') || (m === 'wasteland' && id !== 'duel') || (id === 'duel' && m === 'maze') || ((m === 'cavern') !== (id === 'boss')) || ((m === 'haunted') !== (id === 'ghost')));
+    return !(m === 'sea' || (m === 'wasteland' && id !== 'duel') || ((m === 'haunted') !== (id === 'ghost')));
 }
 // The one map a mode can be played on, if there's only one: then there's nothing to choose
 function soloMap(id) {
-    const all = ['ordinary', 'city', 'rusty', 'maze', 'haunted', 'cavern', 'wasteland', 'mountain', 'sea', 'temple', 'concrete'].filter(m => mapAllowed(id, m));
+    const all = ['ordinary', 'city', 'rusty', 'haunted', 'wasteland', 'mountain', 'sea'].filter(m => mapAllowed(id, m));
     return all.length === 1 ? all[0] : null;
 }
 function openMapSelect() {
@@ -18907,30 +16876,17 @@ function openMapSelect() {
     screens.mapsel.classList.remove('hidden');
 }
 const MAP_DESC = {
-    concrete: 'A walled concrete stadium: giant pillars, shipping containers, bunkers and barriers, with the crowd\'s stands all round.',
     ordinary: 'Open fields, forests, rocky hills and little towns.',
     city: 'Streets, parked cars, hotels, hospitals and houses.',
     rusty: 'An abandoned facility in a warzone: rusted sheds, wrecked cars, ruins and smoke.',
-    maze: 'A huge maze of concrete corridors. Every corner could hide someone.',
     mountain: 'Green valleys, pine forests, rocky passes and snowy peaks.',
     haunted: 'A giant haunted mansion full of candlelit rooms and coffins, in a foggy cemetery of graves, crypts and dead trees behind an iron fence.',
-    cavern: 'The boss\'s lair: a giant cave deep underground with rocks everywhere, glowing crystals and lava cracks.',
     wasteland: 'Made for sniping: wide open ground, a few lone trees and broken junk everywhere, no cars. Snipe from far away.'
 };
 
 // Little painted thumbnails of each battlefield
 function drawMapPreview(cv, map) {
     const g = cv.getContext('2d'), W = cv.width, H = cv.height, rnd = seededRand(map.length * 977);
-    if (map === 'concrete') {
-        g.fillStyle = '#25272c'; g.fillRect(0, 0, W, H);
-        g.fillStyle = '#8e9299'; g.beginPath(); g.arc(W / 2, H / 2, 150, 0, TAU); g.fill();
-        g.strokeStyle = 'rgba(255,209,102,0.7)'; g.lineWidth = 4; g.beginPath(); g.arc(W / 2, H / 2, 26, 0, TAU); g.stroke(); g.beginPath(); g.arc(W / 2, H / 2, 85, 0, TAU); g.stroke();
-        g.setLineDash([12, 9]); g.beginPath(); g.moveTo(W / 2 - 150, H / 2); g.lineTo(W / 2 + 150, H / 2); g.stroke(); g.setLineDash([]);
-        g.strokeStyle = '#6f737a'; g.lineWidth = 10; g.beginPath(); g.arc(W / 2, H / 2, 152, 0, TAU); g.stroke();
-        for (let i = 0; i < 6; i++) { const a = i / 6 * TAU; g.fillStyle = '#5a5e66'; g.fillRect(W / 2 + Math.cos(a) * 55 - 7, H / 2 + Math.sin(a) * 55 - 7, 14, 14); }
-        for (let i = 0; i < 9; i++) { g.fillStyle = pick(['#c0583f', '#3f7a9c', '#d9a23a']); const x = W / 2 + (rnd() - 0.5) * 220, y = H / 2 + (rnd() - 0.5) * 150; if (Math.hypot(x - W / 2, y - H / 2) < 130) g.fillRect(x, y, rnd() < 0.5 ? 26 : 7, rnd() < 0.5 ? 7 : 26); }
-        return;
-    }
     if (map === 'wasteland') {
         g.fillStyle = '#6f8a4a'; g.fillRect(0, 0, W, H);
         for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(120,100,60,${0.15 + rnd() * 0.2})`; g.beginPath(); g.arc(rnd() * W, rnd() * H, 6 + rnd() * 18, 0, TAU); g.fill(); }
@@ -18955,30 +16911,6 @@ function drawMapPreview(cv, map) {
         g.fillStyle = 'rgba(200,210,220,0.12)'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(rnd() * W, rnd() * H, 30 + rnd() * 30, 0, TAU); g.fill(); }
         g.fillStyle = 'rgba(220,240,255,0.55)'; g.beginPath(); g.arc(W / 2, H / 2 - 4, 10, Math.PI, 0); g.lineTo(W / 2 + 10, H / 2 + 12); for (let k = 0; k < 4; k++) g.lineTo(W / 2 + 10 - (k + 0.5) * 5, H / 2 + (k % 2 ? 12 : 7)); g.lineTo(W / 2 - 10, H / 2 + 12); g.fill();
         g.fillStyle = '#141a14'; g.fillRect(W / 2 - 5, H / 2 - 6, 3, 4); g.fillRect(W / 2 + 2, H / 2 - 6, 3, 4);
-        return;
-    }
-    if (map === 'cavern') {
-        g.fillStyle = '#0d0a08'; g.fillRect(0, 0, W, H);
-        g.fillStyle = '#4a4038'; g.beginPath(); g.ellipse(W / 2, H / 2, W * 0.46, H * 0.42, 0, 0, TAU); g.fill();
-        for (let i = 0; i < 60; i++) { const a = rnd() * TAU, d = Math.sqrt(rnd()); const x = W / 2 + Math.cos(a) * d * W * 0.44, y = H / 2 + Math.sin(a) * d * H * 0.4; if (Math.hypot((x - W / 2) / W, (y - H / 2) / H) < 0.09) continue; g.fillStyle = rnd() < 0.3 ? '#2a231d' : '#7a7066'; g.beginPath(); g.arc(x, y, 3 + rnd() * (rnd() < 0.2 ? 12 : 5), 0, TAU); g.fill(); }
-        for (let i = 0; i < 10; i++) { const x = W * 0.12 + rnd() * W * 0.76, y = H * 0.15 + rnd() * H * 0.7, c = rnd() < 0.35 ? '#ff7a2a' : rnd() < 0.5 ? '#b47dff' : '#5fe1ff'; g.shadowColor = c; g.shadowBlur = 10; g.fillStyle = c; g.beginPath(); g.arc(x, y, 3, 0, TAU); g.fill(); }
-        g.shadowBlur = 0;
-        g.fillStyle = '#5a1620'; g.beginPath(); g.arc(W / 2, H / 2, 14, 0, TAU); g.fill();
-        g.fillStyle = '#ffb000'; g.beginPath(); g.arc(W / 2 + 6, H / 2 - 4, 2.5, 0, TAU); g.arc(W / 2 + 6, H / 2 + 4, 2.5, 0, TAU); g.fill();
-        return;
-    }
-    if (map === 'maze') {
-        g.fillStyle = '#5a5c62'; g.fillRect(0, 0, W, H);
-        const n = 10, cw = W / n, ch = H / 6;
-        g.fillStyle = '#c9ccd2';
-        g.fillRect(0, 0, W, 4); g.fillRect(0, H - 4, W, 4); g.fillRect(0, 0, 4, H); g.fillRect(W - 4, 0, 4, H);
-        for (let i = 0; i < n; i++) for (let j = 0; j < 6; j++) {
-            if (rnd() < 0.5 && i < n - 1) g.fillRect((i + 1) * cw - 2, j * ch, 4, ch + 2);
-            if (rnd() < 0.45 && j < 5) g.fillRect(i * cw, (j + 1) * ch - 2, cw + 2, 4);
-        }
-        for (let i = 0; i < 9; i++) { g.fillStyle = '#5f6b3c'; g.beginPath(); g.arc(rnd() * W, rnd() * H, 4, 0, TAU); g.fill(); }
-        g.fillStyle = '#5ec3ff'; g.beginPath(); g.arc(cw / 2, ch / 2, 6, 0, TAU); g.fill();
-        g.fillStyle = '#ffd166'; g.beginPath(); g.arc(W - cw / 2, H - ch / 2, 9, 0, TAU); g.fill();
         return;
     }
     if (map === 'mountain') {
@@ -19027,7 +16959,7 @@ function drawMapPreview(cv, map) {
 $('resume-btn').addEventListener('click', () => setPaused(false));
 // After dying in a team mode: watch your team, or leave
 wireNukeMap();
-for (const [sel, set] of [['#ghost-role', v => { ghostRolePick = v; }], ['#temple-side', v => { templeSidePick = v; }], ['#mech-side', v => { mechSidePick = v; }], ['#mech-class', v => { mechClassPick = v; }]])
+for (const [sel, set] of [['#ghost-role', v => { ghostRolePick = v; }]])
     for (const b of document.querySelectorAll(sel + ' button')) b.addEventListener('click', () => {
         set(b.dataset.r);
         for (const o of document.querySelectorAll(sel + ' button')) o.classList.toggle('on', o === b);
@@ -19047,27 +16979,18 @@ $('menu-btn').addEventListener('click', toMenu);
 function startGame(map = lastMap) {
     Sound.init();
     const id = MODES[menuMode].id, war = id === 'war' || id === 'hightech' || id === 'revolution';
-    if (id === 'revolution' && map === 'maze') map = 'ordinary';
-    // (Survival has no maze)
     if (id !== 'duel' && map === 'wasteland') map = 'ordinary';
-    if ((id === 'survival' || id === 'duel') && map === 'maze') map = 'ordinary';
-    if (id === 'boss') map = 'cavern'; else if (map === 'cavern') map = 'ordinary';  // (the cavern is the boss's own)
-    if (id === 'ghost') map = 'haunted'; else if (map === 'haunted') map = 'ordinary';  // (and the haunted house is the ghost's)
+        if (id === 'ghost') map = 'haunted'; else if (map === 'haunted') map = 'ordinary';  // (and the haunted house is the ghost's)
     if (id === 'navy') map = 'sea'; else if (map === 'sea') map = 'ordinary';
-    if (id === 'temple') map = 'temple'; else if (map === 'temple') map = 'ordinary';
-    if (id === 'mech' && !mapAllowed('mech', map)) map = 'concrete';
-    if (id !== 'mech' && map === 'concrete') map = 'ordinary';
     lastMap = map;
     const setup = id === 'navy' ? (navyFleet === 'ffa' ? { type: id, teams: navyFfaCount(), size: NAVY_FFA.crew, ships: 1, crew: NAVY_FFA.crew, role: navyRolePick, fleet: 'ffa' } : navyFleet === 'huge' ? { type: id, teams: 2, size: navyHugeCrew(), ships: 1, crew: navyHugeCrew(), role: navyRolePick, fleet: 'huge' } : navyFleet === 'mini' ? (() => { const n = navyShipCount(), c = Math.min(NAVY_MINI.crew, Math.floor(NAVY.maxPeople / (2 * n))); return { type: id, teams: 2, size: n * c, ships: n, crew: c, role: navyRolePick, fleet: 'mini' }; })() : { type: id, teams: 2, size: navyShipCount() * (navyCrewCount() + NAVY.escortCrew), ships: navyShipCount(), crew: navyCrewCount(), role: navyRolePick })
         : war ? { type: id, teams: id === 'revolution' ? 2 : warTeams, size: teamSize() }
         : id === 'duel' ? { type: id, count: 1 }
         : id === 'ghost' ? { type: id, count: Math.max(1, Math.min(GHOST.maxPlayers - 1, sliderToCount(+slider.value))), role: ghostRolePick }
-        : id === 'temple' ? { type: id, count: TEMPLE.players - 1, side: templeSidePick }
-        : id === 'mech' ? { type: id, count: MECH.players - 1, side: mechSidePick, mechClass: mechClassPick }
         : id === 'zombies' ? { type: id, count: survivorCount() - 1, zombies: zombieCount() }
         : { type: id, count: sliderToCount(+slider.value) };
     setup.map = map;
-    setup.warfare = id === 'ghost' || id === 'temple' || id === 'mech' || id === 'duel' || id === 'navy' ? 'normal' : lastWarfare;
+    setup.warfare = id === 'ghost' || id === 'duel' || id === 'navy' ? 'normal' : lastWarfare;
     setup.ai = aiLevel;
     newState('playing', setup);
     // Every game starts with a countdown while everyone gets ready (Survival and Sniper Duel have their own)
@@ -19082,11 +17005,11 @@ function startGame(map = lastMap) {
     document.body.classList.add('playing');
     canvas.classList.remove('dead');
     mouse.down = false;
-    hud.teamScore.classList.toggle('hidden', !war && !G.noZone && !G.navy && !G.temple && !G.mech);
+    hud.teamScore.classList.toggle('hidden', !war && !G.noZone && !G.navy);
     hud.cells.cure.classList.toggle('hidden', !G.zombies);
     hud.cells.meat.classList.toggle('hidden', !G.survival);
     // Early Warfare: nothing to throw, so no grenade panel
-    $('grenade-panel').classList.toggle('hidden', !!G.early || !!G.duel || !!G.temple || !!G.mech);
+    $('grenade-panel').classList.toggle('hidden', !!G.early || !!G.duel);
     hud.hungerBar.classList.toggle('hidden', !G.survival);
     hud.thirstBar.classList.toggle('hidden', !G.survival);
     hud.energyBar.classList.toggle('hidden', !G.survival);
@@ -19095,14 +17018,11 @@ function startGame(map = lastMap) {
     if (G.navy && G.navy.ffa) showBanner('SHIP FREE FOR ALL', true, `${G.war.teams} squads of ${G.war.size}, a mini ship each. Every ship for itself: be the last one afloat!`);
     else if (G.navy) showBanner('BATTLESHIPS', true, G.navy.huge ? 'One huge ship each. Sink or capture theirs!' : G.navy.mini ? `${G.navy.n} mini ship${G.navy.n === 1 ? '' : 's'} a side. Sink or capture every enemy ship!` : `${G.navy.n} battleship${G.navy.n === 1 ? '' : 's'} a side, with destroyers and gunboats. Sink or capture every enemy ship!`);
     else if (G.duel) { /* (each round announces itself) */ }
-    else if (G.mech) showBanner('MECH ARENA', true, `You're in a ${VTYPES[G.player.car ? G.player.car.type : 'mech'].name}. ${MECH.win} kills wins!`);
-    else if (G.temple) showBanner('TREASURE TEMPLE', true, 'Grab the golden idol from the middle of the temple and carry it back to your camp!');
     else if (G.ghostMode) showBanner('GHOST', true, G.player.ghost ? `You're the ghost. Nobody can see you unless you shoot. ${G.alive - 1} hunters to haunt.` : `A ghost is out there with ${G.alive - 1} of you. It only shows when it shoots. Follow the glowing footprints!`);
     else if (G.revolution) showBanner(`REVOLUTION: ${revoName(0).toUpperCase()} VS ${revoName(1).toUpperCase()}`, true, `${G.war.size} a side. No respawns: when you die, you stay dead. Arm up from the chests in your armory!`);
     else if (G.early && war) showBanner(`EARLY WARFARE: ${G.war.teams} TEAMS OF ${G.war.size}`, true, 'Swords, spears, bows and crossbows only. Arm up from the supply crates!');
     else if (G.hightech && war) showBanner(`HIGH TECH TEAMS: ${G.war.teams} TEAMS OF ${G.war.size}`, true, 'Find quantum guns in the crates and grab a mech!');
     else if (war) showBanner(`TEAMS: ${G.war.teams} TEAMS OF ${G.war.size}`, false, 'Grab guns from the supply crates near your base');
-    else if (G.bossFight) showBanner('BOSS FIGHT', true, `You + ${G.fighters.filter(f => f.team === 0).length - 1} vs THE BOSS. Don't get close!`);
     else if (G.zombies) { const z = G.fighters.filter(f => f.zombie).length; showBanner('ZOMBIES', true, `${z} zombies are out there. Survive with ${G.fighters.length - z - 1} other survivors.`); }
     else if (G.survival) showBanner('SURVIVAL', true, 'Hunt for meat (C to eat), find water (V to drink), rest when tired (B). Everyone moves when the countdown ends!');
     else if (G.early) showBanner('EARLY WARFARE', true, `${G.alive} players. Swords, spears, bows and crossbows only!`);
@@ -19924,7 +17844,6 @@ function touchFrame() {
         if (NET.viewing) return 'USE';
         const p = G && G.player;
         if (!p || G.mode !== 'playing' || p.dead || p.zombie) return '';
-        if (G.temple) { const t = templeUseLabel(p); if (t) return t; }
         if (p.car) return `GET OUT`;
         if (G.navy && navyLabel(p)) return navyLabel(p).toUpperCase();
         if (G.revolution && nearOwnPad(p)) return 'BOSS STRIKE';
