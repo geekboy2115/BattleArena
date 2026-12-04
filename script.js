@@ -1239,6 +1239,7 @@ function styleBuilding(b, rusty) {
 function generateWorld(type = 'ordinary', opts = {}) {
     if (type === 'mountain') return generateTerrain(type);
     if (type === 'haunted') return generateHaunted();
+    if (type === 'neon') return generateNeon();
     if (type === 'sea') return generateSea();
     // Wasteland (the sniping map): open ground with long sightlines, a few lone trees and wreckage strewn about
     const waste = type === 'wasteland';
@@ -10248,6 +10249,8 @@ function buildGroundDetail() {
             else if (r < 0.93) add({ k: 'pebble', x, y, s: rand(2, 4), c: pick(['#77736b', '#5f5c56']) });
             else add({ k: 'dirt', x, y, r: rand(20, 50), a: rand(0, TAU) });
         }
+    } else if (G.world.terrain === 'neon') {
+        // (a clean arena floor: nothing scattered on it)
     } else {
         for (let i = 0; i < 5500 * MAP_AREA; i++) {
             const x = rand(0, W), y = rand(0, W), r = Math.random();
@@ -11544,6 +11547,113 @@ function generateTerrain(type) {
     return { obstacles, grid, decorGrid: new Grid(512, 900), buildings: [], biomes: [], roads: [], lootSpots, minimap: mm, city: null, stairs: [], floor: null, terrain: type, height, escapeStart: start, escapeEnd: end };
 }
 
+// ---------- Neon (a laser-tag arena) ----------
+// A huge dark arena with a glowing grid on the floor, split into sectors each lit in its own neon colour: glowing
+// barriers, L-shaped walls, pillars, bunkers and blocks to take cover behind, and laser towers sweeping beams of light
+// across the floor (just for show: they don't hurt).
+const NEON_COLS = ['#00f0ff', '#ff2bd6', '#a6ff00', '#ffe600', '#9d4dff', '#ff7a1a'];
+const NEON_SECTOR = 900;
+function generateNeon() {
+    const W = CONFIG.WORLD_SIZE, grid = new Grid(256, 90), obstacles = [], lootSpots = [], lasers = [];
+    const addBox = o => { obstacles.push(o); grid.insertBox(o); return o; };
+    const T = 26, S = NEON_SECTOR;
+    const wall = (x, y, hw, hh, glow) => addBox({ type: 'wall', neon: true, x, y, hw, hh, color: '#141428', glow });
+    for (let sx = S / 2; sx < W; sx += S) for (let sy = S / 2; sy < W; sy += S) {
+        const col = pick(NEON_COLS), k = randInt(0, 6), cx = sx + rand(-120, 120), cy = sy + rand(-120, 120);
+        if (k === 0) {
+            // an L-shaped wall
+            const a = rand(200, 320), b = rand(200, 320), fx = pick([-1, 1]), fy = pick([-1, 1]);
+            wall(cx, cy, a / 2, T / 2, col); wall(cx + fx * (a / 2 - T / 2), cy + fy * (b / 2), T / 2, b / 2, col);
+        } else if (k === 1) {
+            for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) wall(cx + dx * 170, cy + dy * 170, 38, 38, col);   // four pillars
+        } else if (k === 2) {
+            // a long barrier with a gap in the middle
+            const horiz = Math.random() < 0.5, L2 = rand(170, 260);
+            for (const sd of [-1, 1]) horiz ? wall(cx + sd * (L2 / 2 + 65), cy, L2 / 2, T / 2, col) : wall(cx, cy + sd * (L2 / 2 + 65), T / 2, L2 / 2, col);
+        } else if (k === 3) {
+            for (let i = 0; i < 3; i++) wall(cx + rand(-260, 260), cy + rand(-260, 260), rand(30, 60), rand(22, 40), col);  // low blocks
+        } else if (k === 4) {
+            // a bunker open on one side
+            const r2 = 160, o = randInt(0, 3);
+            if (o !== 0) wall(cx, cy - r2, r2 + T / 2, T / 2, col);
+            if (o !== 1) wall(cx, cy + r2, r2 + T / 2, T / 2, col);
+            if (o !== 2) wall(cx - r2, cy, T / 2, r2, col);
+            if (o !== 3) wall(cx + r2, cy, T / 2, r2, col);
+        } else if (k === 5) {
+            // a laser tower: a post that sweeps a beam round and round
+            wall(cx, cy, 22, 22, col);
+            lasers.push({ x: cx, y: cy, col, a: rand(0, TAU), spin: rand(0.35, 0.8) * pick([-1, 1]), len: rand(520, 820), beams: randInt(1, 3) });
+        }
+        // (k === 6: left open)
+        lootSpots.push({ x: sx + rand(-380, 380), y: sy + rand(-380, 380), box: Math.random() < 0.5 });
+        if (Math.random() < 0.6) lootSpots.push({ x: sx + rand(-380, 380), y: sy + rand(-380, 380), box: Math.random() < 0.35 });
+    }
+    // The map picture: the dark floor and its grid, every wall in its own colour
+    const [mm, g] = makeCanvas(200, 200), k = 200 / W;
+    g.fillStyle = '#0a0a1c'; g.fillRect(0, 0, 200, 200);
+    g.strokeStyle = 'rgba(255,43,214,0.35)'; g.lineWidth = 1;
+    for (let v = S; v < W; v += S) { g.beginPath(); g.moveTo(v * k, 0); g.lineTo(v * k, 200); g.moveTo(0, v * k); g.lineTo(200, v * k); g.stroke(); }
+    for (const o of obstacles) { g.fillStyle = o.glow; g.fillRect((o.x - o.hw) * k, (o.y - o.hh) * k, Math.max(1.2, o.hw * 2 * k), Math.max(1.2, o.hh * 2 * k)); }
+    const mid = { x: W / 2, y: W / 2 };
+    return { obstacles, grid, decorGrid: new Grid(512, 900), buildings: [], biomes: [], roads: [], lootSpots, minimap: mm, city: null, stairs: [], floor: null, terrain: 'neon', lasers, maze: null, mazeExtra: null, height: null, escapeStart: mid, escapeEnd: mid };
+}
+// The floor: deep blue-black with a faint cyan grid, and brighter pink lines between the sectors (painted into the cached tiles)
+function paintNeonFloor(g, x0, y0, S) {
+    g.fillStyle = '#0b0b1f'; g.fillRect(x0, y0, S, S);
+    g.strokeStyle = 'rgba(0,240,255,0.16)'; g.lineWidth = 2;
+    g.beginPath();
+    for (let x = Math.ceil(x0 / 128) * 128; x <= x0 + S; x += 128) { g.moveTo(x, y0); g.lineTo(x, y0 + S); }
+    for (let y = Math.ceil(y0 / 128) * 128; y <= y0 + S; y += 128) { g.moveTo(x0, y); g.lineTo(x0 + S, y); }
+    g.stroke();
+    const N = NEON_SECTOR;
+    for (const [wd, a] of [[10, 0.12], [3, 0.55]]) {
+        g.strokeStyle = `rgba(255,43,214,${a})`; g.lineWidth = wd;
+        g.beginPath();
+        for (let x = Math.ceil(x0 / N) * N; x <= x0 + S; x += N) { g.moveTo(x, y0); g.lineTo(x, y0 + S); }
+        for (let y = Math.ceil(y0 / N) * N; y <= y0 + S; y += N) { g.moveTo(x0, y); g.lineTo(x0 + S, y); }
+        g.stroke();
+    }
+    // a glowing ring painted in the middle of every sector
+    for (let cx = Math.floor(x0 / N) * N + N / 2; cx < x0 + S + N; cx += N) for (let cy = Math.floor(y0 / N) * N + N / 2; cy < y0 + S + N; cy += N) {
+        if (cx < x0 - 140 || cx > x0 + S + 140 || cy < y0 - 140 || cy > y0 + S + 140) continue;
+        g.strokeStyle = 'rgba(0,240,255,0.22)'; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, 110, 0, TAU); g.stroke();
+        g.strokeStyle = 'rgba(160,250,255,0.5)'; g.lineWidth = 2; g.beginPath(); g.arc(cx, cy, 110, 0, TAU); g.stroke();
+    }
+}
+// A neon wall: a dark block with a glowing edge in its colour
+function drawNeonWall(o, x, y, w, h) {
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x + 4, y + 6, w, h);
+    ctx.fillStyle = '#0e0e20'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(x + 4, y + 4, w - 8, Math.max(2, h * 0.3));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = o.glow;
+    ctx.globalAlpha = 0.22; ctx.lineWidth = 12; ctx.strokeRect(x, y, w, h);
+    ctx.globalAlpha = 0.95; ctx.lineWidth = 3; ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+    ctx.globalAlpha = 0.7; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1; ctx.strokeRect(x + 1.5, y + 1.5, w - 3, h - 3);
+    ctx.restore();
+}
+// The laser towers' beams sweeping round
+function drawNeonLasers(L, T, R, B, now) {
+    const ls = G.world.lasers;
+    if (!ls || lowDetail) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    for (const l of ls) {
+        if (l.x < L - l.len || l.x > R + l.len || l.y < T - l.len || l.y > B + l.len) continue;
+        for (let i = 0; i < l.beams; i++) {
+            const a = l.a + now * l.spin + i * TAU / l.beams, ex = l.x + Math.cos(a) * l.len, ey = l.y + Math.sin(a) * l.len;
+            ctx.strokeStyle = l.col;
+            ctx.globalAlpha = 0.16; ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(ex, ey); ctx.stroke();
+            ctx.globalAlpha = 0.75; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(ex, ey); ctx.stroke();
+            ctx.globalAlpha = 0.9; ctx.strokeStyle = '#fff'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(l.x, l.y); ctx.lineTo(ex, ey); ctx.stroke();
+            ctx.globalAlpha = 0.6; ctx.fillStyle = l.col; ctx.beginPath(); ctx.arc(ex, ey, 9, 0, TAU); ctx.fill();
+        }
+    }
+    ctx.restore();
+}
+
 // ---------- The haunted house (Ghost's map) ----------
 // A giant old mansion in the middle - a grand hall with pillars and a staircase, and two wings of rooms (library, dining room,
 // bedrooms, parlour, a coffin room...) lit by candles - with a cemetery all round it inside a tall iron fence:
@@ -12024,6 +12134,7 @@ function altitudeColor(h) {
 function paintTerrainBase(g, x0, y0, S) {
     const w = G.world;
     if (w.terrain === 'haunted') { paintHaunted(g, x0, y0, S); return; }
+    if (w.terrain === 'neon') { paintNeonFloor(g, x0, y0, S); return; }
     if (w.terrain === 'mountain') {
         const B = 16;
         for (let x = x0; x < x0 + S; x += B) for (let y = y0; y < y0 + S; y += B) { g.fillStyle = altitudeColor(w.height(x + B / 2, y + B / 2)); g.fillRect(x, y, B + 1, B + 1); }
@@ -14245,7 +14356,7 @@ function render() {
     else if (G.world.floor) drawFloorBase(L, T, R, B);
     else if (G.world.city) drawCity(L, T, R, B);
     else {
-        ctx.fillStyle = SPR.grass;
+        ctx.fillStyle = G.world.terrain === 'neon' ? '#0b0b1f' : SPR.grass;
         ctx.fillRect(Math.max(0, L), Math.max(0, T), Math.min(W, R) - Math.max(0, L), Math.min(W, B) - Math.max(0, T));
         G.world.decorGrid.query(cx, cy, half, d => {
             const s = 128 * d.s;
@@ -14351,6 +14462,7 @@ function render() {
     if (chaos) { drawBombs(); drawTraffic(); }
 
     drawGraves(L, T, R, B);
+    if (G.world.terrain === 'neon') drawNeonLasers(L, T, R, B, now);
     if (G.navy) drawNavy(L, T, R, B, now);
     if (G.navy) drawNavyInterior(L, T, R, B, now);
     // Fighters
@@ -14706,6 +14818,7 @@ function drawBox(o) {
         return;
     }
     const x = o.x - o.hw, y = o.y - o.hh, w = o.hw * 2, h = o.hh * 2;
+    if (o.neon) { drawNeonWall(o, x, y, w, h); return; }
     ctx.fillStyle = 'rgba(10,20,10,0.25)';
     ctx.fillRect(x + 5, y + 7, w, h);
     if (o.type === 'box') { if (o.on) return; o.chest ? drawChest(o) : drawLootBox(o); return; }
@@ -16948,7 +17061,7 @@ BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only s
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
 const BRIEF_WAR = { normal: 'Normal guns', heavy: 'Heavy guns', early: 'Swords & bows', hightech: 'High tech' };
-const BRIEF_MAP = { sea: 'Open Sea', ordinary: 'Ordinary', city: 'City', rusty: 'Rusty', mountain: 'Mountains', wasteland: 'Wasteland', haunted: 'Haunted House' };
+const BRIEF_MAP = { sea: 'Open Sea', neon: 'Neon', ordinary: 'Ordinary', city: 'City', rusty: 'Rusty', mountain: 'Mountains', wasteland: 'Wasteland', haunted: 'Haunted House' };
 // Pressing Play: first what this mode is about. After the warfare type and the map are picked: the controls, then go.
 const CONTROLS_KEYS = [['⌨️', '<b>W A S D</b> move · <b>mouse</b> aim · <b>click</b> shoot · <b>1–5</b> or <b>scroll</b> switch guns · <b>right click</b> scope'], ['🎒', '<b>F</b> pick up, swap a gun, use, or get in a vehicle · <b>Q</b> bandage · <b>E</b> medkit · <b>T</b> grenade · <b>Esc</b> pause']];
 const CONTROLS_TOUCH = [['🕹️', '<b>Left stick</b> move · <b>right stick</b> aim, push it past the middle to shoot · tap a slot to switch guns'], ['🎒', 'The <b>button at the bottom</b> picks up, uses or gets in a vehicle · tap the bandage, medkit or grenade to use them']];
@@ -17004,7 +17117,7 @@ function mapAllowed(id, m) {
 }
 // The one map a mode can be played on, if there's only one: then there's nothing to choose
 function soloMap(id) {
-    const all = ['ordinary', 'city', 'rusty', 'haunted', 'wasteland', 'mountain', 'sea'].filter(m => mapAllowed(id, m));
+    const all = ['ordinary', 'city', 'rusty', 'neon', 'haunted', 'wasteland', 'mountain', 'sea'].filter(m => mapAllowed(id, m));
     return all.length === 1 ? all[0] : null;
 }
 function openMapSelect() {
@@ -17024,6 +17137,7 @@ const MAP_DESC = {
     city: 'Streets, parked cars, hotels, hospitals and houses.',
     rusty: 'An abandoned facility in a warzone: rusted sheds, wrecked cars, ruins and smoke.',
     mountain: 'Green valleys, pine forests, rocky passes and snowy peaks.',
+    neon: 'A laser-tag arena: a dark floor with a glowing grid, neon barriers, pillars and bunkers, and laser towers sweeping beams across it.',
     haunted: 'A giant haunted mansion full of candlelit rooms and coffins, in a foggy cemetery of graves, crypts and dead trees behind an iron fence.',
     wasteland: 'Made for sniping: wide open ground, a few lone trees and broken junk everywhere, no cars. Snipe from far away.'
 };
@@ -17031,6 +17145,21 @@ const MAP_DESC = {
 // Little painted thumbnails of each battlefield
 function drawMapPreview(cv, map) {
     const g = cv.getContext('2d'), W = cv.width, H = cv.height, rnd = seededRand(map.length * 977);
+    if (map === 'neon') {
+        g.fillStyle = '#0b0b1f'; g.fillRect(0, 0, W, H);
+        g.strokeStyle = 'rgba(0,240,255,0.25)'; g.lineWidth = 1;
+        for (let x = 0; x < W; x += 20) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); }
+        for (let y = 0; y < H; y += 20) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
+        g.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 3; i++) { const x = W * (0.2 + i * 0.3), y = H * (0.3 + (i % 2) * 0.4), a = rnd() * TAU; g.strokeStyle = NEON_COLS[i + 1]; g.lineWidth = 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 120, y + Math.sin(a) * 120); g.stroke(); }
+        for (let i = 0; i < 9; i++) {
+            const x = rnd() * (W - 60) + 10, y = rnd() * (H - 40) + 10, w = 14 + rnd() * 50, h = rnd() < 0.5 ? 10 : 14 + rnd() * 40, c = NEON_COLS[i % NEON_COLS.length];
+            g.fillStyle = '#0e0e20'; g.fillRect(x, y, w, h);
+            g.strokeStyle = c; g.globalAlpha = 0.3; g.lineWidth = 6; g.strokeRect(x, y, w, h); g.globalAlpha = 1; g.lineWidth = 2; g.strokeRect(x, y, w, h);
+        }
+        g.globalCompositeOperation = 'source-over';
+        return;
+    }
     if (map === 'wasteland') {
         g.fillStyle = '#6f8a4a'; g.fillRect(0, 0, W, H);
         for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(120,100,60,${0.15 + rnd() * 0.2})`; g.beginPath(); g.arc(rnd() * W, rnd() * H, 6 + rnd() * 18, 0, TAU); g.fill(); }
