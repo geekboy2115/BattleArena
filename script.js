@@ -7922,7 +7922,7 @@ function tryAttack(f) {
     }
     if (inView(mx, my, 100) && w.bolt) { for (let k = 0; k < 2; k++) { const a2 = f.angle + rand(-0.9, 0.9); G.particles.push({ type: 'bolt', x: mx, y: my, x2: mx + Math.cos(a2) * rand(12, 24), y2: my + Math.sin(a2) * rand(12, 24), vx: 0, vy: 0, life: 0.08, max: 0.08, size: 1.5, seed: Math.random() }); } }
     else if (inView(mx, my, 100) && !w.string) {
-        G.particles.push({ type: 'flash', x: mx, y: my, vx: 0, vy: 0, life: 0.06, max: 0.06, size: 10 + w.w * 1.4, angle: f.angle });
+        G.particles.push({ type: 'flash', x: mx, y: my, vx: 0, vy: 0, life: 0.06, max: 0.06, size: 10 + w.w * 1.4, angle: f.angle, neon: NEON[w.rarity] });
         for (let i = 0; i < 2; i++) G.particles.push({ type: 'smoke', x: mx, y: my, vx: ca * 40 + rand(-20, 20), vy: sa * 40 + rand(-20, 20), life: 0.5, max: 0.5, size: rand(4, 8) });
         G.particles.push({ type: 'shell', x: f.x + ca * 14, y: f.y + sa * 14, vx: -sa * rand(150, 300) + ca * rand(-90, 40), vy: ca * rand(150, 300) + sa * rand(-90, 40), life: 0.45, max: 0.45, size: 2, rot: rand(0, TAU), spin: rand(-30, 30) });
     }
@@ -15716,6 +15716,9 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
 // gun at x = 0): pistols with a slide, grip and trigger guard; rifles with a stock, magazine and handguard;
 // shotguns with a wooden pump; snipers with a scope; miniguns with their barrel cluster; launchers as a tube.
 // Returns where the two hands go: [the shooting hand on the grip, the other hand under the front].
+// Neon colours (as r,g,b) for tracers and muzzle flashes, by the gun's rarity, and for the shockwave rings of explosions
+const NEON = { common: '255,236,150', uncommon: '80,255,140', rare: '50,170,255', epic: '200,80,255', legendary: '255,150,30', mythic: '255,50,120', hyper: '0,240,255' };
+const NEON_BOOM = ['255,40,200', '0,240,255', '170,255,40', '255,220,0', '160,80,255', '255,110,40'];
 // Guns fired with one hand
 const ONE_HAND = { 'Mac10': true };
 const GUN_KIND = {
@@ -16054,23 +16057,19 @@ function drawBullets(L, T, R, B) {
         if (!(sp > 0)) continue;  // (a round that isn't moving has no streak to draw)
         const tail = Math.min(b.heavy ? 70 : 34, sp * 0.03);
         const tx = b.x - (b.vx / sp) * tail, ty = b.y - (b.vy / sp) * tail;
-        const hyper = WEAPONS[b.weapon] && WEAPONS[b.weapon].hyper;
-        if (hyper) {
-            ctx.strokeStyle = b.weapon === 'Railgun' ? '#e8ffff' : HYPER.neon;
-            ctx.lineWidth = b.weapon === 'Railgun' ? 6 : 4;
-            ctx.beginPath(); ctx.moveTo(b.x - (b.vx / sp) * tail * 1.6, b.y - (b.vy / sp) * tail * 1.6); ctx.lineTo(b.x, b.y); ctx.stroke();
-            continue;
-        }
-        if (lowDetail) {
-            ctx.strokeStyle = '#ffd98a';
-        } else {
-            const grad = ctx.createLinearGradient(tx, ty, b.x, b.y);
-            grad.addColorStop(0, 'rgba(255,209,102,0)');
-            grad.addColorStop(1, b.owner.isPlayer ? 'rgba(255,247,200,1)' : 'rgba(255,190,110,1)');
-            ctx.strokeStyle = grad;
-        }
-        ctx.lineWidth = Math.max(b.heavy ? 4 : 3, 1.5 / G.zoom);
-        ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(b.x, b.y); ctx.stroke();
+        // Neon tracers: a glowing streak in the gun's colour (by rarity) with a white-hot core
+        const W0 = WEAPONS[b.weapon], hyper = W0 && W0.hyper, col = NEON[W0 ? W0.rarity : 'common'] || NEON.common;
+        const L2 = hyper ? 1.6 : 1, sx2 = b.x - (b.vx / sp) * tail * L2, sy2 = b.y - (b.vy / sp) * tail * L2, wd = Math.max(b.heavy || hyper ? 4 : 3, 1.5 / G.zoom);
+        if (lowDetail) { ctx.strokeStyle = `rgb(${col})`; ctx.lineWidth = wd; ctx.beginPath(); ctx.moveTo(sx2, sy2); ctx.lineTo(b.x, b.y); ctx.stroke(); continue; }
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = `rgba(${col},0.28)`; ctx.lineWidth = wd * 3.2;
+        ctx.beginPath(); ctx.moveTo(sx2, sy2); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.strokeStyle = `rgba(${col},0.85)`; ctx.lineWidth = wd * 1.4;
+        ctx.beginPath(); ctx.moveTo(sx2, sy2); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = wd * 0.55;
+        ctx.beginPath(); ctx.moveTo((sx2 + b.x * 2) / 3, (sy2 + b.y * 2) / 3); ctx.lineTo(b.x, b.y); ctx.stroke();
+        ctx.restore();
     }
 }
 
@@ -16108,6 +16107,8 @@ function drawParticles() {
                 ctx.globalCompositeOperation = 'lighter';
                 ctx.translate(p.x, p.y);
                 ctx.rotate(p.angle);
+                // (a neon halo in the gun's colour round the hot white-yellow flash)
+                if (p.neon) { ctx.fillStyle = `rgba(${p.neon},${t * 0.55})`; ctx.beginPath(); ctx.ellipse(p.size * 0.5, 0, p.size * 1.5, p.size * 0.85, 0, 0, TAU); ctx.fill(); }
                 ctx.fillStyle = `rgba(255,220,120,${t})`;
                 ctx.beginPath(); ctx.ellipse(p.size * 0.4, 0, p.size, p.size * 0.5, 0, 0, TAU); ctx.fill();
                 ctx.fillStyle = `rgba(255,255,240,${t})`;
@@ -16135,6 +16136,12 @@ function drawParticles() {
                 grad.addColorStop(1, 'rgba(255,60,30,0)');
                 ctx.fillStyle = grad;
                 ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.5 + k * 0.7), 0, TAU); ctx.fill();
+                // a neon shockwave ring racing out, a different shining colour each time
+                if (!p.neon) p.neon = pick(NEON_BOOM);
+                ctx.strokeStyle = `rgba(${p.neon},${t * 0.5})`; ctx.lineWidth = 10 * t + 2;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.6 + k * 1.1), 0, TAU); ctx.stroke();
+                ctx.strokeStyle = `rgba(255,255,255,${t * 0.6})`; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.6 + k * 1.1), 0, TAU); ctx.stroke();
                 ctx.restore();
                 break;
             }
