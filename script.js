@@ -6946,24 +6946,6 @@ function drawNavyMinimap(g, k) {
         g.restore();
     }
 }
-function drawNavyPreview(g, W, H, now) {
-    g.fillStyle = '#1c6e93'; g.fillRect(0, 0, W, H);
-    g.strokeStyle = 'rgba(190,232,245,0.22)'; g.lineWidth = 2;
-    for (let i = 0; i < 30; i++) { const x = (i * 83 + now * 0.012) % W, y = (i * 53) % H; g.beginPath(); g.moveTo(x - 12, y); g.quadraticCurveTo(x, y - 5, x + 12, y); g.stroke(); }
-    const draw = (kind, team, x, y, a, k) => {
-        const art = navyArt(kind, team);
-        g.save(); g.translate(x, y); g.rotate(a); g.scale(k, k); g.drawImage(art, -art.width / 2, -art.height / 2);
-        const C = NAVY.ships[kind];
-        for (const [gk, lx, ly, r, room] of C.guns) if (gk !== 'mg' && !room) { const rr = r || NAVY.guns[gk].r; g.fillStyle = '#3c4249'; g.fillRect(lx, ly - 18, rr * 2.4, 36); g.fillStyle = '#5d6670'; g.beginPath(); g.arc(lx, ly, rr, 0, TAU); g.fill(); }
-        g.restore();
-    };
-    draw('battleship', 0, W * 0.42, H * 0.68, -0.08, 0.24);
-    draw('battleship', 1, W * 0.6, H * 0.27, Math.PI + 0.06, 0.2);
-    draw('gunboat', 0, W * 0.86, H * 0.8, -0.4, 0.26);
-    draw('destroyer', 1, W * 0.14, H * 0.28, 0.2, 0.2);
-    const t = (now * 0.0006) % 1;
-    g.fillStyle = 'rgba(255,190,90,0.95)'; g.beginPath(); g.arc(lerp(W * 0.4, W * 0.62, t), lerp(H * 0.6, H * 0.3, t), 4, 0, TAU); g.fill();
-}
 
 // Drops n supply crates (already landed) at open outdoor spots within r of c
 function scatterSupply(n, c, r) {
@@ -15561,7 +15543,8 @@ function paintFigure(f, w, r, ca, sa) {
     const relaxed = !f.zombie && w.melee && !w.blade && !f.cook;
     const behind = sa < -0.25;
     if (behind && !relaxed) drawFighterArms(f, w, r);
-    drawFighterBody(f, r, ca >= 0 ? 1 : -1, sa < -0.6, relaxed);
+    // (a one-handed gun like the Mac-10: the other arm just hangs at their side)
+    drawFighterBody(f, r, ca >= 0 ? 1 : -1, sa < -0.6, relaxed || (ONE_HAND[held(f)] && !f.cook) ? (relaxed ? 2 : ca >= 0 ? -1 : 1) : 0);
     if (!behind && !relaxed) drawFighterArms(f, w, r);
 }
 // (the figure is painted once more into a little canvas, coloured in solid, then laid round them a few pixels out each way)
@@ -15679,6 +15662,7 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
     if (!plain) { ctx.fillStyle = '#4a3e2c'; ctx.fillRect(-ww + 2, waist - r * 0.1, r * 0.22, r * 0.2); ctx.fillRect(ww - 2 - r * 0.22, waist - r * 0.1, r * 0.22, r * 0.2); }
     // Arms hanging at their sides (swinging the opposite way to the legs as they walk)
     if (relaxed) for (const side of [-1, 1]) {
+        if (relaxed !== 2 && relaxed !== true && side !== relaxed) continue;
         const a = -side * swing * 0.35, sx = side * (sw - r * 0.08), sy = top + r * 0.22, L = r * 1.0;
         let ex = sx + side * r * 0.1 + Math.sin(a) * L, ey = sy + Math.cos(a) * L;
         // (the punching arm: the fist flies out from the shoulder toward where they aim, then comes back)
@@ -15732,6 +15716,8 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
 // gun at x = 0): pistols with a slide, grip and trigger guard; rifles with a stock, magazine and handguard;
 // shotguns with a wooden pump; snipers with a scope; miniguns with their barrel cluster; launchers as a tube.
 // Returns where the two hands go: [the shooting hand on the grip, the other hand under the front].
+// Guns fired with one hand
+const ONE_HAND = { 'Mac10': true };
 const GUN_KIND = {
     'Pistol': 'pistol', 'Shock Pistol': 'pistol', 'Dual Shock': 'pistol', 'Revolver': 'revolver',
     'Mac10': 'smg', 'Vector': 'smg',
@@ -15937,6 +15923,7 @@ function drawFighterArms(f, w, r) {
         // A real-looking gun (see drawGun), held by the grip with the other hand under the front
         const GS = 1.4, x0 = r * 0.3 + kick;
         hands = drawGun(held(f), w, true).map(([x, y]) => [x0 + x * GS, y * GS]);
+        if (ONE_HAND[held(f)]) hands = hands.slice(0, 1);
         armSleeves(f, r, hands); sleevesDone = true;
         ctx.save(); ctx.translate(x0, 0); ctx.scale(GS, GS); drawGun(held(f), w); ctx.restore();
     }
@@ -16064,6 +16051,7 @@ function drawBullets(L, T, R, B) {
         }
         if (b.explosive) { ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, TAU); ctx.fill(); }
         const sp = Math.hypot(b.vx, b.vy);
+        if (!(sp > 0)) continue;  // (a round that isn't moving has no streak to draw)
         const tail = Math.min(b.heavy ? 70 : 34, sp * 0.03);
         const tx = b.x - (b.vx / sp) * tail, ty = b.y - (b.vy / sp) * tail;
         const hyper = WEAPONS[b.weapon] && WEAPONS[b.weapon].hyper;
@@ -16741,7 +16729,7 @@ function setMenuMode(i, dir) {
     card.classList.remove('slide-left', 'slide-right');
     if (dir) { void card.offsetWidth; card.classList.add(dir > 0 ? 'slide-left' : 'slide-right'); }
     // The battle behind the menu switches to show what this mode looks like
-    if (dir) newDemo();
+    $('mode-preview').src = `img/mode-${MODES[menuMode].id}.jpg`;
 }
 
 // Players per team: left half of the slider covers 1–50, right half 50 up to the max for this many teams
@@ -16765,90 +16753,6 @@ for (const btn of document.querySelectorAll('#team-count button')) {
     });
 }
 
-// Little animated "photo" of each mode, drawn with the game's own sprites
-function drawModePreview(now) {
-    const c = $('mode-preview'), g = c.getContext('2d');
-    const Wd = c.width, Ht = c.height;
-    const id = MODES[menuMode].id, war = id === 'war' || id === 'revolution', epic = id === 'epic';
-    let seed = war ? 7 : epic ? 11 : 3;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    if (id === 'zombies') { drawZombiePreview(g, Wd, Ht, now); return; }
-    if (id === 'navy') { drawNavyPreview(g, Wd, Ht, now); return; }
-    g.save();
-    g.fillStyle = SPR.grass;
-    g.fillRect(0, 0, Wd, Ht);
-    // Road and a small house
-    g.strokeStyle = '#b0956a';
-    g.lineWidth = 46;
-    g.beginPath(); g.moveTo(-20, Ht * 0.78); g.quadraticCurveTo(Wd * 0.5, Ht * 0.6, Wd + 20, Ht * 0.86); g.stroke();
-    g.fillStyle = 'rgba(20,10,20,0.3)'; g.fillRect(Wd * 0.4 + 6, 20 + 8, 120, 80);
-    g.fillStyle = '#c0583f'; g.fillRect(Wd * 0.4, 20, 120, 80);
-    g.fillStyle = '#8e3b2a'; g.fillRect(Wd * 0.4, 58, 120, 4);
-    for (let i = 0; i < 4; i++) {
-        const x = rnd() * Wd, y = rnd() * Ht;
-        g.drawImage(SPR.rocks[i % SPR.rocks.length], x - 22, y - 22, 44, 44);
-    }
-    const fighters = [];
-    if (war) {
-        for (let t = 0; t < 2; t++) {
-            for (let i = 0; i < 7; i++) {
-                fighters.push({ x: (t ? Wd * 0.8 : Wd * 0.2) + (rnd() - 0.5) * 110, y: Ht * 0.1 + rnd() * Ht * 0.5, color: TEAMS[t].color, team: t, ph: rnd() * TAU });
-            }
-        }
-        // Supply crate between the lines
-        g.save(); g.translate(Wd * 0.5, Ht * 0.4); g.scale(0.75, 0.75); drawSupplyCrate(46, g); g.restore();
-    } else {
-        if (epic) for (const [x, y] of [[0.2, 0.35], [0.78, 0.5]]) { g.save(); g.translate(Wd * x, Ht * y); g.scale(0.6, 0.6); drawSupplyCrate(46, g); g.restore(); }
-        for (let i = 0; i < (epic ? 15 : 11); i++) fighters.push({ x: 30 + rnd() * (Wd - 60), y: 24 + rnd() * Ht * 0.56, color: BOT_COLORS[i % BOT_COLORS.length], team: i, ph: rnd() * TAU });
-    }
-    // Everyone aims at the nearest enemy; tracers fly between them
-    for (const f of fighters) {
-        let best = null, bd = Infinity;
-        for (const o of fighters) if (o.team !== f.team) { const d = Math.hypot(o.x - f.x, o.y - f.y); if (d < bd) { bd = d; best = o; } }
-        f.aim = best ? Math.atan2(best.y - f.y, best.x - f.x) : 0;
-        f.tx = best.x; f.ty = best.y;
-    }
-    g.lineCap = 'round';
-    for (const f of fighters) {
-        const t = (now * 1.6 + f.ph) % 1;
-        const x = lerp(f.x, f.tx, t), y = lerp(f.y, f.ty, t);
-        g.strokeStyle = 'rgba(255,220,140,0.9)';
-        g.lineWidth = 2.5;
-        g.beginPath(); g.moveTo(x - Math.cos(f.aim) * 16, y - Math.sin(f.aim) * 16); g.lineTo(x, y); g.stroke();
-    }
-    for (const f of fighters) {
-        g.save();
-        g.translate(f.x, f.y);
-        g.rotate(f.aim);
-        g.fillStyle = '#1f1b2b'; g.fillRect(6, -3.5, 22, 7);
-        g.rotate(-f.aim);
-        g.fillStyle = shade(f.color, -0.45); g.beginPath(); g.arc(0, 0, 12, 0, TAU); g.fill();
-        g.fillStyle = f.color; g.beginPath(); g.arc(0, 0, 10, 0, TAU); g.fill();
-        g.fillStyle = 'rgba(255,255,255,0.22)'; g.beginPath(); g.arc(-3, -3, 5, 0, TAU); g.fill();
-        g.restore();
-    }
-    // A blast going off now and then
-    for (const [ox, oy, sp] of epic ? [[0.62, 0.55, 0.5], [0.3, 0.2, 0.7], [0.85, 0.25, 0.9]] : [[war ? 0.5 : 0.62, war ? 0.32 : 0.55, 0.5]]) {
-    const bt = (now * sp) % 1;
-    if (bt < 0.3) {
-        const k = bt / 0.3, bx = Wd * ox, by = Ht * oy;
-        g.globalCompositeOperation = 'lighter';
-        g.fillStyle = `rgba(255,170,70,${0.8 * (1 - k)})`;
-        g.beginPath(); g.arc(bx, by, 10 + k * 40, 0, TAU); g.fill();
-        g.globalCompositeOperation = 'source-over';
-    }
-    }
-    // Trees on top
-    const trees = war ? [[0.02, 0.1], [0.36, 0.05], [0.64, 0.12], [0.98, 0.3], [0.08, 0.95]] : [[0.02, 0.15], [0.97, 0.08], [0.5, 0.02], [0.9, 0.95], [0.3, 0.95]];
-    trees.forEach(([tx, ty], i) => {
-        const sz = 80 + rnd() * 30;
-        g.globalAlpha = 0.95;
-        g.drawImage(SPR.canopies[i % SPR.canopies.length], tx * Wd - sz / 2, ty * Ht - sz / 2, sz, sz);
-    });
-    g.restore();
-    if (id === 'survival') drawSurvivalPreview(g, Wd, Ht, now);
-    if (id === 'hightech') drawHighTechPreview(g, Wd, Ht, now);
-}
 
 // High Tech card: a neon wash, laser bolts flying and a hover tank
 function drawHighTechPreview(g, Wd, Ht, now) {
@@ -16909,35 +16813,6 @@ function previewFighter(g, x, y, color, aim, opts = {}) {
     g.restore();
 }
 
-// Zombies preview: a green horde shambling in from the right toward a knot of blue survivors
-function drawZombiePreview(g, Wd, Ht, now) {
-    let seed = 19;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    g.save();
-    g.fillStyle = SPR.grass;
-    g.fillRect(0, 0, Wd, Ht);
-    g.fillStyle = 'rgba(20,10,20,0.3)'; g.fillRect(40 + 6, 30 + 8, 130, 90);
-    g.fillStyle = '#7a68a8'; g.fillRect(40, 30, 130, 90);
-    g.fillStyle = '#4d4170'; g.fillRect(40, 73, 130, 4);
-    const surv = [], zombies = [];
-    for (let i = 0; i < 6; i++) surv.push({ x: 110 + rnd() * 110, y: 140 + rnd() * 70 });
-    const drift = (now * 18) % 60;
-    for (let i = 0; i < 16; i++) zombies.push({ x: Wd * 0.55 + rnd() * Wd * 0.42 - drift, y: 20 + rnd() * Ht * 0.62, ph: rnd() * TAU });
-    g.lineCap = 'round';
-    for (const f of surv) {
-        let best = zombies[0], bd = Infinity;
-        for (const z of zombies) { const d = Math.hypot(z.x - f.x, z.y - f.y); if (d < bd) { bd = d; best = z; } }
-        f.aim = Math.atan2(best.y - f.y, best.x - f.x);
-        const t = (now * 1.8 + f.x * 0.01) % 1;
-        const x = lerp(f.x, best.x, t), y = lerp(f.y, best.y, t);
-        g.strokeStyle = 'rgba(255,220,140,0.9)'; g.lineWidth = 2.5;
-        g.beginPath(); g.moveTo(x - Math.cos(f.aim) * 16, y - Math.sin(f.aim) * 16); g.lineTo(x, y); g.stroke();
-    }
-    for (const z of zombies) previewFighter(g, z.x + Math.sin(now * 3 + z.ph) * 3, z.y, ZOMBIE.color, Math.PI + Math.sin(now * 2 + z.ph) * 0.3, { zombie: true });
-    for (const f of surv) previewFighter(g, f.x, f.y, SURVIVOR_COLOR, f.aim);
-    [[0.02, 0.9], [0.97, 0.05], [0.5, 0.97]].forEach(([tx, ty], i) => g.drawImage(SPR.canopies[i], tx * Wd - 45, ty * Ht - 45, 90, 90));
-    g.restore();
-}
 
 
 // Left half of the slider covers 1–100, right half 100–1000
@@ -17345,27 +17220,36 @@ function showGameOver() {
 
 // ---------- Main loop ----------
 let last = performance.now();
+let menuPhoto = null;
 function frame(now) {
+    // (asked for first, so even if something below goes wrong the game keeps running)
+    requestAnimationFrame(frame);
     const dt = Math.min(0.05, (now - last) / 1000);
-    autoQuality(now - last, now);
+    // On the menus a photo of the action is shown instead of a live battle, so nothing runs behind them
+    const photo = !!G && G.mode === 'demo';
+    if (photo !== menuPhoto) { menuPhoto = photo; document.body.classList.toggle('menu-photo', photo); }
+    if (!photo) autoQuality(now - last, now);
     last = now;
     // (playing on a friend's game: their computer runs it and you watch their picture of your view)
     // (the aim stick still has to send where you're aiming and when you fire: that's what touchFrame does while you watch)
-    if (NET.viewing) { if (TOUCH.enabled) touchFrame(); requestAnimationFrame(frame); return; }
+    if (NET.viewing) { if (TOUCH.enabled) touchFrame(); return; }
     if (TOUCH.enabled) touchFrame();
-    if (G && G.mode !== 'paused') {
-        // Slow-mo eases back to normal speed (slower recovery during the victory moment)
-        G.timeScale = Math.min(1, G.timeScale + dt * (G.victory ? 0.35 : 2.2));
-        G.flash = Math.max(0, G.flash - dt * 1.6);
-        update(dt * G.timeScale);
-        updateVictory(dt);
-    }
-    render();
-    if (G && G.player && G.mode !== 'demo') updateHUD();
-    // Hosting: draw each friend's own view for their stream
-    if (G && G.netHosted && G.mode !== 'demo') for (const g of NET.guests) if (g.f) renderGuest(g, G.mode === 'paused' ? 0 : dt);
-    if (!screens.menu.classList.contains('hidden')) drawModePreview(now / 1000);
-    requestAnimationFrame(frame);
+    if (photo) return;
+    try {
+        if (G && G.mode !== 'paused') {
+            // Slow-mo eases back to normal speed (slower recovery during the victory moment)
+            G.timeScale = Math.min(1, G.timeScale + dt * (G.victory ? 0.35 : 2.2));
+            G.flash = Math.max(0, G.flash - dt * 1.6);
+            update(dt * G.timeScale);
+            updateVictory(dt);
+        }
+    } catch (e) { console.error(e); }
+    try { render(); } catch (e) { console.error(e); if (ctx.reset) ctx.reset(); }
+    try {
+        if (G && G.player && G.mode !== 'demo') updateHUD();
+        // Hosting: draw each friend's own view for their stream
+        if (G && G.netHosted && G.mode !== 'demo') for (const g of NET.guests) if (g.f) renderGuest(g, G.mode === 'paused' ? 0 : dt);
+    } catch (e) { console.error(e); }
 }
 
 window.addEventListener('resize', resize);
