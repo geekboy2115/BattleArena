@@ -971,10 +971,6 @@ body.touch #hud:has(#team-score:not(.hidden)) #hud-bottom { top: 66px; }
 
 /* ---------- Neon look: glowing edges and shining colours on the menus and buttons ---------- */
 :root { --neon-cyan: #00f0ff; --neon-pink: #ff2bd6; --neon-lime: #a6ff00; --neon-yellow: #ffe600; --neon-violet: #9d4dff; --neon-orange: #ff7a1a; }
-.menu-card {
-    border: 2px solid rgba(0, 240, 255, 0.75);
-    box-shadow: 0 0 14px rgba(0, 240, 255, 0.55), 0 0 42px rgba(255, 43, 214, 0.35), inset 0 0 22px rgba(0, 240, 255, 0.18), 0 30px 80px rgba(0, 0, 0, 0.55);
-}
 .title-top { color: var(--neon-cyan); text-shadow: 0 0 6px #fff, 0 0 14px var(--neon-cyan), 0 0 30px var(--neon-cyan), 0 0 50px rgba(0, 240, 255, 0.6); }
 .title-bottom {
     background: linear-gradient(90deg, var(--neon-pink) 0%, var(--neon-orange) 35%, var(--neon-yellow) 65%, var(--neon-lime) 100%);
@@ -982,20 +978,6 @@ body.touch #hud:has(#team-score:not(.hidden)) #hud-bottom { top: 66px; }
     filter: drop-shadow(0 0 6px rgba(255, 43, 214, 0.9)) drop-shadow(0 0 18px rgba(255, 122, 26, 0.6));
 }
 .credit { color: #c9b8ff; text-shadow: 0 0 8px rgba(157, 77, 255, 0.7); }
-.mode-card { border: 2px solid var(--neon-pink); box-shadow: 0 0 12px rgba(255, 43, 214, 0.8), 0 0 32px rgba(255, 43, 214, 0.4), 0 10px 30px rgba(0, 0, 0, 0.45); }
 .mode-name { color: var(--neon-yellow); text-shadow: 0 0 6px rgba(255, 230, 0, 0.9), 0 0 18px rgba(255, 122, 26, 0.7); }
 .mode-dots span.on { background: var(--neon-cyan); box-shadow: 0 0 8px var(--neon-cyan), 0 0 16px var(--neon-cyan); }
 .card-title { color: var(--neon-cyan); text-shadow: 0 0 8px var(--neon-cyan), 0 0 22px rgba(0, 240, 255, 0.6); }
-/* each map card glows its own colour */
-.map-card { --nc: var(--neon-cyan); border-color: var(--nc); box-shadow: 0 0 10px color-mix(in srgb, var(--nc) 70%, transparent), inset 0 0 10px color-mix(in srgb, var(--nc) 25%, transparent); }
-.map-card:nth-child(6n+2) { --nc: var(--neon-pink); }
-.map-card:nth-child(6n+3) { --nc: var(--neon-lime); }
-.map-card:nth-child(6n+4) { --nc: var(--neon-yellow); }
-.map-card:nth-child(6n+5) { --nc: var(--neon-violet); }
-.map-card:nth-child(6n+6) { --nc: var(--neon-orange); }
-.map-card:hover:not(:disabled) { border-color: var(--nc); box-shadow: 0 0 18px var(--nc), 0 0 40px color-mix(in srgb, var(--nc) 50%, transparent); }
-.map-name { color: var(--nc); text-shadow: 0 0 8px var(--nc); }
-/* in game: the selected slot and the health bar glow */
-.slot { border-color: rgba(0, 240, 255, 0.25); }
-.slot.active { border-color: var(--neon-cyan); box-shadow: 0 0 10px rgba(0, 240, 255, 0.7), inset 0 0 8px rgba(0, 240, 255, 0.25); }
-#hp-bar .fill { box-shadow: 0 0 10px rgba(255, 43, 120, 0.9), 0 0 22px rgba(255, 43, 214, 0.5); }
