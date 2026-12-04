@@ -11106,7 +11106,7 @@ function animalTarget() { return Math.round(clamp(40 + G.cpuCount * 0.4, 40, 160
 
 function addAnimal(kind, x, y) {
     const A = ANIMALS[kind];
-    if (kind === 'parasite') { const a = addAnimal('wolf', x, y); Object.assign(a, { kind, name: 'Parasite', color: A.color, form: pick(['spider', 'snake', 'blob']), trail: [], step: 0 }); return a; }
+    if (kind === 'parasite') { const a = addAnimal('wolf', x, y); Object.assign(a, { kind, name: 'Parasite', color: A.color, form: pick(['spider', 'blob']), step: 0 }); return a; }
     const a = { animal: true, kind, name: A.name, team: 'animal', x, y, vx: 0, vy: 0, r: A.r, hp: A.hp, maxHp: A.hp, armor: 0, dead: false, hidden: false,
         heading: rand(0, TAU), mode: 'walk', timer: rand(1, 4), step: 0, hitAt: -9999, lastShot: -9999, lastHurt: -9999, kills: 0, biteAt: 0, angryUntil: 0, foe: null,
         buck: kind === 'deer' && Math.random() < 0.4, color: A.color };
@@ -11210,7 +11210,7 @@ function damageAnimal(a, amount, attacker) {
     a.hitAt = G.time;
     a.lastHurt = G.time;
     if (a.kind === 'parasite') {
-        if (a.contained || a.host) { a.hp += amount; return; }
+        if (a.contained || a.host || G.time - (a.bornAt || -1e9) < 200) { a.hp += amount; return; }  // (a freshly split blob can't be hit by the same blast)
         burst(a.x, a.y, 5, '#8a2a9a', 140, 'blood');
         if (attacker && attacker.isPlayer) G.hitMarker = 1;
         if (attacker && !attacker.animal) a.foe = attacker;
@@ -11450,8 +11450,6 @@ function updateParasite(a, dt) {
     // (it squeezes through cracks, vents and under doors: walls don't stop it, only the edge of the world)
     if (speed) { a.x = clamp(a.x + Math.cos(a.heading) * speed * dt, 60, W - 60); a.y = clamp(a.y + Math.sin(a.heading) * speed * dt, 60, W - 60); }
     a.step += speed * dt / Math.max(8, a.r) * 1.6;
-    // (a snake's body follows the path its head took)
-    if (a.form === 'snake') { const tr = a.trail, last = tr[0]; if (!last || Math.hypot(last.x - a.x, last.y - a.y) > a.r * 0.35) { tr.unshift({ x: a.x, y: a.y }); if (tr.length > 16) tr.pop(); } }
     a.vx = Math.cos(a.heading) * speed; a.vy = Math.sin(a.heading) * speed;
 }
 // A parasite takes over someone's body: they switch sides and fight for the parasites, with it riding on them.
@@ -11499,8 +11497,19 @@ function parasiteEat(a, t) {
     Sound.tone(90, 0.4, 'sawtooth', 0.12 * Sound.volAt(a.x, a.y), 40);
     if (inView(a.x, a.y, 200)) addFloat(a.x, a.y - a.r - 20, 'EATEN!', '#ff5ad1', true);
 }
+// A blob that's killed splits into two smaller blobs (unless it's already tiny)
+const BLOB_SPLIT = { min: 15, k: 0.62 };
 function killParasite(a, by) {
     a.dead = true;
+    if (a.form === 'blob' && a.r >= BLOB_SPLIT.min) {
+        for (let i = 0; i < 2; i++) {
+            const an = (by ? Math.atan2(a.y - by.y, a.x - by.x) : rand(0, TAU)) + (i ? 1.2 : -1.2);
+            const c = addAnimal('parasite', a.x + Math.cos(an) * a.r * 0.6, a.y + Math.sin(an) * a.r * 0.6);
+            c.form = 'blob'; c.r = a.r * BLOB_SPLIT.k; c.maxHp = c.hp = PARASITE.hpBase + c.r * PARASITE.hpPer; c.pulse = rand(0, 10); c.ate = 0; c.seed = Math.random() * 100;
+            c.heading = an; c.foe = a.foe; c.hitAt = G.time; c.biteAt = G.time + 500; c.bornAt = G.time;
+        }
+        if (inView(a.x, a.y, 100)) addFloat(a.x, a.y - a.r - 20, 'SPLIT!', '#ff8ae0', true);
+    }
     addDecal({ kind: 'pool', x: a.x, y: a.y, r: a.r * 1.4, life: 60000 });
     burst(a.x, a.y, 10 + Math.round(a.r / 4), '#8a2a9a', 260, 'blood');
     burst(a.x, a.y, 8, '#d46ad0', 180, 'blood');
@@ -11513,13 +11522,10 @@ function killParasite(a, by) {
 function drawParasite(a) {
     const r = a.r, swell = clamp(1 - (G.time - (a.eatAt || -1e9)) / 900, 0, 1), R0 = r * (1 + swell * 0.25);
     ctx.save();
-    if (a.form === 'snake') drawParasiteSnake(a, R0);
-    else {
-        ctx.translate(a.x, a.y);
-        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(4, R0 * 0.35, R0 * 1.25, R0 * 0.55, 0, 0, TAU); ctx.fill();
-        if (a.form === 'spider') drawParasiteSpider(a, R0); else drawParasiteBlob(a, R0);
-        ctx.translate(-a.x, -a.y);
-    }
+    ctx.translate(a.x, a.y);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(4, R0 * 0.35, R0 * 1.25, R0 * 0.55, 0, 0, TAU); ctx.fill();
+    if (a.form === 'spider') drawParasiteSpider(a, R0); else drawParasiteBlob(a, R0);
+    ctx.translate(-a.x, -a.y);
     // a flash when hit, and its health while it's hurt
     if (G.time - a.hitAt < 120) { ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.arc(a.x, a.y, R0, 0, TAU); ctx.fill(); }
     if (G.time - a.lastHurt < 2500) {
@@ -11570,35 +11576,6 @@ function drawParasiteSpider(a, R) {
     for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(R * 0.62, sd * R * fo); ctx.lineTo(R * 0.95, sd * R * (fo - 0.05)); ctx.lineTo(R * 0.66, sd * R * (fo + 0.12)); ctx.fill(); }
     ctx.rotate(-hd);
     parasiteEyes(4, Math.cos(hd) * R * 0.45, Math.sin(hd) * R * 0.45, hd, Math.max(1.4, R * 0.07), '#ff4a4a');
-}
-// A snake: a long scaly body that follows its head's path, a diamond pattern down its back, a wide head with
-// glowing eyes, fangs and a flicking forked tongue
-function drawParasiteSnake(a, R) {
-    const tr = a.trail.length ? a.trail : [{ x: a.x, y: a.y }], pts = [{ x: a.x, y: a.y }, ...tr];
-    const t = G.time / 1000, chomp = clamp(1 - (G.time - (a.chompAt || -1e9)) / 350, 0, 1);
-    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    // shadow, then the body from the tail up
-    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = R * 0.9;
-    ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x + 4, q.y + 6) : ctx.moveTo(q.x + 4, q.y + 6)); ctx.stroke();
-    for (let i = pts.length - 1; i >= 0; i--) {
-        const q = pts[i], k = 1 - i / (pts.length + 2), w = R * (0.35 + 0.55 * k) * (1 + Math.sin(t * 6 + i) * 0.04);
-        ctx.fillStyle = '#18040f'; ctx.beginPath(); ctx.arc(q.x, q.y, w + 1.5, 0, TAU); ctx.fill();
-        ctx.fillStyle = i % 2 ? '#6e2262' : '#83307a'; ctx.beginPath(); ctx.arc(q.x, q.y, w, 0, TAU); ctx.fill();
-        if (i % 2 === 0 && i > 0) { ctx.fillStyle = 'rgba(255,120,220,0.5)'; ctx.beginPath(); ctx.moveTo(q.x, q.y - w * 0.5); ctx.lineTo(q.x + w * 0.4, q.y); ctx.lineTo(q.x, q.y + w * 0.5); ctx.lineTo(q.x - w * 0.4, q.y); ctx.closePath(); ctx.fill(); }
-    }
-    // the head
-    const hd = a.heading;
-    ctx.save(); ctx.translate(a.x, a.y); ctx.rotate(hd);
-    if (Math.sin(t * 7 + (a.seed || 0)) > 0.3 || chomp > 0) {
-        ctx.strokeStyle = '#ff3a6a'; ctx.lineWidth = Math.max(1.2, R * 0.06);
-        const L = R * 1.4; ctx.beginPath(); ctx.moveTo(R * 0.8, 0); ctx.lineTo(L, 0); ctx.lineTo(L + R * 0.25, -R * 0.15); ctx.moveTo(L, 0); ctx.lineTo(L + R * 0.25, R * 0.15); ctx.stroke();
-    }
-    ctx.fillStyle = '#18040f'; ctx.beginPath(); ctx.ellipse(R * 0.2, 0, R * 0.95, R * 0.75, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#93368a'; ctx.beginPath(); ctx.ellipse(R * 0.2, 0, R * 0.88, R * 0.68, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#f3ead8';
-    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(R * 0.8, sd * R * 0.25); ctx.lineTo(R * (1.05 + chomp * 0.2), sd * R * 0.18); ctx.lineTo(R * 0.85, sd * R * 0.4); ctx.fill(); }
-    ctx.restore();
-    parasiteEyes(2, a.x + Math.cos(hd) * R * 0.45, a.y + Math.sin(hd) * R * 0.45, hd, Math.max(1.6, R * 0.12));
 }
 // A blob: a wobbling see-through lump of purple slime with things floating inside, a ring of eyes and a gaping mouth
 function drawParasiteBlob(a, R) {
@@ -16271,16 +16248,7 @@ function drawRider(f, a, r) {
     const R = Math.min(a.r * 0.55, r * 0.85), t = G.time / 1000;
     ctx.save();
     ctx.translate(0, -r * 1.05);
-    if (a.form === 'snake') {
-        // coiled round their neck and shoulders
-        for (let i = 9; i >= 0; i--) {
-            const an = Math.PI * 1.1 + i * 0.36 + Math.sin(t * 3) * 0.05, w = R * (0.32 + 0.03 * (9 - i));
-            const x = Math.cos(an) * r * 0.75, y = Math.sin(an) * r * 0.35;
-            ctx.fillStyle = '#18040f'; ctx.beginPath(); ctx.arc(x, y, w + 1.2, 0, TAU); ctx.fill();
-            ctx.fillStyle = i % 2 ? '#6e2262' : '#83307a'; ctx.beginPath(); ctx.arc(x, y, w, 0, TAU); ctx.fill();
-        }
-        parasiteEyes(2, Math.cos(Math.PI * 1.1) * r * 0.75, Math.sin(Math.PI * 1.1) * r * 0.35, Math.PI, Math.max(1.3, R * 0.11));
-    } else {
+    {
         const save = a.heading; a.heading = -Math.PI / 2 + Math.sin(t * 2) * 0.15;
         a.form === 'spider' ? drawParasiteSpider(a, R) : drawParasiteBlob(a, R);
         a.heading = save;
