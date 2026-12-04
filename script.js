@@ -3737,7 +3737,7 @@ function drawDecks(L, T, R, B) {
     }
     const up = G.fighters.filter(f => f.up && !hideUp.has(f.up) && !f.dead && !f.car && inView4(f));
     for (const f of up) drawFighter(f);
-    for (const f of up) { drawShieldBubble(f); drawStun(f); drawFrozen(f); }
+    for (const f of up) { drawStun(f); drawFrozen(f); }
 }
 
 // A bot up on a deck: hold a spot along the front edge and shoot over the walls; go to the medical station when
@@ -8458,7 +8458,7 @@ function killFighter(t, killer, weapon) {
     }
 
     if (G.mode !== 'demo') addKillfeed(t, killer, weapon);
-    if (G.mode !== 'demo' && !t.vaporized && inView(t.x, t.y, 300)) goldSkull(t);
+    if (!t.vaporized && !t.room && !t.ship) addGrave(t);
 
     if (G.war) { warDeath(t, killer, weapon); return; }
     if (t.isPlayer && G.result) return;
@@ -8623,47 +8623,42 @@ function updateVictory(realDt) {
 }
 
 // ---------- Effects ----------
-// ---------- The golden skull: everyone who dies bursts into gold cubes that fly up into a skull face, glare, then blow apart ----------
-const GSKULL = { size: 6, fly: 0.5, hold: 1.3, blow: 0.8, max: 6,
-    mask: ['....XXXXX....', '..XXXXXXXXX..', '.XXXXXXXXXXX.', 'XXXXXXXXXXXXX', 'XXXXXXXXXXXXX', 'XX...XXX...XX', 'XX...XXX...XX', 'XXX.XXXXX.XXX', '.XXXXX.XXXXX.', '..XXX...XXX..', '..XXXXXXXXX..', '..X.X.X.X.X..', '..XXXXXXXXX..'] };
-function goldSkull(t) {
-    if (!G.skulls) G.skulls = [];
-    if (G.skulls.length >= GSKULL.max) G.skulls.shift();
-    const cubes = [], S = GSKULL.size, M = GSKULL.mask, h = M.length, w = M[0].length;
-    for (let r = 0; r < h; r++) for (let c = 0; c < w; c++) if (M[r][c] === 'X')
-        cubes.push({ sx: rand(-14, 14), sy: rand(-14, 14), tx: (c - (w - 1) / 2) * S, ty: (r - (h - 1) / 2) * S, delay: rand(0, 0.18), bx: rand(-1, 1), by: rand(-1, 1), shade: r / h });
-    G.skulls.push({ x: t.x, y: t.y, born: G.time, cubes });
-    Sound.tone(220, 0.25, 'triangle', 0.06 * Sound.volAt(t.x, t.y), 440);
+// ---------- Graves ----------
+// Where someone dies, a gravestone stands: a rounded stone with a cross carved in it on a little mound of fresh earth.
+// (Just for show: nothing bumps into them. The oldest go once there are a lot, so big games stay smooth.)
+const GRAVE = { max: 120 };
+let GRAVE_SPR = null;
+function graveSprite() {
+    if (GRAVE_SPR) return GRAVE_SPR;
+    const [c, g] = makeCanvas(64, 72);
+    g.translate(32, 0);
+    g.fillStyle = 'rgba(0,0,0,0.3)'; g.beginPath(); g.ellipse(2, 60, 24, 7, 0, 0, TAU); g.fill();
+    g.fillStyle = '#5a4026'; g.beginPath(); g.ellipse(0, 58, 21, 8, 0, 0, TAU); g.fill();            // earth mound
+    g.fillStyle = '#6e5232'; g.beginPath(); g.ellipse(-3, 56, 15, 5, 0, 0, TAU); g.fill();
+    const stone = (k, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(-14 - k, 56); g.lineTo(-14 - k, 20); g.arc(0, 20, 14 + k, Math.PI, 0); g.lineTo(14 + k, 56); g.closePath(); g.fill(); };
+    stone(2, '#4a4e55'); stone(0, '#8d939c');
+    g.fillStyle = 'rgba(255,255,255,0.22)'; g.fillRect(-11, 12, 5, 40);
+    g.fillStyle = '#5c626b'; g.fillRect(-2, 18, 4, 22); g.fillRect(-8, 24, 16, 4);                    // carved cross
+    g.fillStyle = '#3f8a3a'; for (const x of [-16, -11, 12, 17]) { g.beginPath(); g.ellipse(x, 57, 3, 2, 0.4, 0, TAU); g.fill(); }  // grass tufts
+    g.fillStyle = '#ff6b9a'; g.beginPath(); g.arc(9, 55, 2.4, 0, TAU); g.fill(); g.fillStyle = '#ffd166'; g.beginPath(); g.arc(13, 57, 2, 0, TAU); g.fill();
+    return (GRAVE_SPR = c);
 }
-function drawGoldSkulls() {
-    if (!G.skulls || !G.skulls.length) return;
-    const S = GSKULL.size, F = GSKULL.fly, Hd = GSKULL.hold, Bl = GSKULL.blow;
-    G.skulls = G.skulls.filter(k => (G.time - k.born) / 1000 < F + Hd + Bl);
-    for (const k of G.skulls) {
-        if (!inView(k.x, k.y, 160)) continue;
-        const age = (G.time - k.born) / 1000, hx = k.x, hy = k.y - 56 + Math.sin(age * 4) * 3;
-        const blowT = Math.max(0, age - F - Hd) / Bl, alpha = 1 - blowT;
-        ctx.save();
-        // a warm glow behind it while it hangs there
-        if (age > F * 0.6 && blowT < 1) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = `rgba(255,190,60,${0.22 * alpha})`; ctx.beginPath(); ctx.arc(hx, hy, 58, 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
-        for (const c of k.cubes) {
-            const f = clamp((age - c.delay) / F, 0, 1), e = 1 - (1 - f) * (1 - f);
-            let x = lerp(k.x + c.sx, hx + c.tx, e), y = lerp(k.y + c.sy, hy + c.ty, e) - Math.sin(f * Math.PI) * 24;
-            if (blowT > 0) { const d = blowT * 140; x += (c.tx / 40 + c.bx) * d; y += (c.ty / 40 + c.by) * d + blowT * blowT * 120; }
-            const top = Math.round(255 - c.shade * 40);
-            ctx.globalAlpha = alpha;
-            ctx.fillStyle = '#8a5f10'; ctx.fillRect(x - S / 2 + 1, y - S / 2 + 1, S, S);
-            ctx.fillStyle = `rgb(${top},${Math.round(200 - c.shade * 50)},${Math.round(70 - c.shade * 30)})`; ctx.fillRect(x - S / 2, y - S / 2, S - 1, S - 1);
-            ctx.fillStyle = 'rgba(255,250,210,0.7)'; ctx.fillRect(x - S / 2, y - S / 2, S - 3, 1.5);
-        }
-        // glowing eyes
-        if (age > F && blowT < 1) {
-            const pulse = 0.6 + Math.sin(age * 10) * 0.3;
-            ctx.globalAlpha = alpha; ctx.globalCompositeOperation = 'lighter';
-            for (const ex of [-3, 3]) { ctx.fillStyle = `rgba(255,80,40,${0.75 * pulse})`; ctx.beginPath(); ctx.arc(hx + ex * S, hy - 0.5 * S, S * 1.3, 0, TAU); ctx.fill(); ctx.fillStyle = 'rgba(255,230,160,0.9)'; ctx.beginPath(); ctx.arc(hx + ex * S, hy - 0.5 * S, S * 0.45, 0, TAU); ctx.fill(); }
-        }
-        ctx.restore();
+function addGrave(t) {
+    if (!G.graves) G.graves = [];
+    if (G.graves.length >= GRAVE.max) G.graves.shift();
+    G.graves.push({ x: t.x, y: t.y, s: rand(0.85, 1.05), born: G.time });
+}
+function drawGraves(L, T, R, B) {
+    if (!G.graves || !G.graves.length) return;
+    const spr = graveSprite();
+    for (const q of G.graves) {
+        if (q.x < L - 60 || q.x > R + 60 || q.y < T - 80 || q.y > B + 40) continue;
+        const k = Math.min(1, (G.time - q.born) / 400), w = 64 * 0.85 * q.s, h = 72 * 0.85 * q.s;
+        // (it rises out of the ground)
+        ctx.globalAlpha = k;
+        ctx.drawImage(spr, q.x - w / 2, q.y - h * 0.82 + (1 - k) * 14, w, h);
     }
+    ctx.globalAlpha = 1;
 }
 
 // ---------- Death cubes ----------
@@ -12203,19 +12198,6 @@ function drawHyperCrate(s) {
     ctx.moveTo(0, -12); ctx.lineTo(10, 0); ctx.lineTo(0, 12); ctx.lineTo(-10, 0); ctx.closePath(); ctx.fill();
 }
 
-function drawShieldBubble(f) {
-    if (!(f.shield > 0) || lowDetail) return;
-    const hit = clamp(1 - (G.time - (f.shieldHit || -1e9)) / 300, 0, 1), r = f.r + 9;
-    ctx.save();
-    ctx.globalAlpha = 0.25 + hit * 0.5;
-    ctx.strokeStyle = ITEMS[f.shieldKind] && ITEMS[f.shieldKind].reflect ? '#b37dff' : HYPER.neon;
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    for (let i = 0; i <= 6; i++) { const a = (i / 6) * TAU + G.time / 1500; i ? ctx.lineTo(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r) : ctx.moveTo(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r); }
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(0,229,255,0.08)'; ctx.fill();
-    ctx.restore();
-}
 
 function drawStun(f) {
     if (!stunned(f) || !inView(f.x, f.y, 40)) return;
@@ -14386,6 +14368,7 @@ function render() {
     const chaos = G.escape && !G.world.floor;
     if (chaos) { drawBombs(); drawTraffic(); }
 
+    drawGraves(L, T, R, B);
     if (G.navy) drawNavy(L, T, R, B, now);
     if (G.navy) drawNavyInterior(L, T, R, B, now);
     // Fighters
@@ -14407,7 +14390,7 @@ function render() {
         drawFighter(f);
         if (f.swim) drawSwimmer(f);
     }
-    for (const f of visible) { drawShieldBubble(f); drawStun(f); drawFrozen(f); }
+    for (const f of visible) { drawStun(f); drawFrozen(f); }
     drawCharges();
 
     if (G.world.floor && G.world.floor.heli) drawHelicopter(G.world.floor.heli.x, G.world.floor.heli.y, now);
@@ -14479,7 +14462,6 @@ function render() {
     if (!G.duel || (!G.duel.nextRoundAt && !G.duel.over)) drawCountdown();
     if (G.world.terrain === 'mountain') drawSnowfall(now);
     ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, Math.round(-camX * dpr * zoom), Math.round(-camY * dpr * zoom));
-    drawGoldSkulls();  // (over the trees and the dark)
     drawFloats();
 
     // Screen-space overlays
@@ -15568,6 +15550,12 @@ function drawFighter(f) {
         ctx.beginPath(); ctx.ellipse(0, footY, r * 0.95, r * 0.32, 0, 0, TAU); ctx.fill();
     }
     if (f === G.player) playerGlow(0, 0, r);
+    // A shield: a glowing blue outline all the way round them (purple for the reflector), brighter when it's hit
+    if (f.shield > 0 && !lowDetail) drawShieldOutline(f, w, r, ca, sa);
+    paintFigure(f, w, r, ca, sa);
+    ctx.restore();
+}
+function paintFigure(f, w, r, ca, sa) {
     // Aiming up the screen, what they hold is behind them; otherwise in front
     // Bare hands (not throwing): arms hang at their sides, and a punch shoots one fist out toward where they aim
     const relaxed = !f.zombie && w.melee && !w.blade && !f.cook;
@@ -15575,6 +15563,25 @@ function drawFighter(f) {
     if (behind && !relaxed) drawFighterArms(f, w, r);
     drawFighterBody(f, r, ca >= 0 ? 1 : -1, sa < -0.6, relaxed);
     if (!behind && !relaxed) drawFighterArms(f, w, r);
+}
+// (the figure is painted once more into a little canvas, coloured in solid, then laid round them a few pixels out each way)
+let SHIELD_CV = null;
+function drawShieldOutline(f, w, r, ca, sa) {
+    if (!SHIELD_CV) SHIELD_CV = makeCanvas(200, 200);
+    const [c, g] = SHIELD_CV, prev = ctx, ox = 100, oy = 115;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.clearRect(0, 0, 200, 200);
+    g.translate(ox, oy);
+    ctx = g;
+    try { paintFigure(f, w, r, ca, sa); } finally { ctx = prev; }
+    const hit = clamp(1 - (G.time - (f.shieldHit || -1e9)) / 300, 0, 1), col = ITEMS[f.shieldKind] && ITEMS[f.shieldKind].reflect ? '#c08bff' : '#3fd8ff';
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-in'; g.fillStyle = col; g.fillRect(0, 0, 200, 200);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const pulse = 0.55 + Math.sin(G.time / 180) * 0.15 + hit * 0.4;
+    for (const [d, a] of [[5, 0.25], [3, 0.5]]) {
+        ctx.globalAlpha = a * pulse;
+        for (let i = 0; i < 8; i++) { const t = i / 8 * TAU; ctx.drawImage(c, -ox + Math.cos(t) * d, -oy + Math.sin(t) * d); }
+    }
     ctx.restore();
 }
 // Battlefield gear: a camo uniform (olive, desert, urban grey or forest green), a tactical vest in their own colour
@@ -15589,6 +15596,7 @@ function gearOf(f) {
     }
     return f._gear;
 }
+const ARMOR_GRAD = {};
 const GLOVE = '#2a2622', GLOVE_D = '#141210', BOOT = '#2b2118';
 function drawFighterBody(f, r, face, fromBack, relaxed) {
     const [skin, skinD] = looksOf(f), swing = Math.sin(f._walk || 0) * (f._walkAmt || 0);
@@ -15636,7 +15644,25 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
         ctx.fillRect(-vw * 0.62, top - 1, r * 0.16, r * 0.3); ctx.fillRect(vw * 0.62 - r * 0.16, top - 1, r * 0.16, r * 0.3);
         for (let i = 0; i < 3; i++) { const px = -vw + r * 0.1 + i * (vw * 2 - r * 0.2) / 3; roundRect(ctx, px + 1, vb - r * 0.42, (vw * 2 - r * 0.2) / 3 - 2, r * 0.36, 2); ctx.fill(); }
         ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(-vw + r * 0.1, vt + r * 0.08, vw * 0.7, r * 0.1);
-        if (f.armor > 0) { ctx.fillStyle = 'rgba(76,195,255,0.9)'; roundRect(ctx, -r * 0.2, vt + r * 0.22, r * 0.4, r * 0.28, 2); ctx.fill(); }
+        if (f.armor > 0) {
+            // Armor: a steel chestplate over the vest and plates on both shoulders, with rivets and a shine
+            const pw = vw * 0.95, pt = top - r * 0.02, pb = waist - r * 0.2;
+            ctx.fillStyle = '#3c434c';
+            ctx.beginPath(); ctx.moveTo(-pw - 1.5, pt - 1.5); ctx.lineTo(pw + 1.5, pt - 1.5); ctx.lineTo(pw * 0.85 + 1.5, pb + 1.5); ctx.quadraticCurveTo(0, pb + r * 0.3, -pw * 0.85 - 1.5, pb + 1.5); ctx.closePath(); ctx.fill();
+            const gk = 'g' + pw, grd = ARMOR_GRAD[gk] || (ARMOR_GRAD[gk] = (() => { const q = ctx.createLinearGradient(-pw, 0, pw, 0); q.addColorStop(0, '#9aa4b0'); q.addColorStop(0.35, '#dfe6ee'); q.addColorStop(1, '#7d8794'); return q; })());
+            ctx.fillStyle = grd;
+            ctx.beginPath(); ctx.moveTo(-pw, pt); ctx.lineTo(pw, pt); ctx.lineTo(pw * 0.85, pb); ctx.quadraticCurveTo(0, pb + r * 0.28, -pw * 0.85, pb); ctx.closePath(); ctx.fill();
+            ctx.strokeStyle = 'rgba(40,46,54,0.6)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(0, pt + 2); ctx.lineTo(0, pb + r * 0.1); ctx.stroke();
+            ctx.fillStyle = '#4a525c'; for (const [rx, ry] of [[-0.75, 0.15], [0.75, 0.15], [-0.65, 0.8], [0.65, 0.8]]) { ctx.beginPath(); ctx.arc(rx * pw, pt + ry * (pb - pt), 1.4, 0, TAU); ctx.fill(); }
+            // shoulder plates
+            for (const sd of [-1, 1]) {
+                ctx.fillStyle = '#3c434c'; ctx.beginPath(); ctx.ellipse(sd * sw * 0.92, top + r * 0.12, r * 0.34, r * 0.24, sd * 0.3, Math.PI, TAU); ctx.fill();
+                ctx.fillStyle = '#b9c2cc'; ctx.beginPath(); ctx.ellipse(sd * sw * 0.92, top + r * 0.14, r * 0.3, r * 0.2, sd * 0.3, Math.PI, TAU); ctx.fill();
+            }
+            // (it dents and darkens as it soaks up damage)
+            const worn = 1 - clamp(f.armor / CONFIG.MAX_ARMOR, 0, 1);
+            if (worn > 0.3) { ctx.strokeStyle = `rgba(30,30,35,${worn * 0.8})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(-pw * 0.4, pt + 4); ctx.lineTo(-pw * 0.1, pt + 9); ctx.lineTo(-pw * 0.3, pt + 13); ctx.moveTo(pw * 0.3, pb - 6); ctx.lineTo(pw * 0.5, pb - 2); ctx.stroke(); }
+        }
     } else {
         ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.beginPath(); ctx.ellipse(-r * 0.22, top + r * 0.45, r * 0.25, r * 0.4, 0, 0, TAU); ctx.fill();
     }
