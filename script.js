@@ -7923,7 +7923,7 @@ function tryAttack(f) {
     }
     if (inView(mx, my, 100) && w.bolt) { for (let k = 0; k < 2; k++) { const a2 = f.angle + rand(-0.9, 0.9); G.particles.push({ type: 'bolt', x: mx, y: my, x2: mx + Math.cos(a2) * rand(12, 24), y2: my + Math.sin(a2) * rand(12, 24), vx: 0, vy: 0, life: 0.08, max: 0.08, size: 1.5, seed: Math.random() }); } }
     else if (inView(mx, my, 100) && !w.string) {
-        G.particles.push({ type: 'flash', x: mx, y: my, vx: 0, vy: 0, life: 0.06, max: 0.06, size: 10 + w.w * 1.4, angle: f.angle, neon: NEON[w.rarity] });
+        G.particles.push({ type: 'flash', x: mx, y: my, vx: 0, vy: 0, life: 0.06, max: 0.06, size: 10 + w.w * 1.4, angle: f.angle, neon: G.world.terrain === 'neon' ? NEON[w.rarity] : null });
         for (let i = 0; i < 2; i++) G.particles.push({ type: 'smoke', x: mx, y: my, vx: ca * 40 + rand(-20, 20), vy: sa * 40 + rand(-20, 20), life: 0.5, max: 0.5, size: rand(4, 8) });
         G.particles.push({ type: 'shell', x: f.x + ca * 14, y: f.y + sa * 14, vx: -sa * rand(150, 300) + ca * rand(-90, 40), vy: ca * rand(150, 300) + sa * rand(-90, 40), life: 0.45, max: 0.45, size: 2, rot: rand(0, TAU), spin: rand(-30, 30) });
     }
@@ -15829,6 +15829,21 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
 // gun at x = 0): pistols with a slide, grip and trigger guard; rifles with a stock, magazine and handguard;
 // shotguns with a wooden pump; snipers with a scope; miniguns with their barrel cluster; launchers as a tube.
 // Returns where the two hands go: [the shooting hand on the grip, the other hand under the front].
+// Neon map: every gun glows - a bright outline of light in its rarity colour, a glowing strip down its side and a lit muzzle
+function neonGunGlow(name, w) {
+    const kind = GUN_KIND[name] || 'rifle', pistol = kind === 'pistol' || kind === 'revolver';
+    const L = pistol ? Math.max(26, w.len + 14) : w.len + 14, col = NEON[w.rarity] || NEON.common, pulse = 0.8 + Math.sin(G.time / 160) * 0.2;
+    const top = pistol ? -5.5 : kind === 'minigun' || kind === 'launcher' ? -8.5 : -5.5, bot = pistol ? 3 : kind === 'minigun' || kind === 'launcher' ? 8.5 : 3.5;
+    const c = ctx;
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    c.strokeStyle = `rgba(${col},${0.35 * pulse})`; c.lineWidth = 7; roundRect(c, -1, top - 1, L + 2, bot - top + 2, 4); c.stroke();
+    c.strokeStyle = `rgba(${col},${0.95 * pulse})`; c.lineWidth = 1.6; roundRect(c, -1, top - 1, L + 2, bot - top + 2, 4); c.stroke();
+    c.fillStyle = `rgba(${col},${0.9 * pulse})`; c.fillRect(L * 0.15, (top + bot) / 2 - 0.8, L * 0.7, 1.6);
+    c.fillStyle = `rgba(255,255,255,${0.85 * pulse})`; c.fillRect(L * 0.2, (top + bot) / 2 - 0.4, L * 0.55, 0.8);
+    c.fillStyle = `rgba(${col},${0.6 * pulse})`; c.beginPath(); c.arc(L + 2, (top + bot) / 2 - 1, 4, 0, TAU); c.fill();
+    c.restore();
+}
 // Neon colours (as r,g,b) for tracers and muzzle flashes, by the gun's rarity, and for the shockwave rings of explosions
 const NEON = { common: '255,236,150', uncommon: '80,255,140', rare: '50,170,255', epic: '200,80,255', legendary: '255,150,30', mythic: '255,50,120', hyper: '0,240,255' };
 const NEON_BOOM = ['255,40,200', '0,240,255', '170,255,40', '255,220,0', '160,80,255', '255,110,40'];
@@ -16034,14 +16049,14 @@ function drawFighterArms(f, w, r) {
         const GS = 1.3, at = sy => [r * 0.45 + (f.dualSide === sy ? kick : 0), sy * 9];
         hands = [-1, 1].map(sy => { const [x0, y0] = at(sy), h = drawGun(held(f), w, true)[0]; return [x0 + h[0] * GS, y0 + h[1] * GS]; });
         armSleeves(f, r, hands); sleevesDone = true;
-        for (const sy of [-1, 1]) { const [x0, y0] = at(sy); ctx.save(); ctx.translate(x0, y0); ctx.scale(GS, GS); drawGun(held(f), w); ctx.restore(); }
+        for (const sy of [-1, 1]) { const [x0, y0] = at(sy); ctx.save(); ctx.translate(x0, y0); ctx.scale(GS, GS); drawGun(held(f), w); if (G.world.terrain === 'neon') neonGunGlow(held(f), w); ctx.restore(); }
     } else {
         // A real-looking gun (see drawGun), held by the grip with the other hand under the front
         const GS = 1.4, x0 = r * 0.3 + kick;
         hands = drawGun(held(f), w, true).map(([x, y]) => [x0 + x * GS, y * GS]);
         if (ONE_HAND[held(f)]) hands = hands.slice(0, 1);
         armSleeves(f, r, hands); sleevesDone = true;
-        ctx.save(); ctx.translate(x0, 0); ctx.scale(GS, GS); drawGun(held(f), w); ctx.restore();
+        ctx.save(); ctx.translate(x0, 0); ctx.scale(GS, GS); drawGun(held(f), w); if (G.world.terrain === 'neon') neonGunGlow(held(f), w); ctx.restore();
     }
 
     if (f.cook) {
@@ -16170,8 +16185,28 @@ function drawBullets(L, T, R, B) {
         if (!(sp > 0)) continue;  // (a round that isn't moving has no streak to draw)
         const tail = Math.min(b.heavy ? 70 : 34, sp * 0.03);
         const tx = b.x - (b.vx / sp) * tail, ty = b.y - (b.vy / sp) * tail;
-        // Neon tracers: a glowing streak in the gun's colour (by rarity) with a white-hot core
-        const W0 = WEAPONS[b.weapon], hyper = W0 && W0.hyper, col = NEON[W0 ? W0.rarity : 'common'] || NEON.common;
+        const W0 = WEAPONS[b.weapon], hyper = W0 && W0.hyper;
+        if (G.world.terrain !== 'neon') {
+            // An ordinary tracer: a short warm streak
+            if (hyper) {
+                ctx.strokeStyle = b.weapon === 'Railgun' ? '#e8ffff' : HYPER.neon;
+                ctx.lineWidth = b.weapon === 'Railgun' ? 6 : 4;
+                ctx.beginPath(); ctx.moveTo(b.x - (b.vx / sp) * tail * 1.6, b.y - (b.vy / sp) * tail * 1.6); ctx.lineTo(b.x, b.y); ctx.stroke();
+                continue;
+            }
+            if (lowDetail) ctx.strokeStyle = '#ffd98a';
+            else {
+                const grad = ctx.createLinearGradient(tx, ty, b.x, b.y);
+                grad.addColorStop(0, 'rgba(255,209,102,0)');
+                grad.addColorStop(1, b.owner.isPlayer ? 'rgba(255,247,200,1)' : 'rgba(255,190,110,1)');
+                ctx.strokeStyle = grad;
+            }
+            ctx.lineWidth = Math.max(b.heavy ? 4 : 3, 1.5 / G.zoom);
+            ctx.beginPath(); ctx.moveTo(tx, ty); ctx.lineTo(b.x, b.y); ctx.stroke();
+            continue;
+        }
+        // Neon map: a glowing streak in the gun's colour (by rarity) with a white-hot core
+        const col = NEON[W0 ? W0.rarity : 'common'] || NEON.common;
         const L2 = hyper ? 1.6 : 1, sx2 = b.x - (b.vx / sp) * tail * L2, sy2 = b.y - (b.vy / sp) * tail * L2, wd = Math.max(b.heavy || hyper ? 4 : 3, 1.5 / G.zoom);
         if (lowDetail) { ctx.strokeStyle = `rgb(${col})`; ctx.lineWidth = wd; ctx.beginPath(); ctx.moveTo(sx2, sy2); ctx.lineTo(b.x, b.y); ctx.stroke(); continue; }
         ctx.save();
