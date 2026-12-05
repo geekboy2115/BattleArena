@@ -4678,7 +4678,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], raiders: [], raidGrid: new Map(), mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], scrapes: [], raiders: [], raidGrid: new Map(), mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -12296,6 +12296,7 @@ const SPELLS = [
     { id: 'collider', name: 'Supercollider', icon: '💥', at: 0, mana: 320, cd: 120000, dmg: 6000000, ring: 2000000, col: '#ff7af0', rgb: '255,122,240' },
     { id: 'nuke', name: 'Nuclear Briefcase', icon: '💼', at: 0, mana: 400, cd: 150000, dmg: 8000000, R: 950, col: '#ffcc33', rgb: '255,204,51' },
     { id: 'raid', name: 'Raid', icon: '🪖', at: 0, mana: 350, cd: 150000, hp: 500000, n: 100, col: '#ff5d5d', rgb: '255,93,93' },
+    { id: 'shadow', name: 'Shadow Step', icon: '🗡️', at: 0, mana: 150, cd: 30000, dmg: 10000000, every: 500000000, tgt: true, col: '#3fd0ff', rgb: '63,208,255' },
     { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
     { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' }
 ];
@@ -13042,8 +13043,39 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             Sound.tone(880, 0.15, 'square', 0.08 * vol, 880);
             break;
         case 'raid': raidSpawn(f, S, pw); break;
+        case 'shadow': {
+            // Dash straight through the enemy, slicing them as you pass, and leave a long bright blue scrape in the floor.
+            // 10,000,000, doubled for every 500,000,000 damage they have already dealt (but never doubled against you)
+            const x0 = f.x, y0 = f.y, dir = Math.atan2(tgt.y - y0, tgt.x - x0);
+            let ex = tgt.x, ey = tgt.y;
+            for (let d = 180; d >= 0; d -= 15) {
+                const nx = clamp(tgt.x + Math.cos(dir) * d, 40, CONFIG.WORLD_SIZE - 40), ny = clamp(tgt.y + Math.sin(dir) * d, 40, CONFIG.WORLD_SIZE - 40);
+                if (!blockedAt(G.world.grid, nx, ny, f.r + 2)) { ex = nx; ey = ny; break; }
+            }
+            const ups = tgt === G.player ? 0 : Math.min(30, Math.floor(wizScore(tgt) / S.every)), mult = Math.pow(2, ups);
+            f.x = ex; f.y = ey; f.path = null; f.angle = dir;
+            const len = Math.hypot(ex - x0, ey - y0) + 160;
+            Z.scrapes.push({ x0: x0 - Math.cos(dir) * 60, y0: y0 - Math.sin(dir) * 60, x1: x0 + Math.cos(dir) * (len - 60), y1: y0 + Math.sin(dir) * (len - 60), born: G.time, until: G.time + 5000, seed: Math.random() * 1000 });
+            // three lightning-fast cuts as you go past
+            for (let k = 0; k < 3; k++) wizLater(k * 60, () => {
+                if (k === 0 && !tgt.dead && !tgt.gone) damage(tgt, dmg * mult, f, S.name);
+                if (inView(tgt.x, tgt.y, 120)) {
+                    const b = dir + (k - 1) * 0.9;
+                    Z.zaps.push({ pts: [[tgt.x - Math.cos(b) * 70, tgt.y - Math.sin(b) * 70], [tgt.x + Math.cos(b) * 70, tgt.y + Math.sin(b) * 70]], until: G.time + 220, col: '#bff0ff', wide: true });
+                    burst(tgt.x, tgt.y, 14, S.col, 380, 'glow');
+                }
+            });
+            if (mult > 1 && inView(tgt.x, tgt.y, 100)) addFloat(tgt.x, tgt.y - 70, `×${mult >= 1e6 ? fmtBig(mult) : mult} SHADOW STEP`, S.col);
+            if (inView(x0, y0, len)) {
+                Z.zaps.push({ pts: [[x0, y0], [ex, ey]], until: G.time + 180, col: S.col, wide: true });
+                for (let k = 0; k < 24; k++) { const q = k / 24; G.particles.push({ type: 'glow', x: x0 + (ex - x0) * q, y: y0 + (ey - y0) * q, vx: rand(-60, 60), vy: rand(-60, 60), life: 0.5, max: 0.5, size: rand(3, 6), color: '#9fe8ff' }); }
+            }
+            if (me || inView(f.x, f.y, 200)) G.shake = Math.max(G.shake || 0, 8);
+            Sound.tone(1800, 0.12, 'sawtooth', 0.07 * vol, 200);
+            break;
+        }
         case 'finale': {
-            const skip = new Set(['finale', 'wish', 'blink', 'phoenix', 'cuts', 'mines', 'cloner', 'nuke']);
+            const skip = new Set(['finale', 'wish', 'blink', 'phoenix', 'cuts', 'mines', 'cloner', 'nuke', 'shadow']);
             for (let j = 1; j < f.wiz.unlocked; j++) if (!skip.has(SPELLS[j].id)) castSpell(f, j, { free: true });
             if (me || inView(f.x, f.y, 300)) { G.flash = Math.max(G.flash, 0.4); G.flashColor = S.rgb; }
             break;
@@ -13074,6 +13106,7 @@ function updateBigSpells(dt) {
         if (due.length) { Z.later = Z.later.filter(e => G.time < e.at); for (const e of due) e.fn(); }
     }
     Z.marks = Z.marks.filter(m => G.time < m.until && !(m.t && m.t.dead));
+    if (Z.scrapes.length) Z.scrapes = Z.scrapes.filter(c => G.time < c.until);
     // antimatter leaks: land, crack open, then blow up (5,000,000 right next to it, 3,000,000 in the big blue blast)
     for (const l of Z.leaks) {
         if (l.stick) { if (!l.stick.dead && !l.stick.gone) { l.x = l.stick.x; l.y = l.stick.y; } else l.stick = null; }
@@ -13202,6 +13235,29 @@ function wizDetonate(x, y, R, owner) {
 function drawBigSpellsGround(now) {
     const Z = G.wiz;
     if (Z.raiders.length) drawRaid();
+    // Shadow Step scrapes: a long bright blue gash in the floor that seals itself up from both ends over 5 seconds
+    for (const c of Z.scrapes) {
+        const mx = (c.x0 + c.x1) / 2, my = (c.y0 + c.y1) / 2, half = Math.hypot(c.x1 - c.x0, c.y1 - c.y0) / 2;
+        if (!inView(mx, my, half + 40)) continue;
+        const t = clamp((G.time - c.born) / (c.until - c.born), 0, 1), open = 1 - t * t, dir = Math.atan2(c.y1 - c.y0, c.x1 - c.x0);
+        const ux = Math.cos(dir), uy = Math.sin(dir), nx = -uy, ny = ux, L = half * open, W = 9 * open + 2;
+        if (L < 2) continue;
+        // jagged edges, the same every frame
+        const pts = [], n = 14;
+        for (let k = 0; k <= n; k++) { const q = k / n * 2 - 1, j = Math.sin(c.seed + k * 2.3) * 0.5 + 0.5, w = W * (1 - q * q) * (0.6 + j * 0.6); pts.push([mx + ux * L * q, my + uy * L * q, w]); }
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(63,208,255,${0.25 * open})`; ctx.beginPath();
+        for (const [x, y, w] of pts) ctx.lineTo(x + nx * (w + 10), y + ny * (w + 10));
+        for (let k = pts.length - 1; k >= 0; k--) { const [x, y, w] = pts[k]; ctx.lineTo(x - nx * (w + 10), y - ny * (w + 10)); }
+        ctx.fill();
+        ctx.fillStyle = `rgba(80,220,255,${0.9 * open + 0.1})`; ctx.beginPath();
+        for (const [x, y, w] of pts) ctx.lineTo(x + nx * w, y + ny * w);
+        for (let k = pts.length - 1; k >= 0; k--) { const [x, y, w] = pts[k]; ctx.lineTo(x - nx * w, y - ny * w); }
+        ctx.fill();
+        ctx.strokeStyle = `rgba(235,250,255,${open})`; ctx.lineWidth = Math.max(1, W * 0.35);
+        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[n][0], pts[n][1]); ctx.stroke();
+        ctx.restore();
+    }
     for (const m of Z.marks) if (m.jav && inView(m.x, m.y, 80)) {
         const a = clamp((m.until - G.time) / 300, 0, 1);
         ctx.globalAlpha = a; ctx.strokeStyle = '#e4d4ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x, m.y - 60); ctx.stroke();
