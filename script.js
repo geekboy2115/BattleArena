@@ -556,6 +556,7 @@ function cycleThrowable(p) {
 }
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('wheel', e => {
+    if (G && G.wiz) { $('hotbar').scrollLeft += e.deltaY + e.deltaX; return; }  // (Wand Wars: the wheel scrolls the spell bar)
     if (!G || G.mode !== 'playing' || G.player.dead) return;
     const p = G.player;
     const n = p.inv.length;
@@ -589,7 +590,7 @@ function onKeyPress(code, caps = false, who = null) {
 function playerAction(p, code) {
     if (code.startsWith('Digit')) {
         const i = parseInt(code.slice(5), 10) - 1;
-        if (G.wiz) { if (i >= 0 && i < 9) castSpell(p, i + 1); }
+        if (G.wiz) { if (i === -1) selectSpell(p, 0); else if (i >= 0 && i < 9) selectSpell(p, i + 1); }
         else if (i >= 0 && i < 5) switchSlot(p, i);
     }
     if (code === 'Space' && p.isPlayer && G.strikeCam) { G.strikeCam = null; return; }
@@ -4642,7 +4643,7 @@ function createFighter(x, y, opts) {
 
 // Teammates never count as enemies; in free for all everyone else does.
 // Things with no owner (airstrikes, car explosions, fire) are a danger to everyone
-const foe = (a, b) => a !== b && (!a || !b || a.team === null || a.team !== b.team);
+const foe = (a, b) => a !== b && !(b && b.gone) && (!a || !b || a.team === null || a.team !== b.team);
 
 function findSpawn(avoid, minDist) {
     const W = CONFIG.WORLD_SIZE;
@@ -4674,7 +4675,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0 } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], pulls: [], lines: [], suns: [], mines: [], mineGrid: new Map(), theEnd: null } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -8375,7 +8376,7 @@ function closeGameMul(att, def) {
     return G.navy ? clamp(d / a, CLOSE.min, CLOSE.max) : clamp(Math.pow(d / a, 1.7), 0.12, 5);
 }
 function damage(t, amount, attacker, weapon) {
-    if (t.dead || (attacker && attacker !== t && !foe(attacker, t))) return;
+    if (t.dead || t.gone || (attacker && attacker !== t && !foe(attacker, t))) return;
     // Inside a vehicle you're protected: it takes the hits (bullets, blasts and crashes all hit the vehicle itself)
     // until it's destroyed, and only then does anything get through to you
     if (G.duel && t.duel) { duelHit(t, attacker, weapon); return; }
@@ -8389,6 +8390,7 @@ function damage(t, amount, attacker, weapon) {
     if (G.escape && !attacker && !t.soldier) dmg *= ESCAPE.ambient;
     if (G.time < (t.frozenUntil || 0)) dmg *= 1.5;  // frozen solid: hits shatter
     dmg *= edgeOf(t).takes;
+    if (G.wiz) { dmg = wizDamageMods(t, dmg, attacker, weapon); if (!(dmg > 0)) return; }
     if (t.ghost) dmg *= 0.45;  // (bullets half pass through)
     if (attacker && attacker.ghost && attacker !== t) dmg *= 1.8;  // (and its blasts hit hard)
     if (attacker !== t) dmg *= edgeOf(attacker).hits;
@@ -12254,12 +12256,50 @@ const SPELLS = [
     { id: 'storm', name: 'Missile Storm', icon: '🌠', at: 600000, mana: 60, cd: 15000, dmg: 2500, n: 60, col: '#a08bff', rgb: '160,140,255' },
     { id: 'hole', name: 'Black Hole', icon: '🌀', at: 850000, mana: 70, cd: 20000, dmg: 20000, pop: 150000, col: '#b26bff', rgb: '170,90,255' },
     { id: 'dragon', name: 'Dragon Spirit', icon: '🐉', at: 1200000, mana: 80, cd: 25000, dmg: 30000, col: '#5cffb0', rgb: '80,255,170' },
-    { id: 'star', name: 'Starfall', icon: '🌟', at: 1600000, mana: 100, cd: 45000, dmg: 25000, n: 100, col: '#ffe27a', rgb: '255,225,120' }
+    { id: 'star', name: 'Starfall', icon: '🌟', at: 1600000, mana: 100, cd: 45000, dmg: 25000, n: 100, col: '#ffe27a', rgb: '255,225,120' },
+    // ----- after Starfall: the big ones (tgt: needs someone to cast it on) -----
+    { id: 'cloner', name: 'Cloner Wall', icon: '🧱', at: 2000000, mana: 60, cd: 30000, dur: 10000, self: true, col: '#7dffe0', rgb: '125,255,224' },
+    { id: 'wish', name: 'Wish', icon: '🪄', at: 2200000, mana: 100, cd: 90000, col: '#ffe9a8', rgb: '255,233,168' },
+    { id: 'recycle', name: 'Recycle Bin', icon: '🗑️', at: 2400000, mana: 120, cd: 50000, dmg: 1200000, tgt: true, col: '#9fe870', rgb: '160,232,112' },
+    { id: 'sender', name: 'Return to Sender', icon: '📦', at: 2800000, mana: 130, cd: 55000, dmg: 800000, tgt: true, col: '#e0a060', rgb: '224,160,96' },
+    { id: 'trapdoor', name: 'Trapdoor', icon: '🚪', at: 3200000, mana: 130, cd: 55000, dmg: 1500000, tgt: true, col: '#c08a5a', rgb: '192,138,90' },
+    { id: 'tsunami', name: 'Tsunami Wall', icon: '🌊', at: 3700000, mana: 140, cd: 60000, dmg: 700000, col: '#4fb8ff', rgb: '80,184,255' },
+    { id: 'whoami', name: 'Who Are You?', icon: '❓', at: 4200000, mana: 180, cd: 75000, dur: 6000, tgt: true, col: '#ffd23d', rgb: '255,210,60' },
+    { id: 'cutpaste', name: 'Cut & Paste', icon: '✂️', at: 4800000, mana: 200, cd: 80000, dmg: 200000, tgt: true, col: '#ff9ad5', rgb: '255,154,213' },
+    { id: 'banish', name: 'Banish', icon: '🌑', at: 5400000, mana: 150, cd: 60000, dmg: 300000, dur: 5000, tgt: true, col: '#8a6bff', rgb: '138,107,255' },
+    { id: 'prison', name: 'Time Prison', icon: '⌛', at: 6000000, mana: 160, cd: 65000, dmg: 2000000, dur: 4000, tgt: true, col: '#ffcf7a', rgb: '255,207,122' },
+    { id: 'cuts', name: 'Thousand Cuts', icon: '⚔️', at: 6700000, mana: 160, cd: 65000, dmg: 150000, n: 20, col: '#ff5d73', rgb: '255,93,115' },
+    { id: 'disappear', name: 'Disappearing Act', icon: '🎩', at: 7400000, mana: 170, cd: 70000, dmg: 1000000, n: 3, tgt: true, col: '#d9b3ff', rgb: '217,179,255' },
+    { id: 'locked', name: 'Locked Out', icon: '🔒', at: 8200000, mana: 200, cd: 80000, dmg: 400000, dur: 5000, tgt: true, col: '#c0c8d8', rgb: '192,200,216' },
+    { id: 'mines', name: 'Minefield', icon: '💣', at: 9000000, mana: 150, cd: 60000, dmg: 500000, n: 800, col: '#ff6b3d', rgb: '255,107,61' },
+    { id: 'skycrack', name: 'Sky Crack', icon: '🌩️', at: 9900000, mana: 200, cd: 80000, dmg: 2000000, col: '#e8f4ff', rgb: '232,244,255' },
+    { id: 'range', name: 'Out of Range', icon: '📵', at: 10800000, mana: 220, cd: 90000, dmg: 1800000, col: '#ff8f5a', rgb: '255,143,90' },
+    { id: 'unsub', name: 'Unsubscribe', icon: '🔴', at: 11800000, mana: 220, cd: 90000, dmg: 2500000, tgt: true, col: '#ff3b3b', rgb: '255,59,59' },
+    { id: 'dnd', name: 'Do Not Disturb', icon: '🔕', at: 12800000, mana: 200, cd: 80000, dmg: 1000000, dur: 6000, self: true, col: '#b0b8ff', rgb: '176,184,255' },
+    { id: 'phoenix', name: 'Phoenix Dive', icon: '🐦‍🔥', at: 13900000, mana: 220, cd: 90000, dmg: 2500000, heal: 1000000, col: '#ff7a2b', rgb: '255,122,43' },
+    { id: 'sweep', name: 'Clean Sweep', icon: '🧹', at: 15000000, mana: 260, cd: 110000, dmg: 2000000, col: '#e6d28a', rgb: '230,210,138' },
+    { id: 'balloon', name: 'Float Away', icon: '🎈', at: 16200000, mana: 240, cd: 100000, dmg: 1500000, n: 5, tgt: true, col: '#ff6b9a', rgb: '255,107,154' },
+    { id: 'crush', name: 'Gravity Crush', icon: '🪐', at: 17500000, mana: 280, cd: 120000, dmg: 3500000, col: '#c38bff', rgb: '195,139,255' },
+    { id: 'statue', name: 'Frozen in Time', icon: '🧊', at: 18800000, mana: 280, cd: 120000, dur: 5000, tgt: true, col: '#aee9ff', rgb: '174,233,255' },
+    { id: 'denied', name: 'ACCESS DENIED', icon: '🚫', at: 20200000, mana: 300, cd: 120000, dur: 8000, tgt: true, col: '#ff2e4d', rgb: '255,46,77' },
+    { id: 'breach', name: 'Core Breach', icon: '🌋', at: 21700000, mana: 320, cd: 130000, dmg: 600000, n: 40, col: '#ff5a1f', rgb: '255,90,31' },
+    { id: 'pocket', name: 'Pocket Dimension', icon: '👝', at: 23200000, mana: 300, cd: 120000, dmg: 3000000, splash: 500000, tgt: true, col: '#7a5cff', rgb: '122,92,255' },
+    { id: 'lost', name: 'Lost & Found', icon: '📭', at: 24800000, mana: 320, cd: 130000, dur: 10000, tgt: true, col: '#f3e2b0', rgb: '243,226,176' },
+    { id: 'spot', name: 'Spotlight', icon: '🔦', at: 26500000, mana: 300, cd: 120000, dur: 6000, tgt: true, col: '#fff6b0', rgb: '255,246,176' },
+    { id: 'sun', name: 'Second Sun', icon: '☀️', at: 28300000, mana: 350, cd: 150000, dmg: 500000, dur: 6000, col: '#ffd84a', rgb: '255,216,74' },
+    { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
+    { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' },
+    { id: 'end', name: 'The End', icon: '🎬', at: 37000000, mana: 700, cd: 300000, dmg: 10000000, col: '#ffffff', rgb: '255,255,255' }
 ];
+// The spells after Starfall unlock further and further apart (2M up to 500M), because big spells deal damage faster and faster
+for (let k = 10; k < SPELLS.length; k++) SPELLS[k].at = Math.round(2e6 * Math.pow(250, (k - 10) / (SPELLS.length - 11)) / 1e5) * 1e5;
+const SPELL_IX = Object.fromEntries(SPELLS.map((S, i) => [S.id, i]));
+// More spells, more mana: the bar grows by 20 with every spell past Starfall (100 at the start, 740 with them all)
+const wizManaMax = f => WAND.mana + Math.max(0, ((f.wiz && f.wiz.unlocked) || 1) - 10) * 20;
 // The wand's tip glows brighter and changes colour as you unlock more: white, green, blue, purple, gold, then rainbow
 const WAND_TIPS = ['#ffffff', '#ffffff', '#7dffa0', '#7dffa0', '#6ec8ff', '#6ec8ff', '#c77dff', '#c77dff', '#ffd23d', null];
 const wandTip = f => WAND_TIPS[Math.max(0, ((f.wiz && f.wiz.unlocked) || 1) - 1)] || `hsl(${(G.time / 6) % 360},100%,65%)`;
-const ORB_KINDS = { heal: { col: '#ff4f6d', rgb: '255,80,110', name: 'Health Potion' }, mana: { col: '#4fa8ff', rgb: '80,170,255', name: 'Mana Potion' }, power: { col: '#ffc23d', rgb: '255,195,60', name: 'Power Potion' }, crystal: { col: '#d27dff', rgb: '210,125,255', name: 'Mana Crystal' } };
+const ORB_KINDS = { scroll: { col: '#f3e2b0', rgb: '243,226,176', name: 'Lost Spells' }, heal: { col: '#ff4f6d', rgb: '255,80,110', name: 'Health Potion' }, mana: { col: '#4fa8ff', rgb: '80,170,255', name: 'Mana Potion' }, power: { col: '#ffc23d', rgb: '255,195,60', name: 'Power Potion' }, crystal: { col: '#d27dff', rgb: '210,125,255', name: 'Mana Crystal' } };
 function fmtBig(n) {
     n = Math.max(0, n);
     if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '')}M`;
@@ -12279,7 +12319,7 @@ function setupWand() {
         f.inv = ['Wand']; f.slot = 0; f.ammo = { Wand: Infinity };
         for (const k in f.items) f.items[k] = 0;
         f.wizard = true; f._gear = null;
-        f.wiz = { xp: 0, unlocked: 1, mana: WAND.mana, cd: [], powerUntil: 0 };
+        f.wiz = { xp: 0, unlocked: 1, mana: WAND.mana, cd: [], powerUntil: 0, sel: 0 };
     }
     for (let i = 0; i < WAND.orbs; i++) spawnOrb();
 }
@@ -12306,7 +12346,7 @@ function unlockSpell(f) {
     W.cd[W.unlocked - 1] = 0;
     if (inView(f.x, f.y, 100)) { G.particles.push({ type: 'ring', x: f.x, y: f.y, vx: 0, vy: 0, life: 0.6, max: 0.6, size: 90, color: S.col }); burst(f.x, f.y, 20, S.col, 260, 'glow'); }
     if (f === G.player) {
-        showBanner(`NEW SPELL: ${S.icon} ${S.name.toUpperCase()}`, false, TOUCH.enabled ? 'Tap it on your spell bar to cast it' : `Press ${W.unlocked - 1} to cast it`);
+        showBanner(`NEW SPELL: ${S.icon} ${S.name.toUpperCase()}`, false, TOUCH.enabled ? 'Tap it on your spell bar to pick it' : W.unlocked - 1 <= 9 ? `Press ${W.unlocked - 1} or click it on your spell bar to pick it` : 'Scroll your spell bar and click it to pick it');
         Sound.tone(660, 0.18, 'sine', 0.12, 1320); Sound.tone(990, 0.3, 'triangle', 0.08, 1980);
         G.flash = Math.max(G.flash, 0.3); G.flashColor = S.rgb;
     }
@@ -12322,7 +12362,7 @@ function wizAim(f) {
 function wizFoeNear(f, x, y, R, skip) {
     let best = null, bd = R;
     G.fgrid.query(x, y, R, t => {
-        if (t.dead || t === f || !foe(f, t) || (skip && skip.has(t))) return;
+        if (t.dead || t.gone || t === f || !foe(f, t) || (skip && skip.has(t))) return;
         const d = Math.hypot(t.x - x, t.y - y);
         if (d < bd) { bd = d; best = t; }
     });
@@ -12333,32 +12373,61 @@ function wizBlast(x, y, R, dmg, owner, name) {
 }
 const wizPower = f => (G.time < f.wiz.powerUntil ? 2 : 1);
 
-// The trigger fires Magic Bolts; spells are cast with their keys / buttons (a bot picks a spell when it suits)
+// You pick a spell on the spell bar (or 0–9), then click to cast it. A bot picks a spell when it suits, else a Magic Bolt
 function wandAttack(f) {
-    if (!isHuman(f)) {
+    // a person casts whichever spell they've picked on the spell bar (Magic Bolt to start with)
+    if (isHuman(f)) { castSpell(f, f.wiz.sel || 0); return; }
+    {
         const W = f.wiz, t = f.target, d = t ? dist(f, t) : 9999;
         if (Math.random() < 0.05 * AIK().nades + 0.02) for (let i = W.unlocked - 1; i >= 1; i--) {
             const S = SPELLS[i];
             if (G.time < (W.cd[i] || 0) || W.mana < S.mana) continue;
-            if (i >= 6 && Math.random() < 0.7) continue;  // (bots save their biggest spells for now and then)
-            const ok = S.id === 'frost' ? d < 250 : S.id === 'blink' ? d > 650 || (f.hp < f.maxHp * 0.3 && Math.random() < 0.3) : S.id === 'chain' ? d < 700 : d < 900;
+            if (i >= 6 && Math.random() < (i >= 10 ? 0.85 : 0.7)) continue;  // (bots save their biggest spells for now and then)
+            const ok = S.id === 'frost' ? d < 250 : S.id === 'blink' ? d > 650 || (f.hp < f.maxHp * 0.3 && Math.random() < 0.3) : S.id === 'chain' ? d < 700
+                : S.id === 'dnd' ? f.hp < f.maxHp * 0.4 : S.id === 'range' ? d < 450 : S.id === 'phoenix' ? d < 800 : d < 900;
             if (ok && castSpell(f, i)) return;
         }
     }
     castSpell(f, 0);
 }
-function castSpell(f, i) {
+// (opt.free: cast by Grand Finale or a Wish, so no unlock, cooldown or mana needed; opt.pow: extra power)
+function selectSpell(f, i) {
     const W = f.wiz, S = SPELLS[i];
-    if (!W || !S || f.dead || G.frozen || stunned(f) || f.car) return false;
-    if (i >= W.unlocked) { if (f === G.player) { addFloat(f.x, f.y - 40, `${S.name} unlocks at ${fmtBig(S.at)} damage`, '#b8b0d0'); Sound.empty(); } return false; }
-    if (G.time < (W.cd[i] || 0)) return false;
-    if (W.mana < S.mana) { if (f === G.player) { addFloat(f.x, f.y - 40, 'Not enough mana', '#4fa8ff'); Sound.empty(); } return false; }
-    W.mana -= S.mana; W.cd[i] = G.time + S.cd;
+    if (!W || !S) return;
+    if (i >= W.unlocked) { if (f === G.player) { addFloat(f.x, f.y - 40, `${S.name} unlocks at ${fmtBig(S.at)} damage`, '#b8b0d0'); Sound.empty(); } return; }
+    W.sel = i;
+    if (f === G.player) {
+        addFloat(f.x, f.y - 46, `${S.icon} ${S.name}`, S.col); Sound.tone(720, 0.06, 'sine', 0.05, 980);
+        const bar = $('hotbar'), el = bar.children[i];
+        if (el) { const br = bar.getBoundingClientRect(), er = el.getBoundingClientRect(); if (er.left < br.left + 10) bar.scrollLeft -= br.left + 14 - er.left; else if (er.right > br.right - 10) bar.scrollLeft += er.right - br.right + 14; }
+    }
+}
+function castSpell(f, i, opt) {
+    const W = f.wiz, S = SPELLS[i], free = opt && opt.free;
+    if (!W || !S || f.dead || f.gone || G.frozen || stunned(f) || f.car) return false;
+    const say = (t, c) => { if (f === G.player && !free && G.time > (W.saidAt || 0)) { W.saidAt = G.time + 700; addFloat(f.x, f.y - 40, t, c); Sound.empty(); } };
+    if (!free) {
+        if (i >= W.unlocked) { say(`${S.name} unlocks at ${fmtBig(S.at)} damage`, '#b8b0d0'); return false; }
+        if (i > 0 && G.time < (f.silenceUntil || 0)) { say('You can\'t cast spells right now!', '#ffd23d'); return false; }
+        if (G.time < (W.cd[i] || 0)) return false;
+        if (W.mana < S.mana) { say('Not enough mana', '#4fa8ff'); return false; }
+    }
+    const aim = wizAim(f);
+    const tgt = S.tgt ? wizTarget(f, aim) : null;
+    if (S.tgt && !tgt) { say('Nobody there to cast it on', '#b8b0d0'); return false; }
+    if (!free) { W.mana -= S.mana; W.cd[i] = G.time + S.cd; }
     f.lastShot = G.time; f.lastLoud = G.time; f.recoil = 1;
     if (f.healing) cancelHeal(f);
     const Z = G.wiz, a = f.angle, ca = Math.cos(a), sa = Math.sin(a), tx = f.x + ca * (f.r + 26), ty = f.y + sa * (f.r + 26) - f.r * 0.3;
-    const pw = wizPower(f), dmg = S.dmg * pw, aim = wizAim(f), vol = Sound.volAt(f.x, f.y);
-    const shot = (o) => Z.shots.push(Object.assign({ x: tx, y: ty, owner: f, name: S.name, col: S.col, rgb: S.rgb, dmg, r: 7, life: 1, trail: [] }, o));
+    const pw = wizPower(f) * ((opt && opt.pow) || 1), dmg = (S.dmg || 0) * pw, vol = Sound.volAt(f.x, f.y);
+    // Inside a Cloner Wall every projectile comes out twice (the copy a little to the side)
+    const twin = G.time < (W.clonerUntil || 0);
+    const shot = (o) => {
+        const s = Object.assign({ x: tx, y: ty, owner: f, name: S.name, col: S.col, rgb: S.rgb, dmg, r: 7, life: 1, trail: [] }, o);
+        Z.shots.push(s);
+        if (twin) { const b = 0.14, c = Math.cos(b), n = Math.sin(b); Z.shots.push(Object.assign({}, s, { vx: s.vx * c - s.vy * n, vy: s.vx * n + s.vy * c, x: s.x - sa * 14, y: s.y + ca * 14, trail: [], twin: true })); }
+    };
+    if (i > 9 && f === G.player && !free) showBanner(`${S.icon} ${S.name.toUpperCase()}`, false, '');
     switch (S.id) {
         case 'bolt':
             shot({ k: 'bolt', vx: ca * 1300, vy: sa * 1300, life: 0.75 });
@@ -12435,7 +12504,7 @@ function castSpell(f, i) {
         case 'star': {
             // the sky goes dark and a hundred shooting stars come down around you, half of them on people
             const foes = []; G.fgrid.query(f.x, f.y, 1100, t => { if (!t.dead && t !== f && foe(f, t)) foes.push(t); });
-            for (let k = 0; k < S.n; k++) {
+            for (let k = 0; k < S.n * (twin ? 2 : 1); k++) {
                 let x, y;
                 if (foes.length && k % 2 === 0) { const t = pick(foes); x = t.x + rand(-90, 90); y = t.y + rand(-90, 90); }
                 else { const b = rand(0, TAU), rr = Math.sqrt(Math.random()) * 950; x = aim.x * 0.4 + f.x * 0.6 + Math.cos(b) * rr; y = aim.y * 0.4 + f.y * 0.6 + Math.sin(b) * rr; }
@@ -12446,6 +12515,7 @@ function castSpell(f, i) {
             Sound.tone(1600, 0.8, 'sine', 0.08 * vol, 200);
             break;
         }
+        default: castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw); break;
     }
     return true;
 }
@@ -12480,8 +12550,8 @@ function updateWand(dt) {
     // back to life 5 seconds after going down, with every spell still unlocked
     for (const f of Z.all) if (f.dead && G.time - f.diedAt >= WAND.respawn && !G.result) {
         const s = findSpawn(G.fighters.filter(o => !o.dead), 500);
-        Object.assign(f, { x: s.x, y: s.y, vx: 0, vy: 0, kx: 0, ky: 0, dead: false, hp: f.maxHp, healing: null, stunUntil: 0, frozenUntil: 0, protectUntil: G.time + WAND.protect, mode: 'wander', target: null, goal: null, path: null, nextThink: G.time, lastHurt: -9999 });
-        f.wiz.mana = WAND.mana;
+        Object.assign(f, { x: s.x, y: s.y, vx: 0, vy: 0, kx: 0, ky: 0, dead: false, hp: f.maxHp, healing: null, stunUntil: 0, frozenUntil: 0, gone: false, statue: null, silenceUntil: 0, deniedUntil: 0, vulnUntil: 0, spotUntil: 0, protectUntil: G.time + WAND.protect, mode: 'wander', target: null, goal: null, path: null, nextThink: G.time, lastHurt: -9999 });
+        f.wiz.mana = wizManaMax(f);
         G.fighters.push(f);
         if (inView(f.x, f.y, 100)) { G.particles.push({ type: 'ring', x: f.x, y: f.y, vx: 0, vy: 0, life: 0.6, max: 0.6, size: 80, color: '#d27dff' }); burst(f.x, f.y, 20, '#d27dff', 260, 'glow'); }
         if (f === G.player) { G.cam.x = f.x; G.cam.y = f.y; showBanner('BACK IN THE FIGHT', false, 'All your spells are still unlocked'); }
@@ -12489,7 +12559,8 @@ function updateWand(dt) {
     for (const f of G.fighters) {
         if (f.dead || !f.wiz) continue;
         const W = f.wiz;
-        W.mana = Math.min(WAND.mana, W.mana + WAND.manaRegen * dt);
+        const mx = wizManaMax(f);
+        W.mana = Math.min(mx, W.mana + WAND.manaRegen * mx / WAND.mana * dt);
         if (G.time - f.lastHurt > WAND.regenAfter) f.hp = Math.min(f.maxHp, f.hp + WAND.regen * dt);
         // portals (in matching colours) and bounce runes
         if (G.time > (f.portalAt || 0)) for (const q of G.world.portals || []) {
@@ -12511,19 +12582,20 @@ function updateWand(dt) {
         }
         // potions and the Mana Crystal
         for (const o of Z.orbs) {
-            if (o.gone || Math.hypot(f.x - o.x, f.y - o.y) > f.r + 22) continue;
+            if (o.gone || (o.kind === 'scroll' && o.for !== f) || Math.hypot(f.x - o.x, f.y - o.y) > f.r + 22) continue;
             o.gone = true;
             const K = ORB_KINDS[o.kind];
-            if (o.kind === 'heal') f.hp = Math.min(f.maxHp, f.hp + WAND.heal);
-            else if (o.kind === 'mana') W.mana = WAND.mana;
+            if (o.kind === 'scroll') { f.silenceUntil = 0; for (const q of Z.orbs) if (q.kind === 'scroll' && q.for === f) q.gone = true; }
+            else if (o.kind === 'heal') f.hp = Math.min(f.maxHp, f.hp + WAND.heal);
+            else if (o.kind === 'mana') W.mana = wizManaMax(f);
             else if (o.kind === 'power') W.powerUntil = G.time + WAND.power;
             else if (W.unlocked < SPELLS.length) unlockSpell(f); else W.xp += 250000;
             burst(o.x, o.y, 16, K.col, 220, 'glow');
-            if (f === G.player) { addFloat(f.x, f.y - 40, o.kind === 'heal' ? `+${fmtBig(WAND.heal)}` : o.kind === 'mana' ? 'MANA FULL' : o.kind === 'power' ? 'DOUBLE DAMAGE!' : 'MANA CRYSTAL!', K.col, true); Sound.pickup(); }
+            if (f === G.player) { addFloat(f.x, f.y - 40, o.kind === 'scroll' ? 'SPELLS FOUND!' : o.kind === 'heal' ? `+${fmtBig(WAND.heal)}` : o.kind === 'mana' ? 'MANA FULL' : o.kind === 'power' ? 'DOUBLE DAMAGE!' : 'MANA CRYSTAL!', K.col, true); Sound.pickup(); }
             if (o.kind === 'crystal' && G.mode === 'playing') addKillfeed({ name: 'the Mana Crystal' }, f, 'took');
         }
     }
-    Z.orbs = Z.orbs.filter(o => !o.gone);
+    Z.orbs = Z.orbs.filter(o => !o.gone && !(o.until && G.time > o.until));
     if (G.time >= Z.nextOrb) { Z.nextOrb = G.time + WAND.orbEvery; if (Z.orbs.length < WAND.orbs) spawnOrb(); }
     if (G.time >= Z.nextCrystal) {
         Z.nextCrystal = G.time + WAND.crystalEvery;
@@ -12535,7 +12607,9 @@ function updateWand(dt) {
         if (s.delay > 0) { s.delay -= dt * 1000; if (s.delay > 0) continue; if (s.k === 'missile' && !s.owner.dead) { s.x = s.owner.x; s.y = s.owner.y - s.owner.r * 0.3; } }
         s.life -= dt;
         if (s.k === 'missile') {
-            if (!s.target || s.target.dead || G.time > (s.retarget || 0)) { s.target = wizFoeNear(s.owner, s.aimAt && !s.target ? s.aimAt.x : s.x, s.aimAt && !s.target ? s.aimAt.y : s.y, 1100); s.retarget = G.time + 350; }
+            const lit = s.owner.wiz && s.owner.wiz.spot;
+            if (lit && G.time < (lit.spotUntil || 0) && !lit.dead && !lit.gone && Math.hypot(lit.x - s.x, lit.y - s.y) < 1400) s.target = lit;
+            else if (!s.target || s.target.dead || s.target.gone || G.time > (s.retarget || 0)) { s.target = wizFoeNear(s.owner, s.aimAt && !s.target ? s.aimAt.x : s.x, s.aimAt && !s.target ? s.aimAt.y : s.y, 1100); s.retarget = G.time + 350; }
             let sp = Math.hypot(s.vx, s.vy), ang = Math.atan2(s.vy, s.vx);
             if (s.target) ang += clamp(angleDiff(ang, Math.atan2(s.target.y - s.y, s.target.x - s.x)), -6 * dt, 6 * dt);
             sp = Math.min(980, sp + 900 * dt);
@@ -12544,8 +12618,13 @@ function updateWand(dt) {
         s.x += s.vx * dt; s.y += s.vy * dt;
         s.trail.push(s.x, s.y); if (s.trail.length > 16) s.trail.splice(0, 2);
         if (s.x < 0 || s.y < 0 || s.x > CONFIG.WORLD_SIZE || s.y > CONFIG.WORLD_SIZE || blockedAt(G.world.grid, s.x, s.y, 2)) { endShot(s); continue; }
+        if (s.k === 'pierce') {
+            G.fgrid.query(s.x, s.y, s.r + 30, t => { if (!t.dead && !t.gone && t !== s.owner && foe(s.owner, t) && !s.hits.has(t) && Math.hypot(t.x - s.x, t.y - s.y) < s.r + t.r) { s.hits.add(t); damage(t, s.dmg, s.owner, s.name); } });
+            if (s.life <= 0) endShot(s);
+            continue;
+        }
         let hit = null;
-        G.fgrid.query(s.x, s.y, s.r + 30, t => { if (!hit && !t.dead && t !== s.owner && foe(s.owner, t) && Math.hypot(t.x - s.x, t.y - s.y) < s.r + t.r) hit = t; });
+        G.fgrid.query(s.x, s.y, s.r + 30, t => { if (!hit && !t.dead && !t.gone && t !== s.owner && foe(s.owner, t) && Math.hypot(t.x - s.x, t.y - s.y) < s.r + t.r) hit = t; });
         if (hit) { if (s.k !== 'orb' && s.k !== 'fire') damage(hit, s.dmg, s.owner, s.name); endShot(s, hit); continue; }
         if (s.life <= 0) endShot(s);
     }
@@ -12595,10 +12674,12 @@ function updateWand(dt) {
     // shooting stars landing
     for (const s of Z.stars) if (G.time >= s.at) {
         s.done = true;
-        wizBlast(s.x, s.y, 110, s.dmg, s.owner, 'Starfall');
-        if (inView(s.x, s.y, 150)) { burst(s.x, s.y, 12, '#ffe27a', 260, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.3, max: 0.3, size: 110, color: '#fff2b0' }); G.shake = Math.max(G.shake, 4); }
+        wizBlast(s.x, s.y, s.R || 110, s.dmg, s.owner, s.name || 'Starfall');
+        if (s.kind === 'geyser') { if (inView(s.x, s.y, 150)) { burst(s.x, s.y, 18, s.col, 380, 'glow'); burst(s.x, s.y, 8, '#ffe27a', 240, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.35, max: 0.35, size: s.R, color: s.col }); G.shake = Math.max(G.shake, 4); } }
+        else if (inView(s.x, s.y, 150)) { burst(s.x, s.y, 12, '#ffe27a', 260, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.3, max: 0.3, size: 110, color: '#fff2b0' }); G.shake = Math.max(G.shake, 4); }
     }
     Z.stars = Z.stars.filter(s => !s.done);
+    updateBigSpells(dt);
     Z.zaps = Z.zaps.filter(z => G.time < z.until);
 }
 
@@ -12607,12 +12688,534 @@ function wandDeath(t, killer, weapon) {
     t.dead = true; t.hp = 0; t.diedAt = G.time; t.killedBy = killer; t.healing = null;
     if (killer && killer !== t) { killer.kills++; if (killer.wiz) wizXP(killer, 500000); }
     G.wiz.dragons = G.wiz.dragons.filter(g => g.owner !== t);
+    G.wiz.seqs = G.wiz.seqs.filter(q => q.owner !== t);
     if (inView(t.x, t.y, 100)) { burst(t.x, t.y, 30, t.color, 300, 'glow'); G.particles.push({ type: 'ring', x: t.x, y: t.y, vx: 0, vy: 0, life: 0.6, max: 0.6, size: 110, color: '#d27dff' }); }
     if (G.mode !== 'demo') addKillfeed(t, killer, weapon);
     if (t.isPlayer && G.mode === 'playing') {
         G.flash = 0.5; G.flashColor = '255,40,70'; Sound.death();
         showBanner('DEFEATED', true, `${killer && killer !== t ? `${killer.name} got you.` : ''} Back in ${WAND.respawn / 1000} seconds with all your spells.`);
     } else if (killer && killer.isPlayer) { addFloat(t.x, t.y - 40, 'DEFEATED!', '#ffd166', true); }
+}
+
+// ----- The spells after Starfall -----
+// The one you're aiming at (or, failing that, the nearest enemy)
+function wizTarget(f, aim) { return wizFoeNear(f, aim.x, aim.y, 450) || wizFoeNear(f, f.x, f.y, 900); }
+function wizFoesNear(f, x, y, R, n) {
+    const out = [];
+    G.fgrid.query(x, y, R, t => { if (!t.dead && !t.gone && t !== f && foe(f, t) && Math.hypot(t.x - x, t.y - y) < R) out.push(t); });
+    out.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+    return n ? out.slice(0, n) : out;
+}
+const wizLater = (ms, fn) => G.wiz.later.push({ at: G.time + ms, fn });
+const wizMark = o => G.wiz.marks.push(Object.assign({ born: G.time }, o));
+function wizBoom(x, y, col, R) {
+    if (!inView(x, y, R)) return;
+    G.particles.push({ type: 'ring', x, y, vx: 0, vy: 0, life: 0.5, max: 0.5, size: R, color: col });
+    burst(x, y, 30, col, 340, 'glow'); burst(x, y, 12, '#ffffff', 200, 'glow');
+    G.shake = Math.max(G.shake, Math.min(16, R / 20));
+    Sound.boom && Sound.boom(Sound.volAt(x, y) * 0.6);
+}
+// A spot on the floor near a point that isn't inside a wall (or the point itself)
+function wizFreeSpot(x, y) {
+    const W = CONFIG.WORLD_SIZE;
+    for (let k = 0; k < 12; k++) {
+        const nx = clamp(x + (k ? rand(-60, 60) * k : 0), 80, W - 80), ny = clamp(y + (k ? rand(-60, 60) * k : 0), 80, W - 80);
+        if (!blockedAt(G.world.grid, nx, ny, 24)) return { x: nx, y: ny };
+    }
+    return { x, y };
+}
+// Somebody is taken off the map (into a bin, a box, the Shadow Realm...): they can't be seen, hurt or do anything until they come back
+function wizVanish(t, ms, icon, col, back, text) {
+    t.gone = true; t.stunUntil = Math.max(t.stunUntil || 0, G.time + ms);
+    t.vx = t.vy = t.kx = t.ky = 0; t.path = null; t.target = null;
+    if (t.healing) cancelHeal(t);
+    wizMark({ x: t.x, y: t.y, icon, col, until: G.time + ms, text, spin: true });
+    if (inView(t.x, t.y, 100)) { burst(t.x, t.y, 26, col, 300, 'glow'); G.particles.push({ type: 'ring', x: t.x, y: t.y, vx: 0, vy: 0, life: 0.4, max: 0.4, size: 80, color: col }); }
+    wizLater(ms, () => {
+        t.gone = false;
+        if (t.dead) return;
+        if (inView(t.x, t.y, 100)) burst(t.x, t.y, 26, col, 300, 'glow');
+        back(t);
+        if (t === G.player) { G.cam.x = t.x; G.cam.y = t.y; }
+    });
+}
+function wizMine(m) {
+    const Z = G.wiz, k = `${(m.x / 200) | 0},${(m.y / 200) | 0}`;
+    Z.mines.push(m);
+    let c = Z.mineGrid.get(k); if (!c) Z.mineGrid.set(k, c = []); c.push(m);
+}
+// How a hit changes in Wand Wars: ACCESS DENIED bounces it back, the Cloner Wall halves it, Who Are You?/Spotlight make it bigger,
+// and a statue (Frozen in Time) keeps count of everything it takes
+function wizDamageMods(t, dmg, attacker, weapon) {
+    if (attacker && attacker !== t && G.time < (attacker.deniedUntil || 0) && weapon !== 'ACCESS DENIED') {
+        const by = attacker.deniedBy;
+        damage(attacker, dmg, by && by !== attacker && !by.dead ? by : null, 'ACCESS DENIED');
+        if (Math.random() < 0.25 && inView(t.x, t.y, 60)) addFloat(t.x, t.y - 50, 'DENIED', '#ff2e4d');
+        return 0;
+    }
+    if (attacker && attacker !== t && t.wiz && G.time < (t.wiz.clonerUntil || 0)) dmg *= 0.5;
+    if (G.time < (t.vulnUntil || 0)) dmg *= t.vulnMul || 1;
+    if (G.time < (t.spotUntil || 0)) dmg *= 1.5;
+    if (t.statue) t.statue.acc += dmg;
+    return dmg;
+}
+function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
+    const Z = G.wiz, me = f === G.player, W = CONFIG.WORLD_SIZE;
+    const told = (t, title, sub) => { if (t === G.player && G.mode === 'playing') showBanner(title, true, sub); };
+    const toward = (max) => { const d = Math.min(max, Math.hypot(aim.x - f.x, aim.y - f.y)), b = Math.atan2(aim.y - f.y, aim.x - f.x); return { x: clamp(f.x + Math.cos(b) * d, 60, W - 60), y: clamp(f.y + Math.sin(b) * d, 60, W - 60), b }; };
+    switch (S.id) {
+        case 'cloner':
+            f.wiz.clonerUntil = G.time + S.dur;
+            if (inView(f.x, f.y, 120)) { G.particles.push({ type: 'ring', x: f.x, y: f.y, vx: 0, vy: 0, life: 0.5, max: 0.5, size: 110, color: S.col }); burst(f.x, f.y, 24, S.col, 260, 'glow'); }
+            if (me) showBanner('🧱 CLONER WALL', false, 'Your spells fire twice, and enemy hits do half damage for 10 seconds');
+            Sound.tone(520, 0.4, 'triangle', 0.08 * vol, 1040);
+            break;
+        case 'recycle':
+            told(tgt, 'RECYCLE BIN', `${f.name} threw you in the trash!`);
+            wizVanish(tgt, 3000, '🗑️', S.col, t => { damage(t, dmg, f, S.name); wizBoom(t.x, t.y, S.col, 110); });
+            break;
+        case 'sender':
+            told(tgt, 'RETURN TO SENDER', 'You got wrapped up and mailed across the map!');
+            wizVanish(tgt, 1200, '📦', S.col, t => {
+                // the farthest of a few spots from whoever sent them
+                let best = null, bd = -1;
+                for (let k = 0; k < 16; k++) { const q = wizFreeSpot(rand(200, W - 200), rand(200, W - 200)), d = Math.hypot(q.x - f.x, q.y - f.y); if (d > bd) { bd = d; best = q; } }
+                t.x = best.x; t.y = best.y; t.path = null;
+                wizMark({ x: t.x, y: t.y, icon: '📦', col: S.col, until: G.time + 400 });
+                damage(t, dmg, f, S.name); wizBoom(t.x, t.y, S.col, 150);
+            });
+            break;
+        case 'trapdoor':
+            told(tgt, 'TRAPDOOR', 'You fell through the floor...');
+            wizVanish(tgt, 4000, '🚪', S.col, t => { damage(t, dmg, f, S.name); wizBoom(t.x, t.y, '#ffe27a', 170); if (inView(t.x, t.y, 100)) addFloat(t.x, t.y - 60, 'THUD!', '#ffe27a', true); });
+            break;
+        case 'tsunami': {
+            const b = Math.atan2(aim.y - f.y, aim.x - f.x);
+            Z.waves.push({ x: f.x, y: f.y, dir: b, d: 0, sp: 950, half: 650, max: 3200, owner: f, dmg, hit: new Set(), name: S.name });
+            Sound.tone(80, 1.2, 'sawtooth', 0.08 * vol, 160);
+            break;
+        }
+        case 'whoami':
+            tgt.silenceUntil = G.time + S.dur; tgt.vulnUntil = G.time + S.dur; tgt.vulnMul = 2;
+            wizMark({ t: tgt, icon: '❓', col: S.col, until: G.time + S.dur });
+            told(tgt, 'WHO ARE YOU?', 'You forgot all your spells, and you take double damage!');
+            break;
+        case 'cutpaste': {
+            const ox = tgt.x, oy = tgt.y, a = f.angle;
+            let spot = null;
+            for (const d of [100, 75, 55]) { const nx = f.x + Math.cos(a) * d, ny = f.y + Math.sin(a) * d; if (!blockedAt(G.world.grid, nx, ny, tgt.r)) { spot = { x: nx, y: ny }; break; } }
+            if (spot) { tgt.x = spot.x; tgt.y = spot.y; tgt.path = null; }
+            Z.zaps.push({ pts: [[ox, oy], [tgt.x, tgt.y]], until: G.time + 300, col: S.col, wide: true });
+            tgt.stunUntil = Math.max(tgt.stunUntil || 0, G.time + 3000);
+            wizMark({ t: tgt, icon: '✂️', col: S.col, until: G.time + 3000 });
+            damage(tgt, dmg, f, S.name);
+            if (tgt === G.player) { G.cam.x = tgt.x; G.cam.y = tgt.y; }
+            told(tgt, 'CUT & PASTE', `${f.name} pasted you right in front of them!`);
+            break;
+        }
+        case 'banish':
+            told(tgt, 'BANISHED', 'You are in the Shadow Realm...');
+            wizVanish(tgt, S.dur, '🌑', S.col, t => { damage(t, dmg * S.dur / 1000, f, S.name); wizBoom(t.x, t.y, S.col, 120); });
+            break;
+        case 'prison':
+            tgt.stunUntil = Math.max(tgt.stunUntil || 0, G.time + S.dur);
+            wizMark({ t: tgt, icon: '⌛', col: S.col, until: G.time + S.dur, cage: true });
+            told(tgt, 'TIME PRISON', 'When the sand runs out...');
+            wizLater(S.dur, () => { if (!tgt.dead && !tgt.gone) { damage(tgt, dmg, f, S.name); wizBoom(tgt.x, tgt.y, S.col, 130); } });
+            break;
+        case 'cuts':
+            Z.seqs.push({ owner: f, left: S.n, next: G.time, dmg, name: S.name });
+            break;
+        case 'disappear':
+            for (const t of wizFoesNear(f, tgt.x, tgt.y, 600, S.n)) {
+                told(t, 'POOF!', 'A magician made you disappear...');
+                wizVanish(t, 3000, '🎩', S.col, q => {
+                    damage(q, dmg, f, S.name);
+                    if (inView(q.x, q.y, 100)) for (const c of ['#ff4f6d', '#ffd23d', '#7dffa0', '#6ec8ff', '#ffffff']) burst(q.x, q.y, 8, c, 320, 'glow');
+                });
+            }
+            break;
+        case 'locked':
+            tgt.stunUntil = Math.max(tgt.stunUntil || 0, G.time + S.dur);
+            Z.dots.push({ t: tgt, owner: f, dps: dmg, until: G.time + S.dur, tick: 0, name: S.name });
+            wizMark({ t: tgt, icon: '🔒', col: S.col, until: G.time + S.dur, cage: true });
+            told(tgt, 'LOCKED OUT', 'You\'re stuck in a cage!');
+            break;
+        case 'mines': {
+            const n = S.n * (twin ? 2 : 1);
+            for (let k = 0; k < n; k++) for (let tries = 0; tries < 6; tries++) {
+                const x = rand(120, W - 120), y = rand(120, W - 120);
+                if (blockedAt(G.world.grid, x, y, 18)) continue;
+                wizMine({ x, y, owner: f, dmg, armAt: G.time + 1500 + rand(0, 800), until: G.time + 90000, seed: Math.random() * TAU });
+                break;
+            }
+            if (G.mode === 'playing' && !me) addKillfeed({ name: `${f.name}'s Minefield` }, { name: `${n} mines` }, 'scattered');
+            Sound.tone(300, 0.6, 'square', 0.06 * vol, 120);
+            break;
+        }
+        case 'skycrack': {
+            const b = Math.atan2(aim.y - f.y, aim.x - f.x), L = 1700;
+            Z.lines.push({ x0: f.x, y0: f.y, x1: f.x + Math.cos(b) * L, y1: f.y + Math.sin(b) * L, at: G.time + 700, born: G.time, owner: f, dmg, col: S.col, name: S.name, w: 80 });
+            Sound.tone(2000, 0.6, 'sine', 0.05 * vol, 600);
+            break;
+        }
+        case 'range':
+            for (const t of wizFoesNear(f, f.x, f.y, 520)) { const d = Math.max(1, Math.hypot(t.x - f.x, t.y - f.y)); t.kx += (t.x - f.x) / d * 5200; t.ky += (t.y - f.y) / d * 5200; damage(t, dmg, f, S.name); }
+            wizBoom(f.x, f.y, S.col, 520);
+            break;
+        case 'unsub':
+            wizMark({ t: tgt, icon: '🔴', col: S.col, until: G.time + 700, text: 'UNSUBSCRIBE' });
+            wizLater(700, () => {
+                if (tgt.dead || tgt.gone) return;
+                const d = Math.max(1, Math.hypot(tgt.x - f.x, tgt.y - f.y));
+                tgt.kx += (tgt.x - f.x) / d * 4500; tgt.ky += (tgt.y - f.y) / d * 4500;
+                damage(tgt, dmg, f, S.name); wizBoom(tgt.x, tgt.y, S.col, 120);
+                if (inView(tgt.x, tgt.y, 60)) addFloat(tgt.x, tgt.y - 60, 'UNSUBSCRIBED', '#ff3b3b', true);
+            });
+            break;
+        case 'dnd':
+            if (me) showBanner('🔕 DO NOT DISTURB', false, 'Nobody can see you or hurt you for 6 seconds');
+            wizVanish(f, S.dur, '🔕', S.col, t => { wizBlast(t.x, t.y, 350, dmg, t, S.name); wizBoom(t.x, t.y, S.col, 350); });
+            break;
+        case 'phoenix': {
+            const q = toward(900), from = { x: f.x, y: f.y };
+            for (let k = 0; k <= 10; k++) { const nx = lerp(q.x, f.x, k / 10), ny = lerp(q.y, f.y, k / 10); if (!blockedAt(G.world.grid, nx, ny, f.r + 2)) { f.x = nx; f.y = ny; break; } }
+            f.path = null;
+            Z.zaps.push({ pts: [[from.x, from.y], [f.x, f.y]], until: G.time + 400, col: S.col, wide: true });
+            wizBlast(f.x, f.y, 350, dmg, f, S.name); wizBoom(f.x, f.y, S.col, 350);
+            f.hp = Math.min(f.maxHp, f.hp + S.heal);
+            Z.burns.push({ x: f.x, y: f.y, R: 260, until: G.time + 3000, owner: f, tick: 0, dmg: 50000 * pw });
+            if (me) addFloat(f.x, f.y - 50, `+${fmtBig(S.heal)}`, '#7dffa0', true);
+            break;
+        }
+        case 'sweep': {
+            const q = toward(700);
+            Z.pulls.push({ x: q.x, y: q.y, until: G.time + 1000, R: 1000, owner: f });
+            wizMark({ x: q.x, y: q.y, icon: '🧹', col: S.col, until: G.time + 1000, warn: 320 });
+            wizLater(1000, () => { wizBlast(q.x, q.y, 320, dmg, f, S.name); wizBoom(q.x, q.y, S.col, 320); });
+            break;
+        }
+        case 'balloon':
+            for (const t of wizFoesNear(f, tgt.x, tgt.y, 700, S.n)) {
+                t.stunUntil = Math.max(t.stunUntil || 0, G.time + 3000);
+                wizMark({ t, icon: '🎈', col: S.col, until: G.time + 3000, lift: true });
+                told(t, 'FLOAT AWAY', 'You\'re tied to a balloon!');
+                wizLater(3000, () => { if (!t.dead && !t.gone) { damage(t, dmg, f, S.name); wizBoom(t.x, t.y, S.col, 90); if (inView(t.x, t.y, 60)) addFloat(t.x, t.y - 60, 'POP!', '#ff6b9a', true); } });
+            }
+            break;
+        case 'crush': {
+            const q = toward(800);
+            wizMark({ x: q.x, y: q.y, icon: '🪐', col: S.col, until: G.time + 900, warn: 300 });
+            wizLater(900, () => { wizBlast(q.x, q.y, 300, dmg, f, S.name); wizBoom(q.x, q.y, S.col, 300); });
+            break;
+        }
+        case 'statue':
+            tgt.stunUntil = Math.max(tgt.stunUntil || 0, G.time + S.dur); tgt.frozenUntil = G.time + S.dur; tgt.statue = { acc: 0 };
+            wizMark({ t: tgt, icon: '🧊', col: S.col, until: G.time + S.dur });
+            told(tgt, 'FROZEN IN TIME', 'Every hit you take now comes back three times over!');
+            wizLater(S.dur, () => {
+                const st = tgt.statue; tgt.statue = null;
+                if (st && !tgt.dead && st.acc > 0) { damage(tgt, st.acc * 2, f, S.name); wizBoom(tgt.x, tgt.y, S.col, 140); }
+            });
+            break;
+        case 'denied':
+            tgt.deniedUntil = G.time + S.dur; tgt.deniedBy = f;
+            wizMark({ t: tgt, icon: '🚫', col: S.col, until: G.time + S.dur, text: 'ACCESS DENIED' });
+            told(tgt, 'ACCESS DENIED', 'Every hit you land bounces back on you for 8 seconds!');
+            break;
+        case 'breach': {
+            const n = S.n * (twin ? 2 : 1);
+            for (let k = 0; k < n; k++) {
+                const b = k * (twin ? 0.28 : 0.55) + rand(-0.1, 0.1), rr = 90 + k * (twin ? 11 : 22);
+                Z.stars.push({ x: f.x + Math.cos(b) * rr, y: f.y + Math.sin(b) * rr, at: G.time + 300 + k * (twin ? 30 : 60), owner: f, dmg, R: 120, name: S.name, kind: 'geyser', col: S.col });
+            }
+            Sound.tone(60, 1.2, 'sawtooth', 0.1 * vol, 30);
+            break;
+        }
+        case 'pocket':
+            told(tgt, 'POCKET DIMENSION', `You're stuck inside ${f.name}'s wand!`);
+            wizVanish(tgt, 4000, '👝', S.col, t => {
+                if (f.dead) { damage(t, dmg, f, S.name); return; }
+                const a = f.angle, nx = f.x + Math.cos(a) * (f.r + t.r + 12), ny = f.y + Math.sin(a) * (f.r + t.r + 12);
+                if (!blockedAt(G.world.grid, nx, ny, t.r)) { t.x = nx; t.y = ny; }
+                t.kx = Math.cos(a) * 4200; t.ky = Math.sin(a) * 4200; t.path = null;
+                damage(t, dmg, f, S.name);
+                Z.shots.push({ k: 'pierce', x: t.x, y: t.y, vx: Math.cos(a) * 1300, vy: Math.sin(a) * 1300, life: 0.9, r: 34, owner: f, name: S.name, col: S.col, rgb: S.rgb, dmg: S.splash * pw, trail: [], hits: new Set([t]) });
+            });
+            break;
+        case 'lost':
+            tgt.silenceUntil = G.time + S.dur;
+            for (let k = 0; k < 3; k++) { const b = rand(0, TAU), q = wizFreeSpot(tgt.x + Math.cos(b) * rand(450, 1000), tgt.y + Math.sin(b) * rand(450, 1000)); Z.orbs.push({ x: q.x, y: q.y, kind: 'scroll', for: tgt, born: G.time, bob: rand(0, TAU), until: G.time + S.dur }); }
+            wizMark({ t: tgt, icon: '📭', col: S.col, until: G.time + S.dur });
+            told(tgt, 'LOST & FOUND', 'Your spells got scattered! Grab one of your 3 glowing scrolls to get them back.');
+            break;
+        case 'spot':
+            tgt.spotUntil = G.time + S.dur; f.wiz.spot = tgt;
+            wizMark({ t: tgt, icon: '🎯', col: S.col, until: G.time + S.dur, text: 'TARGET', spot: true });
+            told(tgt, 'SPOTLIGHT', 'Everyone can see you, and you take 50% more damage!');
+            break;
+        case 'sun': {
+            const q = toward(700);
+            Z.suns.push({ x: q.x, y: q.y, born: G.time, until: G.time + S.dur, dur: S.dur, owner: f, dmg, tick: 0, R: 200 });
+            break;
+        }
+        case 'finale': {
+            const skip = new Set(['finale', 'wish', 'end', 'dnd', 'blink', 'phoenix', 'cuts', 'mines', 'cloner']);
+            for (let j = 1; j < f.wiz.unlocked; j++) if (!skip.has(SPELLS[j].id)) castSpell(f, j, { free: true });
+            if (me || inView(f.x, f.y, 300)) { G.flash = Math.max(G.flash, 0.4); G.flashColor = S.rgb; }
+            break;
+        }
+        case 'e500': {
+            const list = wizFoesNear(f, f.x, f.y, 1300);
+            for (const t of list) {
+                told(t, 'ERROR 500', 'Internal Server Error. You have been removed from the map...');
+                wizVanish(t, S.dur, '⚠️', S.col, q => { damage(q, dmg, f, S.name); wizBoom(q.x, q.y, S.col, 110); }, 'ERROR 500');
+            }
+            if (me || list.includes(G.player) || inView(f.x, f.y, 200)) Z.glitch = G.time + 700;
+            break;
+        }
+        case 'wish': {
+            const pool = SPELLS.map((q, j) => j).filter(j => j > 0 && !['wish', 'end', 'finale'].includes(SPELLS[j].id));
+            for (let k = 0; k < 10; k++) {
+                const j = pick(pool);
+                if (castSpell(f, j, { free: true, pow: 3 })) { if (me) showBanner(`🪄 WISH: ${SPELLS[j].icon} ${SPELLS[j].name.toUpperCase()}`, false, 'At triple power!'); break; }
+            }
+            break;
+        }
+        case 'end':
+            Z.theEnd = { at: G.time + 3000, born: G.time, owner: f, dmg };
+            if (G.mode === 'playing') showBanner('THE END', !me, me ? 'The credits are about to roll...' : `${f.name} cast The End! Quick: Do Not Disturb or a Cloner Wall!`);
+            Sound.tone(110, 2.5, 'sine', 0.12, 55);
+            break;
+    }
+}
+function updateBigSpells(dt) {
+    const Z = G.wiz;
+    if (Z.later.length) {
+        const due = Z.later.filter(e => G.time >= e.at);
+        if (due.length) { Z.later = Z.later.filter(e => G.time < e.at); for (const e of due) e.fn(); }
+    }
+    Z.marks = Z.marks.filter(m => G.time < m.until && !(m.t && m.t.dead));
+    // tsunami walls: hit everyone once as they pass and carry them along
+    for (const w of Z.waves) {
+        w.d += w.sp * dt;
+        const c = Math.cos(w.dir), s = Math.sin(w.dir), cx = w.x + c * w.d, cy = w.y + s * w.d;
+        G.fgrid.query(cx, cy, w.half + 80, t => {
+            if (t.dead || t.gone || t === w.owner || !foe(w.owner, t) || w.hit.has(t)) return;
+            const dx = t.x - w.x, dy = t.y - w.y, along = dx * c + dy * s, perp = -dx * s + dy * c;
+            if (Math.abs(along - w.d) < 80 && Math.abs(perp) < w.half) { w.hit.add(t); damage(t, w.dmg, w.owner, w.name); t.kx += c * 3200; t.ky += s * 3200; }
+        });
+        if (inView(cx, cy, w.half) && Math.random() < 0.6) for (let k = 0; k < 3; k++) { const p = rand(-w.half, w.half); G.particles.push({ type: 'glow', x: cx - s * p, y: cy + c * p, vx: c * 600 + rand(-60, 60), vy: s * 600 + rand(-60, 60), life: 0.4, max: 0.4, size: rand(3, 6), color: pick(['#ffffff', '#bfe6ff', '#4fb8ff']) }); }
+        if (w.d > w.max) w.done = true;
+    }
+    Z.waves = Z.waves.filter(w => !w.done);
+    // Thousand Cuts: flash from one enemy to the next, a slash on each
+    for (const q of Z.seqs) {
+        const o = q.owner;
+        if (o.dead || o.gone || q.left <= 0) { q.done = true; continue; }
+        if (G.time < q.next) continue;
+        q.next = G.time + 100;
+        const list = wizFoesNear(o, o.x, o.y, 750);
+        if (!list.length) { q.done = true; continue; }
+        const t = pick(list.slice(0, 6)), b = rand(0, TAU);
+        let nx = t.x + Math.cos(b) * (t.r + o.r + 8), ny = t.y + Math.sin(b) * (t.r + o.r + 8);
+        if (blockedAt(G.world.grid, nx, ny, o.r)) { nx = o.x; ny = o.y; }
+        Z.zaps.push({ pts: [[o.x, o.y], [nx, ny]], until: G.time + 160, col: '#ff5d73', wide: true });
+        o.x = nx; o.y = ny; o.path = null; o.angle = Math.atan2(t.y - ny, t.x - nx);
+        damage(t, q.dmg, o, q.name); q.left--;
+        if (inView(t.x, t.y, 60)) burst(t.x, t.y, 10, '#ff5d73', 260, 'glow');
+        if (o === G.player || t === G.player) Sound.tone(1800, 0.06, 'sawtooth', 0.05, 900);
+    }
+    Z.seqs = Z.seqs.filter(q => !q.done);
+    // cages and the like: damage over time
+    for (const d of Z.dots) {
+        if (d.t.dead || G.time > d.until) { d.done = true; continue; }
+        d.tick -= dt;
+        if (d.tick <= 0) { d.tick = 0.25; damage(d.t, d.dps * 0.25, d.owner, d.name); }
+    }
+    Z.dots = Z.dots.filter(d => !d.done);
+    // Clean Sweep: drag everyone into one pile
+    for (const h of Z.pulls) {
+        if (G.time > h.until) { h.done = true; continue; }
+        G.fgrid.query(h.x, h.y, h.R, t => {
+            if (t.dead || t.gone || t === h.owner || !foe(h.owner, t)) return;
+            const d = Math.hypot(t.x - h.x, t.y - h.y);
+            if (d < 30 || d > h.R) return;
+            const k = Math.min(d * 9, 7000) * dt;
+            t.kx -= (t.x - h.x) / d * k; t.ky -= (t.y - h.y) / d * k;
+        });
+    }
+    Z.pulls = Z.pulls.filter(h => !h.done);
+    // Sky Crack lands: everyone along the line
+    for (const l of Z.lines) {
+        if (G.time < l.at) continue;
+        l.done = true;
+        const dx = l.x1 - l.x0, dy = l.y1 - l.y0, L2 = dx * dx + dy * dy, hit = new Set(), L = Math.sqrt(L2);
+        for (let s = 0; s <= L; s += 150) G.fgrid.query(l.x0 + dx * s / L, l.y0 + dy * s / L, l.w + 160, t => {
+            if (hit.has(t) || t.dead || t.gone || t === l.owner || !foe(l.owner, t)) return;
+            const u = clamp(((t.x - l.x0) * dx + (t.y - l.y0) * dy) / L2, 0, 1);
+            if (Math.hypot(t.x - (l.x0 + dx * u), t.y - (l.y0 + dy * u)) < l.w + t.r) hit.add(t);
+        });
+        for (const t of hit) damage(t, l.dmg, l.owner, l.name);
+        Z.zaps.push({ pts: [[l.x0, l.y0], [l.x1, l.y1]], until: G.time + 450, col: l.col, wide: true });
+        Z.zaps.push({ pts: [[l.x0, l.y0], [l.x1, l.y1]], until: G.time + 450, col: '#9fd0ff' });
+        if (inView((l.x0 + l.x1) / 2, (l.y0 + l.y1) / 2, 900)) { G.shake = Math.max(G.shake, 12); G.flash = Math.max(G.flash, 0.25); G.flashColor = '232,244,255'; }
+        Sound.boom && Sound.boom(Sound.volAt(l.x0, l.y0) * 0.8);
+    }
+    Z.lines = Z.lines.filter(l => !l.done);
+    // Second Sun: grows and burns everyone in its light
+    for (const u of Z.suns) {
+        if (G.time > u.until) { u.done = true; wizBoom(u.x, u.y, '#ffd84a', u.R); continue; }
+        u.R = 200 + 500 * clamp((G.time - u.born) / u.dur, 0, 1);
+        u.tick -= dt;
+        if (u.tick <= 0) { u.tick = 0.25; wizBlast(u.x, u.y, u.R, u.dmg * 0.25, u.owner, 'Second Sun'); }
+    }
+    Z.suns = Z.suns.filter(u => !u.done);
+    // mines: go off when an enemy of whoever laid them steps on one
+    if (Z.mines.length) {
+        for (const f of G.fighters) {
+            if (f.dead || f.gone) continue;
+            const cx = (f.x / 200) | 0, cy = (f.y / 200) | 0;
+            for (let gx = cx - 1; gx <= cx + 1; gx++) for (let gy = cy - 1; gy <= cy + 1; gy++) {
+                const cell = Z.mineGrid.get(`${gx},${gy}`);
+                if (cell) for (const m of cell) {
+                    if (m.done || m.owner === f || G.time < m.armAt || !foe(m.owner, f) || Math.hypot(f.x - m.x, f.y - m.y) > f.r + 24) continue;
+                    m.done = true;
+                    wizBlast(m.x, m.y, 130, m.dmg, m.owner, 'Minefield'); wizBoom(m.x, m.y, '#ff6b3d', 130);
+                }
+            }
+        }
+        if (G.time > (Z.mineSweep || 0)) {
+            Z.mineSweep = G.time + 1000;
+            Z.mines = Z.mines.filter(m => !m.done && G.time < m.until);
+            const old = Z.mines; Z.mines = []; Z.mineGrid = new Map(); for (const m of old) wizMine(m);
+        }
+    }
+    // The End: when the countdown runs out, every enemy on the map takes a full health bar
+    if (Z.theEnd && G.time >= Z.theEnd.at) {
+        const e = Z.theEnd; Z.theEnd = null; Z.endFlash = G.time + 1200;
+        if (!e.owner.dead) for (const t of G.fighters.slice()) if (!t.dead && !t.gone && t !== e.owner && foe(e.owner, t)) damage(t, e.dmg, e.owner, 'The End');
+        G.shake = Math.max(G.shake, 20);
+        Sound.boom && Sound.boom(1);
+    }
+}
+// Big-spell things on the floor: mines, Sky Crack warnings, the sun's glow
+function drawBigSpellsGround(now) {
+    const Z = G.wiz;
+    for (const m of Z.mines) {
+        if (m.done || !inView(m.x, m.y, 20)) continue;
+        const armed = G.time >= m.armAt, blink = armed && Math.sin(now * 6 + m.seed) > 0.3;
+        ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(m.x + 2, m.y + 3, 11, 5, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#2a2230'; ctx.beginPath(); ctx.arc(m.x, m.y, 9, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#5a4a66'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = blink ? '#ff3b2b' : '#6a2020'; ctx.beginPath(); ctx.arc(m.x, m.y, 3.2, 0, TAU); ctx.fill();
+        if (blink) { ctx.fillStyle = 'rgba(255,60,40,0.25)'; ctx.beginPath(); ctx.arc(m.x, m.y, 10, 0, TAU); ctx.fill(); }
+    }
+    for (const l of Z.lines) {
+        const k = clamp((G.time - l.born) / (l.at - l.born), 0, 1);
+        ctx.strokeStyle = `rgba(232,244,255,${0.2 + 0.5 * k * (0.6 + 0.4 * Math.sin(now * 40))})`; ctx.lineWidth = 2 + k * l.w * 0.6; ctx.setLineDash([24, 14]);
+        ctx.beginPath(); ctx.moveTo(l.x0, l.y0); ctx.lineTo(l.x1, l.y1); ctx.stroke(); ctx.setLineDash([]);
+    }
+    for (const m of Z.marks) if (m.warn) {
+        const k = clamp((G.time - m.born) / (m.until - m.born), 0, 1);
+        ctx.strokeStyle = m.col; ctx.globalAlpha = 0.4 + 0.5 * k; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(m.x, m.y, m.warn, 0, TAU); ctx.stroke();
+        ctx.globalAlpha = 0.15 + 0.2 * k; ctx.fillStyle = m.col; ctx.beginPath(); ctx.arc(m.x, m.y, m.warn * k, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+}
+// Big-spell things in the air: waves, suns, the Cloner Wall and the icons over people's heads
+function drawBigSpellsAir(now) {
+    const Z = G.wiz;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (const w of Z.waves) {
+        const c = Math.cos(w.dir), s = Math.sin(w.dir), cx = w.x + c * w.d, cy = w.y + s * w.d;
+        if (!inView(cx, cy, w.half)) continue;
+        for (const [back, wd, col] of [[60, 90, 'rgba(40,120,255,0.25)'], [20, 40, 'rgba(80,184,255,0.55)'], [0, 10, 'rgba(230,248,255,0.9)']]) {
+            ctx.strokeStyle = col; ctx.lineWidth = wd;
+            ctx.beginPath();
+            for (let k = -10; k <= 10; k++) { const p = k / 10 * w.half, bow = (1 - (k / 10) ** 2) * 60 + Math.sin(now * 8 + k) * 8, x = cx - s * p - c * (back - bow), y = cy + c * p - s * (back - bow); k === -10 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); }
+            ctx.stroke();
+        }
+    }
+    for (const u of Z.suns) {
+        if (!inView(u.x, u.y, u.R)) continue;
+        const g = ctx.createRadialGradient(u.x, u.y, 0, u.x, u.y, u.R);
+        g.addColorStop(0, 'rgba(255,255,220,0.9)'); g.addColorStop(0.15, 'rgba(255,220,90,0.7)'); g.addColorStop(0.5, 'rgba(255,150,30,0.25)'); g.addColorStop(1, 'rgba(255,100,0,0)');
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(u.x, u.y, u.R, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,230,120,0.5)'; ctx.lineWidth = 4;
+        for (let k = 0; k < 12; k++) { const b = k / 12 * TAU + now * 0.6; ctx.beginPath(); ctx.moveTo(u.x + Math.cos(b) * 70, u.y + Math.sin(b) * 70); ctx.lineTo(u.x + Math.cos(b) * (110 + Math.sin(now * 5 + k) * 20), u.y + Math.sin(b) * (110 + Math.sin(now * 5 + k) * 20)); ctx.stroke(); }
+    }
+    // Cloner Walls: a glowing square round whoever's inside
+    for (const f of G.fighters) {
+        if (f.dead || f.gone || !f.wiz || !(G.time < (f.wiz.clonerUntil || 0)) || !inView(f.x, f.y, 120)) continue;
+        const left = (f.wiz.clonerUntil - G.time) / 1000, a = left < 2 ? 0.5 + 0.5 * Math.sin(now * 20) : 1, h = 62 + Math.sin(now * 4) * 3;
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = 'rgba(125,255,224,0.25)'; ctx.lineWidth = 12; ctx.strokeRect(f.x - h, f.y - h, h * 2, h * 2);
+        ctx.strokeStyle = '#7dffe0'; ctx.lineWidth = 3; ctx.strokeRect(f.x - h, f.y - h, h * 2, h * 2);
+        ctx.fillStyle = 'rgba(125,255,224,0.07)'; ctx.fillRect(f.x - h, f.y - h, h * 2, h * 2);
+        ctx.fillStyle = '#ffffff';
+        for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { ctx.beginPath(); ctx.arc(f.x + sx * h, f.y + sy * h, 4, 0, TAU); ctx.fill(); }
+        // a dot running round the edge
+        const t = (now * 0.8) % 1, side = (t * 4) | 0, u = t * 4 - side, P = [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]];
+        ctx.beginPath(); ctx.arc(f.x + lerp(P[side][0], P[side + 1][0], u) * h, f.y + lerp(P[side][1], P[side + 1][1], u) * h, 5, 0, TAU); ctx.fill();
+        ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+    // the icons over people's heads (and where vanished people were)
+    ctx.save();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const m of Z.marks) {
+        if (m.warn && !m.t) { if (!inView(m.x, m.y, 100)) continue; ctx.font = '34px serif'; ctx.globalAlpha = 0.9; ctx.fillText(m.icon, m.x, m.y - 10 + Math.sin(now * 6) * 4); ctx.globalAlpha = 1; continue; }
+        const onT = m.t && !m.t.gone, x = onT ? m.t.x : m.x, y = onT ? m.t.y - m.t.r * 2.9 - (m.lift ? 10 + Math.sin(now * 3) * 4 : 0) : m.y - 6;
+        if (!inView(x, y, 140)) continue;
+        const a = clamp((m.until - G.time) / 250, 0, 1) * clamp((G.time - m.born) / 150, 0, 1);
+        ctx.globalAlpha = a;
+        if (m.spot && onT) { const g = ctx.createRadialGradient(m.t.x, m.t.y, 0, m.t.x, m.t.y, 110); g.addColorStop(0, 'rgba(255,246,176,0.35)'); g.addColorStop(1, 'rgba(255,246,176,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(m.t.x, m.t.y, 110, 0, TAU); ctx.fill(); }
+        if (m.cage && onT) {
+            const r = m.t.r + 14;
+            ctx.strokeStyle = m.col; ctx.lineWidth = 3;
+            ctx.strokeRect(m.t.x - r, m.t.y - r * 1.4, r * 2, r * 2.2);
+            for (let k = 1; k < 5; k++) { const bx = m.t.x - r + k * r * 0.4; ctx.beginPath(); ctx.moveTo(bx, m.t.y - r * 1.4); ctx.lineTo(bx, m.t.y + r * 0.8); ctx.stroke(); }
+        }
+        if (m.lift && onT) { ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(m.t.x, m.t.y - m.t.r); ctx.lineTo(x, y + 14); ctx.stroke(); }
+        if (!onT) { ctx.globalAlpha = a * 0.22; ctx.fillStyle = m.col; ctx.beginPath(); ctx.arc(x, y, 34 + Math.sin(now * 5) * 4, 0, TAU); ctx.fill(); ctx.globalAlpha = a; }
+        ctx.save(); ctx.translate(x, y + Math.sin(now * 4 + m.born) * 3);
+        if (m.spin) ctx.rotate(Math.sin(now * 3) * 0.25);
+        ctx.font = `${m.t && onT ? 28 : 40}px serif`; ctx.fillText(m.icon, 0, 0);
+        ctx.restore();
+        if (m.text) {
+            ctx.font = 'bold 15px system-ui, sans-serif';
+            const ty = y - (onT ? 26 : 34);
+            if (m.text === 'ERROR 500') { ctx.fillStyle = 'rgba(255,0,80,0.8)'; ctx.fillText(m.text, x - 2 + rand(-2, 2), ty); ctx.fillStyle = 'rgba(0,200,255,0.8)'; ctx.fillText(m.text, x + 2 + rand(-2, 2), ty); }
+            ctx.fillStyle = m.col; ctx.fillText(m.text, x, ty);
+        }
+        ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+}
+// The End's fade to black, and ERROR 500's screen glitch
+function drawBigSpellsScreen() {
+    const Z = G.wiz;
+    if (Z.theEnd) {
+        const k = clamp((G.time - Z.theEnd.born) / 3000, 0, 1);
+        ctx.fillStyle = `rgba(0,0,0,${0.85 * k})`; ctx.fillRect(0, 0, viewW, viewH);
+        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.globalAlpha = clamp(k * 2, 0, 1); ctx.fillStyle = '#ffffff';
+        ctx.font = `italic ${Math.round(Math.min(viewW / 8, 110))}px Georgia, serif`; ctx.fillText('The End', viewW / 2, viewH / 2);
+        ctx.font = '16px Georgia, serif'; ctx.globalAlpha *= 0.7; ctx.fillText(`a film by ${Z.theEnd.owner.name}`, viewW / 2, viewH / 2 + Math.min(viewW / 14, 70));
+        ctx.restore();
+    } else if (G.time < (Z.endFlash || 0)) {
+        ctx.fillStyle = `rgba(255,255,255,${0.8 * (Z.endFlash - G.time) / 1200})`; ctx.fillRect(0, 0, viewW, viewH);
+    }
+    if (G.time < (Z.glitch || 0) || (G.player && G.player.gone)) {
+        const n = G.player && G.player.gone ? 6 : 14;
+        for (let k = 0; k < n; k++) {
+            ctx.fillStyle = pick(['rgba(255,0,80,0.25)', 'rgba(0,255,140,0.22)', 'rgba(0,160,255,0.25)', 'rgba(255,255,255,0.15)']);
+            ctx.fillRect(rand(-50, viewW * 0.6), rand(0, viewH), rand(80, viewW), rand(3, 26));
+        }
+    }
 }
 
 // ----- Drawing -----
@@ -12700,9 +13303,11 @@ function drawWandWorld(L, T, R, B, now) {
     for (const s of Z.stars) {
         const left = s.at - G.time;
         if (left > 700 || !inView(s.x, s.y, 120)) continue;
+        if (s.kind === 'geyser') { ctx.fillStyle = `rgba(255,90,31,${0.2 + (1 - left / 700) * 0.4})`; ctx.beginPath(); ctx.arc(s.x, s.y, s.R * (1 - left / 700), 0, TAU); ctx.fill(); continue; }
         ctx.strokeStyle = `rgba(255,226,122,${0.25 + (1 - left / 700) * 0.6})`; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(s.x, s.y, 110 * (0.4 + 0.6 * (1 - left / 700)), 0, TAU); ctx.stroke();
     }
+    drawBigSpellsGround(now);
 }
 // Spells in the air, the dragons, lightning and falling stars (over the people)
 function drawWandSpells(now) {
@@ -12755,7 +13360,7 @@ function drawWandSpells(now) {
     }
     for (const s of Z.stars) {
         const left = s.at - G.time;
-        if (left > 600 || left < 0 || !inView(s.x, s.y, 700)) continue;
+        if (s.kind || left > 600 || left < 0 || !inView(s.x, s.y, 700)) continue;
         const t = 1 - left / 600, x = s.x + 380 * (1 - t), y = s.y - 640 * (1 - t);
         ctx.strokeStyle = 'rgba(255,226,122,0.35)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(x + 90, y - 150); ctx.lineTo(x, y); ctx.stroke();
         ctx.strokeStyle = '#fff6cc'; ctx.lineWidth = 3; ctx.stroke();
@@ -12763,11 +13368,14 @@ function drawWandSpells(now) {
         ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y, 6, 0, TAU); ctx.fill();
     }
     ctx.restore();
+    drawBigSpellsAir(now);
 }
 // Starfall darkens the sky for a moment
 function drawWandSky() {
     const Z = G.wiz;
-    if (!Z || !(G.time < Z.night)) return;
+    if (!Z) return;
+    drawBigSpellsScreen();
+    if (!(G.time < Z.night)) return;
     const k = clamp((Z.night - G.time) / 800, 0, 1) * clamp((G.time - (Z.night - 4000)) / 400, 0, 1);
     ctx.fillStyle = `rgba(8,4,30,${0.45 * k})`; ctx.fillRect(0, 0, viewW, viewH);
 }
@@ -12809,9 +13417,9 @@ function wizHotbar(p) {
     for (let i = 0; i < SPELLS.length; i++) {
         const S = SPELLS[i], open = i < W.unlocked, left = Math.max(0, (W.cd[i] || 0) - G.time), poor = open && W.mana < S.mana;
         const sub = !open ? `🔒 ${fmtBig(S.at)}` : left > 0 ? `${(left / 1000).toFixed(left < 10000 ? 1 : 0)}s` : poor ? 'mana' : S.mana ? `${S.mana} mana` : 'free';
-        const key = i === 0 ? (TOUCH.enabled ? '' : 'click') : String(i);
+        const key = TOUCH.enabled ? '' : i === 0 ? '0' : i <= 9 ? String(i) : '';
         const cdk = open && left > 0 ? clamp(left / S.cd, 0, 1) : 0;
-        html += `<div class="slot spell${open ? '' : ' locked'}${open && !left && !poor ? ' ready' : ''}" style="--c:${S.col};--cd:${cdk}"><span class="key">${key}</span><span class="icon">${S.icon}</span><span class="name">${S.name}</span><span class="sub">${sub}</span></div>`;
+        html += `<div class="slot spell${i === (W.sel || 0) ? ' sel' : ''}${open ? '' : ' locked'}${open && !left && !poor ? ' ready' : ''}" style="--c:${S.col};--cd:${cdk}"><span class="key">${key}</span><span class="icon">${S.icon}</span><span class="name">${S.name}</span><span class="sub">${sub}</span></div>`;
     }
     return html;
 }
@@ -16929,7 +17537,7 @@ function looksOfBase(f) {
     return f._skin;
 }
 function drawFighter(f) {
-    if (f.duelOut) return;
+    if (f.duelOut || f.gone) return;
     if (f.downed) { drawDowned(f); return; }
     const r = f.r;
     const w = WEAPONS[held(f)];
@@ -17416,6 +18024,7 @@ function drawFighterArms(f, w, r) {
 
 // Health bars over hurt bots
 function drawOverhead(f) {
+    if (f.gone) return;  // (Wand Wars: taken off the map)
     const p = G.player;
     if (f.duelOut) return;
     if (f.ghost && f !== p && !ghostSeen(f)) return;
@@ -17907,7 +18516,7 @@ function updateHUD() {
         setText(hud.shieldBar.querySelector('span'), 'shield', `${ITEMS[p.shieldKind].name.toUpperCase()} ${Math.ceil(p.shield)}`);
     }
     if (G.wiz && p.wiz) {
-        hud.energyBar.querySelector('.fill').style.transform = `scaleX(${clamp(p.wiz.mana / WAND.mana, 0, 1)})`;
+        hud.energyBar.querySelector('.fill').style.transform = `scaleX(${clamp(p.wiz.mana / wizManaMax(p), 0, 1)})`;
         setText(hud.energyBar.querySelector('span'), 'energy', `MANA ${Math.floor(p.wiz.mana)}`);
     }
     if (G.survival) {
@@ -18445,7 +19054,7 @@ const BRIEF = {
     revolution: [['🎯', '<b>Wipe out the other side or bring down their castle.</b> Each castle has healing rooms, an armory, towers and wall cannons.'], ['💥', 'Load ammo into your boss strike pad and launch it at the enemy castle. No respawns.']],
 };
 BRIEF.disaster = [['☣️', '<b>Everyone is one team: kill every parasite.</b> They are kept in a restricted lab at the bottom of the giant Helix Tower in the middle of the city. Soon an alert goes off and a swarm of 150 breaks out, fast and deadly.'], ['🔫', 'Mostly pistols: every click fires, as fast as you can click, but each shot kicks. Parasites grow when they eat someone, so kill them while they are small.']];
-BRIEF.wand = [['🪄', '<b>Everyone has 10,000,000 health and a wand.</b> Click to fire Magic Bolts (1,000 each). Every hit fills your spell bar and unlocks the next spell: Missile Swarm, Fire Burst, Frost Nova, Blink, Chain Lightning, Missile Storm, Black Hole, Dragon Spirit and Starfall.'], ['⏱️', 'Go down and you\'re back 5 seconds later with all your spells. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Most damage after 15 minutes wins.</b>']];
+BRIEF.wand = [['🪄', '<b>Everyone has 10,000,000 health and a wand.</b> Pick a spell on your spell bar, then click to cast it. You start with Magic Bolts (1,000 each). Every hit unlocks more: 41 spells, from Missile Swarm and Cloner Wall to ERROR 500, the Minefield and The End.'], ['⏱️', 'Go down and you\'re back 5 seconds later with all your spells. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Most damage after 15 minutes wins.</b>']];
 BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only shows for a moment when it shoots or gets hit, but it leaves glowing footprints.'], ['🔦', 'Pitch dark: every hunter has a flashlight and a gun. Hunters win if the ghost goes down; the ghost wins if no hunter is left.']];
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
@@ -18460,7 +19069,7 @@ function controlsFor(id) {
     const extra = id === 'navy' ? (t ? 'At the wheel the stick steers' : 'At the wheel <b>W S</b> speed, <b>A D</b> steer')
         : id === 'survival' ? (t ? 'Tap the meat or water to eat or drink' : '<b>C</b> eat · <b>V</b> drink · <b>B</b> rest')
         : id === 'duel' ? (t ? 'Scoped in you walk quietly' : '<b>Shift</b> walks quietly')
-        : id === 'wand' ? (t ? 'Tap a spell on your spell bar to cast it' : '<b>1–9</b> cast your spells')
+        : id === 'wand' ? (t ? 'Tap a spell on your spell bar to pick it, then fire to cast it' : 'Pick a spell on the spell bar (scroll it, or <b>0–9</b>), then <b>click</b> to cast it')
         : id === 'revolution' ? (t ? 'The bottom button works your strike pad' : '<b>F</b> loads or launches your strike pad') : '';
     if (extra) list[1][1] += ' · ' + extra;
     return list;
@@ -19562,11 +20171,22 @@ function touchFrame() {
         onKeyPress('Escape');
     });
     // Tap a slot on the hotbar to switch to it, or a grenade to pick it
+    // (Wand Wars: the spell bar scrolls, so a spell is picked when you let go without having dragged it)
+    let spellDown = null;
     $('hotbar').addEventListener('pointerdown', e => {
         const slot = e.target.closest('.slot'), p = G && G.player;
+        if (G && G.wiz) { e.stopPropagation(); spellDown = { x: e.clientX, y: e.clientY, sl: $('hotbar').scrollLeft }; return; }
         if (!slot || !p || G.mode !== 'playing' || p.dead) return;
         const i = [...$('hotbar').children].indexOf(slot);
-        if (G.wiz) { if (i > 0) castSpell(p, i); return; }
         if (i >= 0 && i < p.inv.length) switchSlot(p, i);
     });
+    $('hotbar').addEventListener('pointerup', e => {
+        const d = spellDown, p = G && G.player; spellDown = null;
+        if (!d || !G || !G.wiz || !p || G.mode !== 'playing' || p.dead) return;
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) > 12 || Math.abs($('hotbar').scrollLeft - d.sl) > 12) return;
+        const slot = document.elementFromPoint(e.clientX, e.clientY)?.closest('#hotbar .slot');
+        const i = slot ? [...$('hotbar').children].indexOf(slot) : -1;
+        if (i >= 0) selectSpell(p, i);
+    });
+    $('hotbar').addEventListener('wheel', e => { if (G && G.wiz) { e.preventDefault(); $('hotbar').scrollLeft += e.deltaY + e.deltaX; } }, { passive: false });
 })();
