@@ -12247,7 +12247,7 @@ function drawNeonLasers(L, T, R, B, now) {
 // Nobody stays dead: you're back 5 seconds later with all your spells. After 15 minutes whoever dealt the most damage wins.
 // The map is the Arcane Academy: a castle courtyard floating in a night sky, with stone walls and towers, crystal
 // pillars, portals that come in matching pairs, bounce runes that fling you across the floor, and potions lying about.
-const WAND = { hp: 10000000, hpEnd: 50000000, length: 15 * 60000, respawn: 5000, protect: 2500, world: 5200, regenAfter: 8000, regen: 20000, mana: 100, manaRegen: 12,
+const WAND = { hp: 15000000, hpEnd: 50000000, length: 15 * 60000, respawn: 5000, protect: 2500, world: 5200, regenAfter: 8000, regen: 20000, mana: 100, manaRegen: 12,
     orbs: 14, orbEvery: 4000, crystalEvery: 120000, portalCd: 1500, padCd: 900, pad: 2600, heal: 500000, power: 10000 };
 const SPELLS = [
     { id: 'bolt', name: 'Magic Bolt', icon: '✨', at: 0, mana: 0, cd: 220, dmg: 1000, col: '#e2ccff', rgb: '200,160,255' },
@@ -12547,15 +12547,15 @@ function updateWand(dt) {
         G.overAt = G.time + 2200;
         if (place === 1) startVictory();
     }
-    // everyone's health grows as the game goes on: 10,000,000 at the start, 50,000,000 by the end
+    // everyone's health grows as the game goes on: 15,000,000 at the start, 50,000,000 by the end
     const want = Math.round((WAND.hp + (WAND.hpEnd - WAND.hp) * clamp((G.time - 3000) / WAND.length, 0, 1)) / 1000) * 1000;
     if (want > Z.all[0].maxHp) {
         const step = Math.floor(want / 1e7), was = Math.floor(Z.all[0].maxHp / 1e7);
         for (const f of Z.all) { const d = want - f.maxHp; f.maxHp = want; if (!f.dead) f.hp += d; }
         if (step > was && G.mode === 'playing') showBanner(`EVERYONE NOW HAS ${(step * 1e7).toLocaleString('en-US')} HEALTH`, false, `Health keeps growing all game, up to ${WAND.hpEnd.toLocaleString('en-US')}`);
     }
-    // back to life 5 seconds after going down, with every spell still unlocked
-    for (const f of Z.all) if (f.dead && G.time - f.diedAt >= WAND.respawn && !G.result) {
+    // no respawns in a real game (the menu demo still brings wizards back so it keeps going)
+    for (const f of Z.all) if (f.dead && G.mode !== 'playing' && G.time - f.diedAt >= WAND.respawn && !G.result) {
         const s = findSpawn(G.fighters.filter(o => !o.dead), 500);
         Object.assign(f, { x: s.x, y: s.y, vx: 0, vy: 0, kx: 0, ky: 0, dead: false, hp: f.maxHp, healing: null, stunUntil: 0, frozenUntil: 0, gone: false, statue: null, spotUntil: 0, protectUntil: G.time + WAND.protect, mode: 'wander', target: null, goal: null, path: null, nextThink: G.time, lastHurt: -9999 });
         f.wiz.mana = wizManaMax(f);
@@ -12695,7 +12695,7 @@ function updateWand(dt) {
     Z.zaps = Z.zaps.filter(z => G.time < z.until);
 }
 
-// Someone's health ran out: down for 5 seconds, then back
+// Someone's health ran out: out of the game (no respawns)
 function wandDeath(t, killer, weapon) {
     t.dead = true; t.hp = 0; t.diedAt = G.time; t.killedBy = killer; t.healing = null;
     if (killer && killer !== t) { killer.kills++; if (killer.wiz) wizXP(killer, 500000); }
@@ -12705,8 +12705,17 @@ function wandDeath(t, killer, weapon) {
     if (G.mode !== 'demo') addKillfeed(t, killer, weapon);
     if (t.isPlayer && G.mode === 'playing') {
         G.flash = 0.5; G.flashColor = '255,40,70'; Sound.death();
-        showBanner('DEFEATED', true, `${killer && killer !== t ? `${killer.name} got you.` : ''} Back in ${WAND.respawn / 1000} seconds with all your spells.`);
     } else if (killer && killer.isPlayer) { addFloat(t.x, t.y - 40, 'DEFEATED!', '#ffd166', true); }
+    // no respawns: you're out when you go down, and the last wizard standing wins
+    if (G.mode !== 'playing' || G.result) return;
+    const left = G.wiz.all.filter(f => !f.dead).length, p = G.player;
+    if (t === p) {
+        G.result = { won: false, place: left + 1, title: 'DEFEATED', killer: killer && killer !== t ? killer.name : null, sub: `${killer && killer !== t ? `${killer.name} got you. ` : ''}You came #${left + 1} of ${G.wiz.all.length} and dealt ${fmtBig(wizScore(p))} damage.` };
+        G.overAt = G.time + 2200; G.timeScale = 0.25; canvas.classList.add('dead');
+    } else if (p && !p.dead && left === 1) {
+        G.result = { won: true, place: 1, title: 'ARCHMAGE!', sub: `Last wizard standing, with ${p.kills} kills and ${fmtBig(wizScore(p))} damage.` };
+        G.overAt = G.time + 2200; startVictory();
+    }
 }
 
 // ----- The spells after Starfall -----
@@ -18696,7 +18705,7 @@ const MODES = [
     { id: 'zombies', name: 'ZOMBIES', desc: 'Pitch dark: all you have is your flashlight, and the zombies\' glowing eyes. Pick how many survivors and zombies. Anyone the horde takes down turns into a zombie. Zombies that die stay dead.' },
     { id: 'war', name: 'TEAMS', desc: 'Teams battle it out. Arm your squad from big supply crates and wipe out the other teams.' },
     { id: 'ffa', name: 'FREE FOR ALL', desc: 'Every player for themselves. Last one standing wins.' },
-    { id: 'wand', name: 'WAND WARS', desc: 'A magic free for all. Everyone has 10,000,000 health and a wand. Every hit unlocks bigger spells: missile swarms, fireballs, black holes, a dragon spirit and Starfall. You come back after 5 seconds. Most damage in 15 minutes wins.' },
+    { id: 'wand', name: 'WAND WARS', desc: 'A magic free for all. Everyone starts with 15,000,000 health and a wand. Every hit unlocks bigger spells: missile swarms, fireballs, black holes, a dragon spirit and Starfall. No respawns: last wizard standing wins, or the most damage after 15 minutes.' },
     { id: 'survival', name: 'SURVIVAL', desc: 'Hunt deer, rabbits and boars to stay fed, and hunt everyone else too. Day turns to night, and wolves come out in the dark. Last one alive wins.' },
     { id: 'ghost', name: 'GHOST', desc: 'Pitch dark. One invisible ghost hunts the hunters. It only shows when it shoots, but it leaves glowing footprints. Play as a hunter or the ghost.' },
     { id: 'duel', name: 'SNIPER DUEL', desc: 'You against one enemy sniper. One hit kills, first to 3 rounds. Listen for footsteps, watch for the glint of a scope, and never stay where you just fired from.' },
@@ -18948,7 +18957,7 @@ const BRIEF = {
     revolution: [['🎯', '<b>Wipe out the other side or bring down their castle.</b> Each castle has healing rooms, an armory, towers and wall cannons.'], ['💥', 'Load ammo into your boss strike pad and launch it at the enemy castle. No respawns.']],
 };
 BRIEF.disaster = [['☣️', '<b>Everyone is one team: kill every parasite.</b> They are kept in a restricted lab at the bottom of the giant Helix Tower in the middle of the city. Soon an alert goes off and a swarm of 150 breaks out, fast and deadly.'], ['🔫', 'Mostly pistols: every click fires, as fast as you can click, but each shot kicks. Parasites grow when they eat someone, so kill them while they are small.']];
-BRIEF.wand = [['🪄', '<b>Everyone starts with 10,000,000 health (it grows to 50,000,000 as the game goes on) and a wand.</b> Pick a spell on your spell bar, then click to cast it. You start with Magic Bolts (1,000 each). Every hit unlocks more spells, from Missile Swarm and Cloner Wall to the Minefield and ERROR 500.'], ['⏱️', 'Go down and you\'re back 5 seconds later with all your spells. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Most damage after 15 minutes wins.</b>']];
+BRIEF.wand = [['🪄', '<b>Everyone starts with 15,000,000 health (it grows to 50,000,000 as the game goes on) and a wand.</b> Pick a spell on your spell bar, then click to cast it. You start with Magic Bolts (1,000 each). Every hit unlocks more spells, from Missile Swarm and Cloner Wall to the Minefield and ERROR 500.'], ['⏱️', '<b>No respawns:</b> go down and you\'re out. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Last wizard standing wins, or the most damage after 15 minutes.</b>']];
 BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only shows for a moment when it shoots or gets hit, but it leaves glowing footprints.'], ['🔦', 'Pitch dark: every hunter has a flashlight and a gun. Hunters win if the ghost goes down; the ghost wins if no hunter is left.']];
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
@@ -19202,7 +19211,7 @@ function startGame(map = lastMap) {
     else if (G.hightech && war) showBanner(`HIGH TECH TEAMS: ${G.war.teams} TEAMS OF ${G.war.size}`, true, 'Find quantum guns in the crates and grab a mech!');
     else if (war) showBanner(`TEAMS: ${G.war.teams} TEAMS OF ${G.war.size}`, false, 'Grab guns from the supply crates near your base');
     else if (G.zombies) { const z = G.fighters.filter(f => f.zombie).length; showBanner('ZOMBIES', true, `${z} zombies are out there. Survive with ${G.fighters.length - z - 1} other survivors.`); }
-    else if (G.wiz) showBanner('WAND WARS', true, `${G.fighters.length} wizards, 10,000,000 health each. Hit them to unlock new spells. Most damage in 15 minutes wins!`);
+    else if (G.wiz) showBanner('WAND WARS', true, `${G.fighters.length} wizards, 15,000,000 health each. No respawns! Last one standing wins, or the most damage in 15 minutes.`);
     else if (G.disaster) showBanner('DISASTER', true, 'Everyone is one team. Something is stirring in the Helix Tower in the middle of the city...');
     else if (G.survival) showBanner('SURVIVAL', true, 'Hunt for meat (C to eat), find water (V to drink), rest when tired (B). Everyone moves when the countdown ends!');
     else if (G.early) showBanner('EARLY WARFARE', true, `${G.alive} players. Swords, spears, bows and crossbows only!`);
