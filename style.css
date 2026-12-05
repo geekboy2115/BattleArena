@@ -1031,13 +1031,15 @@ body.touch #hud:has(#team-score:not(.hidden)) #hud-bottom { top: 66px; }
 #hotbar.spells .slot.locked { opacity: 0.45; }
 #hotbar.spells .slot.locked .icon { filter: grayscale(1); }
 #energy-bar.mana .fill { background: linear-gradient(180deg, #9fd4ff, #3a6fe0); }
-@media (max-width: 720px) {
-    #hotbar.spells { max-width: calc(100vw - 16px); }
-    #hotbar.spells .slot { width: 64px; height: 50px; }
-}
-/* Wand Wars: one long row of spells you scroll through (mouse wheel or swipe) and click/tap to cast */
-#hotbar.spells { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; overflow-y: hidden; max-width: min(820px, 94vw); pointer-events: auto; touch-action: pan-x; scrollbar-width: thin; scrollbar-color: rgba(200,160,255,0.5) transparent; padding-bottom: 4px; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 14px), transparent 100%); padding-left: 10px; padding-right: 10px; }
-#hotbar.spells .slot { flex: 0 0 auto; cursor: pointer; pointer-events: auto; }
+
+/* Wand Wars: every spell on show at once, in compact rows; click/tap one to pick it */
+#hotbar.spells { flex-wrap: wrap; justify-content: center; overflow: visible; width: min(880px, 100vw - 300px); max-width: min(880px, 100vw - 300px); gap: 4px; pointer-events: auto; padding: 0; }
+#hotbar.spells .slot { flex: 0 0 auto; width: 54px; height: 48px; padding: 3px 3px; cursor: pointer; pointer-events: auto; }
+#hotbar.spells .slot .icon { font-size: 17px; top: 3px; }
+#hotbar.spells .slot .name { font-size: 9px; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#hotbar.spells .slot .sub { font-size: 9px; }
+#hotbar.spells .slot .key { font-size: 9px; }
 #hotbar.spells .slot:hover { transform: translateY(-2px); }
-@media (max-width: 760px) { #hotbar.spells { max-width: calc(100vw - 16px); } }
+body.touch #hotbar.spells { width: auto; max-width: calc(100vw - 16px); }
+@media (max-width: 760px) { #hotbar.spells { max-width: calc(100vw - 16px); } #hotbar.spells .slot { width: 48px; height: 44px; } #hotbar.spells .slot .name { font-size: 8px; } }
 #hotbar.spells .slot.sel { border-color: #fff; border-width: 2px; background: color-mix(in srgb, var(--c) 28%, rgba(16, 10, 34, 0.9)); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 70%, transparent), inset 0 0 10px color-mix(in srgb, var(--c) 40%, transparent); transform: translateY(-4px); }

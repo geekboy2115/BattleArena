@@ -4675,7 +4675,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], pulls: [], lines: [], suns: [], mines: [], mineGrid: new Map(), theEnd: null } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], pulls: [], lines: [], suns: [], mines: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -12288,8 +12288,7 @@ const SPELLS = [
     { id: 'spot', name: 'Spotlight', icon: '🔦', at: 26500000, mana: 300, cd: 120000, dur: 6000, tgt: true, col: '#fff6b0', rgb: '255,246,176' },
     { id: 'sun', name: 'Second Sun', icon: '☀️', at: 28300000, mana: 350, cd: 150000, dmg: 500000, dur: 6000, col: '#ffd84a', rgb: '255,216,74' },
     { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
-    { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' },
-    { id: 'end', name: 'The End', icon: '🎬', at: 37000000, mana: 700, cd: 300000, dmg: 10000000, col: '#ffffff', rgb: '255,255,255' }
+    { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' }
 ];
 // The spells after Starfall unlock further and further apart (2M up to 500M), because big spells deal damage faster and faster
 for (let k = 10; k < SPELLS.length; k++) SPELLS[k].at = Math.round(2e6 * Math.pow(250, (k - 10) / (SPELLS.length - 11)) / 1e5) * 1e5;
@@ -12960,7 +12959,7 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             break;
         }
         case 'finale': {
-            const skip = new Set(['finale', 'wish', 'end', 'dnd', 'blink', 'phoenix', 'cuts', 'mines', 'cloner']);
+            const skip = new Set(['finale', 'wish', 'dnd', 'blink', 'phoenix', 'cuts', 'mines', 'cloner']);
             for (let j = 1; j < f.wiz.unlocked; j++) if (!skip.has(SPELLS[j].id)) castSpell(f, j, { free: true });
             if (me || inView(f.x, f.y, 300)) { G.flash = Math.max(G.flash, 0.4); G.flashColor = S.rgb; }
             break;
@@ -12975,18 +12974,13 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             break;
         }
         case 'wish': {
-            const pool = SPELLS.map((q, j) => j).filter(j => j > 0 && !['wish', 'end', 'finale'].includes(SPELLS[j].id));
+            const pool = SPELLS.map((q, j) => j).filter(j => j > 0 && !['wish', 'finale'].includes(SPELLS[j].id));
             for (let k = 0; k < 10; k++) {
                 const j = pick(pool);
                 if (castSpell(f, j, { free: true, pow: 3 })) { if (me) showBanner(`🪄 WISH: ${SPELLS[j].icon} ${SPELLS[j].name.toUpperCase()}`, false, 'At triple power!'); break; }
             }
             break;
         }
-        case 'end':
-            Z.theEnd = { at: G.time + 3000, born: G.time, owner: f, dmg };
-            if (G.mode === 'playing') showBanner('THE END', !me, me ? 'The credits are about to roll...' : `${f.name} cast The End! Quick: Do Not Disturb or a Cloner Wall!`);
-            Sound.tone(110, 2.5, 'sine', 0.12, 55);
-            break;
     }
 }
 function updateBigSpells(dt) {
@@ -13091,13 +13085,6 @@ function updateBigSpells(dt) {
             const old = Z.mines; Z.mines = []; Z.mineGrid = new Map(); for (const m of old) wizMine(m);
         }
     }
-    // The End: when the countdown runs out, every enemy on the map takes a full health bar
-    if (Z.theEnd && G.time >= Z.theEnd.at) {
-        const e = Z.theEnd; Z.theEnd = null; Z.endFlash = G.time + 1200;
-        if (!e.owner.dead) for (const t of G.fighters.slice()) if (!t.dead && !t.gone && t !== e.owner && foe(e.owner, t)) damage(t, e.dmg, e.owner, 'The End');
-        G.shake = Math.max(G.shake, 20);
-        Sound.boom && Sound.boom(1);
-    }
 }
 // Big-spell things on the floor: mines, Sky Crack warnings, the sun's glow
 function drawBigSpellsGround(now) {
@@ -13195,20 +13182,9 @@ function drawBigSpellsAir(now) {
     }
     ctx.restore();
 }
-// The End's fade to black, and ERROR 500's screen glitch
+// ERROR 500's screen glitch
 function drawBigSpellsScreen() {
     const Z = G.wiz;
-    if (Z.theEnd) {
-        const k = clamp((G.time - Z.theEnd.born) / 3000, 0, 1);
-        ctx.fillStyle = `rgba(0,0,0,${0.85 * k})`; ctx.fillRect(0, 0, viewW, viewH);
-        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.globalAlpha = clamp(k * 2, 0, 1); ctx.fillStyle = '#ffffff';
-        ctx.font = `italic ${Math.round(Math.min(viewW / 8, 110))}px Georgia, serif`; ctx.fillText('The End', viewW / 2, viewH / 2);
-        ctx.font = '16px Georgia, serif'; ctx.globalAlpha *= 0.7; ctx.fillText(`a film by ${Z.theEnd.owner.name}`, viewW / 2, viewH / 2 + Math.min(viewW / 14, 70));
-        ctx.restore();
-    } else if (G.time < (Z.endFlash || 0)) {
-        ctx.fillStyle = `rgba(255,255,255,${0.8 * (Z.endFlash - G.time) / 1200})`; ctx.fillRect(0, 0, viewW, viewH);
-    }
     if (G.time < (Z.glitch || 0) || (G.player && G.player.gone)) {
         const n = G.player && G.player.gone ? 6 : 14;
         for (let k = 0; k < n; k++) {
@@ -19054,7 +19030,7 @@ const BRIEF = {
     revolution: [['🎯', '<b>Wipe out the other side or bring down their castle.</b> Each castle has healing rooms, an armory, towers and wall cannons.'], ['💥', 'Load ammo into your boss strike pad and launch it at the enemy castle. No respawns.']],
 };
 BRIEF.disaster = [['☣️', '<b>Everyone is one team: kill every parasite.</b> They are kept in a restricted lab at the bottom of the giant Helix Tower in the middle of the city. Soon an alert goes off and a swarm of 150 breaks out, fast and deadly.'], ['🔫', 'Mostly pistols: every click fires, as fast as you can click, but each shot kicks. Parasites grow when they eat someone, so kill them while they are small.']];
-BRIEF.wand = [['🪄', '<b>Everyone has 10,000,000 health and a wand.</b> Pick a spell on your spell bar, then click to cast it. You start with Magic Bolts (1,000 each). Every hit unlocks more: 41 spells, from Missile Swarm and Cloner Wall to ERROR 500, the Minefield and The End.'], ['⏱️', 'Go down and you\'re back 5 seconds later with all your spells. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Most damage after 15 minutes wins.</b>']];
+BRIEF.wand = [['🪄', '<b>Everyone has 10,000,000 health and a wand.</b> Pick a spell on your spell bar, then click to cast it. You start with Magic Bolts (1,000 each). Every hit unlocks more: 40 spells, from Missile Swarm and Cloner Wall to the Minefield and ERROR 500.'], ['⏱️', 'Go down and you\'re back 5 seconds later with all your spells. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Most damage after 15 minutes wins.</b>']];
 BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only shows for a moment when it shoots or gets hit, but it leaves glowing footprints.'], ['🔦', 'Pitch dark: every hunter has a flashlight and a gun. Hunters win if the ghost goes down; the ghost wins if no hunter is left.']];
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
@@ -19289,6 +19265,7 @@ function startGame(map = lastMap) {
     hud.cells.meat.classList.toggle('hidden', !G.survival);
     // Early Warfare: nothing to throw, so no grenade panel
     $('grenade-panel').classList.toggle('hidden', !!G.early || !!G.duel || !!G.wiz);
+    $('ammo-panel').classList.toggle('hidden', !!G.wiz);  // (Wand Wars: the spell bar says it all)
     $('heal-panel').classList.toggle('hidden', !!G.wiz);
     hud.armorBar.classList.toggle('hidden', !!G.wiz);
     hud.hotbar.classList.toggle('spells', !!G.wiz);
