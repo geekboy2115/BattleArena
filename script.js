@@ -13230,9 +13230,10 @@ function drawBigSpellsGround(now) {
     }
 }
 // ----- The Raid: 100 soldiers with 500,000 health each and over-the-top guns, fighting for whoever called them -----
-// every soldier carries a normal Railgun (one shot every 1.8 seconds, straight through everyone in a line) at 1.5 times the damage
+// half the soldiers carry pistols, the other half swords
 const RAID_GUNS = [
-    { name: 'Railgun', col: '#e8ffff', rgb: '200,245,255', dmg: 400000 * 1.5, every: 1800, sp: 4200, range: 1400, spread: 0, pierce: true, len: 64, w: 4 }
+    { name: 'Pistol', col: '#ffe27a', rgb: '255,226,122', dmg: 15000, every: 450, sp: 1600, range: 600, spread: 0.06, len: 14, w: 2 },
+    { name: 'Sword', col: '#dfe8f0', rgb: '223,232,240', dmg: 30000, every: 650, range: 48, melee: true }
 ];
 function raidSpawn(f, S, pw) {
     const Z = G.wiz, others = Z.raiders.filter(r => r.owner !== f);
@@ -13275,13 +13276,14 @@ function updateRaid(dt) {
 function raidFire(r, t) {
     const g = r.g, o = r.owner, Z = G.wiz;
     r.flash = G.time;
+    if (g.melee) { damage(t, g.dmg * r.pw, o, r.name); if (inView(t.x, t.y, 60)) burst(t.x, t.y, 5, '#ffffff', 160, 'glow'); return; }
     if (g.zap) { damage(t, g.dmg * r.pw, o, r.name); Z.zaps.push({ pts: [[r.x, r.y - 8], [t.x, t.y - t.r * 0.4]], until: G.time + 90, col: g.col }); return; }
     const ca = Math.cos(r.a), sa = Math.sin(r.a);
     for (let k = 0; k < (g.pellets || 1); k++) {
         const b = r.a + rand(-g.spread, g.spread);
         Z.shots.push({ k: g.pierce ? 'pierce' : g.rocket ? 'rocket' : 'rb', raid: true, look: g.look || 'line', len: g.len, w: g.w, x: r.x + ca * 16, y: r.y + sa * 16 - 6, vx: Math.cos(b) * g.sp, vy: Math.sin(b) * g.sp, life: g.range / g.sp * 1.15, r: g.r || 4, owner: o, name: r.name, col: g.col, rgb: g.rgb, dmg: g.dmg * r.pw, R: g.R, hits: g.pierce ? new Set() : null, trail: null });
     }
-    if (Math.random() < 0.15 && inView(r.x, r.y, 100)) Sound.tone(2200, 0.12, 'sawtooth', 0.03 * Sound.volAt(r.x, r.y), 500);
+    if (Math.random() < 0.08 && inView(r.x, r.y, 100)) Sound.tone(700, 0.05, 'square', 0.025 * Sound.volAt(r.x, r.y), 300);
 }
 // little soldiers in their caller's colour, each holding their gun
 function drawRaid() {
@@ -13290,10 +13292,17 @@ function drawRaid() {
         const o = r.owner, col = o.color || '#ff5d5d';
         ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(r.x + 2, r.y + 9, 11, 5, 0, 0, TAU); ctx.fill();
         ctx.save(); ctx.translate(r.x, r.y); ctx.rotate(r.a);
-        ctx.fillStyle = '#2a2a30'; ctx.fillRect(4, 1, 20, 5);
-        ctx.fillStyle = r.g.col; ctx.fillRect(18, 1.5, 7, 4);
-        if (G.time - r.flash < 60) { ctx.fillStyle = r.g.col; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.arc(28, 3.5, 6, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
+        if (r.g.melee) {
+            // a sword, swung forward when it hits
+            const sw = clamp((G.time - r.flash) / 200, 0, 1), b = -1.1 + 1.6 * (1 - sw) * (sw > 0 && sw < 1 ? 1 : 0);
+            ctx.rotate(b); ctx.fillStyle = '#6a4a2a'; ctx.fillRect(6, 3, 6, 4); ctx.fillStyle = '#c9a24a'; ctx.fillRect(11, 0, 3, 10);
+            ctx.fillStyle = '#e8eef5'; ctx.beginPath(); ctx.moveTo(14, 3); ctx.lineTo(34, 4); ctx.lineTo(38, 5); ctx.lineTo(34, 6); ctx.lineTo(14, 7); ctx.closePath(); ctx.fill();
+            ctx.restore();
+        } else {
+        ctx.fillStyle = '#2a2a30'; ctx.fillRect(6, 1.5, 11, 4.5); ctx.fillRect(6, 4, 4, 6);
+        if (G.time - r.flash < 60) { ctx.fillStyle = r.g.col; ctx.globalAlpha = 0.8; ctx.beginPath(); ctx.arc(20, 3.5, 5, 0, TAU); ctx.fill(); ctx.globalAlpha = 1; }
         ctx.restore();
+        }
         ctx.fillStyle = G.time - (r.hurtAt || -1e9) < 80 ? '#ffffff' : col; ctx.strokeStyle = 'rgba(0,0,0,0.6)'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(r.x, r.y, 10, 0, TAU); ctx.fill(); ctx.stroke();
         ctx.fillStyle = '#3b4a2f'; ctx.beginPath(); ctx.arc(r.x, r.y - 2, 9, Math.PI, TAU); ctx.fill();
@@ -19381,7 +19390,7 @@ const BRIEF = {
     revolution: [['🎯', '<b>Wipe out the other side or bring down their castle.</b> Each castle has healing rooms, an armory, towers and wall cannons.'], ['💥', 'Load ammo into your boss strike pad and launch it at the enemy castle. No respawns.']],
 };
 BRIEF.disaster = [['☣️', '<b>Everyone is one team: kill every parasite.</b> They are kept in a restricted lab at the bottom of the giant Helix Tower in the middle of the city. Soon an alert goes off and a swarm of 150 breaks out, fast and deadly.'], ['🔫', 'Mostly pistols: every click fires, as fast as you can click, but each shot kicks. Parasites grow when they eat someone, so kill them while they are small.']];
-BRIEF.wand = [['🪄', '<b>Everyone starts with 15,000,000 health (it grows to 50,000,000 as the game goes on) and a wand.</b> Pick a spell on your spell bar, then click to cast it. You start with Magic Bolts (1,000 each). Every hit unlocks more spells, from Missile Swarm and Cloner Wall to the Antimatter Leak, the Nuclear Briefcase and the Raid (100 soldiers with railguns fighting for you).'], ['⏱️', '<b>No respawns:</b> go down and you\'re out. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Last wizard standing wins, or the most damage after 15 minutes.</b>']];
+BRIEF.wand = [['🪄', '<b>Everyone starts with 15,000,000 health (it grows to 50,000,000 as the game goes on) and a wand.</b> Pick a spell on your spell bar, then click to cast it. You start with Magic Bolts (1,000 each). Every hit unlocks more spells, from Missile Swarm and Cloner Wall to the Antimatter Leak, the Nuclear Briefcase and the Raid (100 soldiers with pistols and swords fighting for you).'], ['⏱️', '<b>No respawns:</b> go down and you\'re out. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Last wizard standing wins, or the most damage after 15 minutes.</b>']];
 BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only shows for a moment when it shoots or gets hit, but it leaves glowing footprints.'], ['🔦', 'Pitch dark: every hunter has a flashlight and a gun. Hunters win if the ghost goes down; the ghost wins if no hunter is left.']];
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
