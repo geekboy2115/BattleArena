@@ -12247,7 +12247,7 @@ function drawNeonLasers(L, T, R, B, now) {
 // Nobody stays dead: you're back 5 seconds later with all your spells. After 15 minutes whoever dealt the most damage wins.
 // The map is the Arcane Academy: a castle courtyard floating in a night sky, with stone walls and towers, crystal
 // pillars, portals that come in matching pairs, bounce runes that fling you across the floor, and potions lying about.
-const WAND = { hp: 10000000, length: 15 * 60000, respawn: 5000, protect: 2500, world: 5200, regenAfter: 8000, regen: 20000, mana: 100, manaRegen: 12,
+const WAND = { hp: 10000000, hpEnd: 50000000, length: 15 * 60000, respawn: 5000, protect: 2500, world: 5200, regenAfter: 8000, regen: 20000, mana: 100, manaRegen: 12,
     orbs: 14, orbEvery: 4000, crystalEvery: 120000, portalCd: 1500, padCd: 900, pad: 2600, heal: 500000, power: 10000 };
 const SPELLS = [
     { id: 'bolt', name: 'Magic Bolt', icon: '✨', at: 0, mana: 0, cd: 220, dmg: 1000, col: '#e2ccff', rgb: '200,160,255' },
@@ -12547,6 +12547,13 @@ function updateWand(dt) {
         G.overAt = G.time + 2200;
         if (place === 1) startVictory();
     }
+    // everyone's health grows as the game goes on: 10,000,000 at the start, 50,000,000 by the end
+    const want = Math.round((WAND.hp + (WAND.hpEnd - WAND.hp) * clamp((G.time - 3000) / WAND.length, 0, 1)) / 1000) * 1000;
+    if (want > Z.all[0].maxHp) {
+        const step = Math.floor(want / 1e7), was = Math.floor(Z.all[0].maxHp / 1e7);
+        for (const f of Z.all) { const d = want - f.maxHp; f.maxHp = want; if (!f.dead) f.hp += d; }
+        if (step > was && G.mode === 'playing') showBanner(`EVERYONE NOW HAS ${(step * 1e7).toLocaleString('en-US')} HEALTH`, false, `Health keeps growing all game, up to ${WAND.hpEnd.toLocaleString('en-US')}`);
+    }
     // back to life 5 seconds after going down, with every spell still unlocked
     for (const f of Z.all) if (f.dead && G.time - f.diedAt >= WAND.respawn && !G.result) {
         const s = findSpawn(G.fighters.filter(o => !o.dead), 500);
@@ -12561,7 +12568,7 @@ function updateWand(dt) {
         const W = f.wiz;
         const mx = wizManaMax(f);
         W.mana = Math.min(mx, W.mana + WAND.manaRegen * mx / WAND.mana * dt);
-        if (G.time - f.lastHurt > WAND.regenAfter) f.hp = Math.min(f.maxHp, f.hp + WAND.regen * dt);
+        if (G.time - f.lastHurt > WAND.regenAfter) f.hp = Math.min(f.maxHp, f.hp + WAND.regen * f.maxHp / WAND.hp * dt);
         // portals (in matching colours) and bounce runes
         if (G.time > (f.portalAt || 0)) for (const q of G.world.portals || []) {
             if (Math.hypot(f.x - q.x, f.y - q.y) > 38) continue;
@@ -12585,12 +12592,12 @@ function updateWand(dt) {
             if (o.gone || Math.hypot(f.x - o.x, f.y - o.y) > f.r + 22) continue;
             o.gone = true;
             const K = ORB_KINDS[o.kind];
-            if (o.kind === 'heal') f.hp = Math.min(f.maxHp, f.hp + WAND.heal);
+            if (o.kind === 'heal') f.hp = Math.min(f.maxHp, f.hp + WAND.heal * f.maxHp / WAND.hp);
             else if (o.kind === 'mana') W.mana = wizManaMax(f);
             else if (o.kind === 'power') W.powerUntil = G.time + WAND.power;
             else if (W.unlocked < SPELLS.length) unlockSpell(f); else W.xp += 250000;
             burst(o.x, o.y, 16, K.col, 220, 'glow');
-            if (f === G.player) { addFloat(f.x, f.y - 40, o.kind === 'heal' ? `+${fmtBig(WAND.heal)}` : o.kind === 'mana' ? 'MANA FULL' : o.kind === 'power' ? 'DOUBLE DAMAGE!' : 'MANA CRYSTAL!', K.col, true); Sound.pickup(); }
+            if (f === G.player) { addFloat(f.x, f.y - 40, o.kind === 'heal' ? `+${fmtBig(WAND.heal * f.maxHp / WAND.hp)}` : o.kind === 'mana' ? 'MANA FULL' : o.kind === 'power' ? 'DOUBLE DAMAGE!' : 'MANA CRYSTAL!', K.col, true); Sound.pickup(); }
             if (o.kind === 'crystal' && G.mode === 'playing') addKillfeed({ name: 'the Mana Crystal' }, f, 'took');
         }
     }
@@ -18941,7 +18948,7 @@ const BRIEF = {
     revolution: [['🎯', '<b>Wipe out the other side or bring down their castle.</b> Each castle has healing rooms, an armory, towers and wall cannons.'], ['💥', 'Load ammo into your boss strike pad and launch it at the enemy castle. No respawns.']],
 };
 BRIEF.disaster = [['☣️', '<b>Everyone is one team: kill every parasite.</b> They are kept in a restricted lab at the bottom of the giant Helix Tower in the middle of the city. Soon an alert goes off and a swarm of 150 breaks out, fast and deadly.'], ['🔫', 'Mostly pistols: every click fires, as fast as you can click, but each shot kicks. Parasites grow when they eat someone, so kill them while they are small.']];
-BRIEF.wand = [['🪄', '<b>Everyone has 10,000,000 health and a wand.</b> Pick a spell on your spell bar, then click to cast it. You start with Magic Bolts (1,000 each). Every hit unlocks more spells, from Missile Swarm and Cloner Wall to the Minefield and ERROR 500.'], ['⏱️', 'Go down and you\'re back 5 seconds later with all your spells. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Most damage after 15 minutes wins.</b>']];
+BRIEF.wand = [['🪄', '<b>Everyone starts with 10,000,000 health (it grows to 50,000,000 as the game goes on) and a wand.</b> Pick a spell on your spell bar, then click to cast it. You start with Magic Bolts (1,000 each). Every hit unlocks more spells, from Missile Swarm and Cloner Wall to the Minefield and ERROR 500.'], ['⏱️', 'Go down and you\'re back 5 seconds later with all your spells. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Most damage after 15 minutes wins.</b>']];
 BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only shows for a moment when it shoots or gets hit, but it leaves glowing footprints.'], ['🔦', 'Pitch dark: every hunter has a flashlight and a gun. Hunters win if the ghost goes down; the ghost wins if no hunter is left.']];
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
