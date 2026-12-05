@@ -17858,6 +17858,7 @@ function setHTML(el, key, value) {
 function updateHUD() {
     const p = G.player;
     const z = G.zone;
+    if (G.wiz) G.alive = G.fighters.reduce((n, f) => n + !f.dead, 0); // Wand Wars: count who is up right now
     setText(hud.alive, 'alive', String(G.alive));
     setText(hud.kills, 'kills', String(p.kills));
     if (G.revolution) {
