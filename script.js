@@ -12833,11 +12833,13 @@ function shadowSlice(f, S, tgt, dmg, vol, me) {
         if (!blockedAt(G.world.grid, nx, ny, f.r + 2)) { ex = nx; ey = ny; break; }
     }
     const ups = tgt === G.player ? 0 : Math.min(30, Math.floor(wizScore(tgt) / S.every)), mult = Math.pow(2, ups);
-    f.x = ex; f.y = ey; f.path = null; f.angle = dir;
+    // a lightning-quick glide rather than a jump, so you see yourself fly through them
+    f.path = null; f.angle = dir;
+    (Z.dashes || (Z.dashes = [])).push({ f, x0, y0, x1: ex, y1: ey, t0: G.time, dur: 170 });
     const len = Math.hypot(ex - x0, ey - y0) + 160;
     Z.scrapes.push({ x0: x0 - Math.cos(dir) * 60, y0: y0 - Math.sin(dir) * 60, x1: x0 + Math.cos(dir) * (len - 60), y1: y0 + Math.sin(dir) * (len - 60), born: G.time, until: G.time + 5000, seed: Math.random() * 1000 });
     // three lightning-fast cuts as you go past
-    for (let k = 0; k < 3; k++) wizLater(k * 60, () => {
+    for (let k = 0; k < 3; k++) wizLater(50 + k * 50, () => {
         if (k === 0 && !tgt.dead && !tgt.gone) damage(tgt, dmg * mult, f, S.name);
         if (inView(tgt.x, tgt.y, 120)) {
             const b = dir + (k - 1) * 0.9;
@@ -12850,7 +12852,7 @@ function shadowSlice(f, S, tgt, dmg, vol, me) {
         Z.zaps.push({ pts: [[x0, y0], [ex, ey]], until: G.time + 180, col: S.col, wide: true });
         for (let k = 0; k < 24; k++) { const q = k / 24; G.particles.push({ type: 'glow', x: x0 + (ex - x0) * q, y: y0 + (ey - y0) * q, vx: rand(-60, 60), vy: rand(-60, 60), life: 0.5, max: 0.5, size: rand(3, 6), color: '#9fe8ff' }); }
     }
-    if (me || inView(f.x, f.y, 200)) G.shake = Math.max(G.shake || 0, 8);
+    if (me) G.shake = Math.max(G.shake || 0, 5);
     Sound.tone(1800, 0.12, 'sawtooth', 0.07 * vol, 200);
 }
 function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
@@ -13108,6 +13110,16 @@ function updateBigSpells(dt) {
     }
     Z.marks = Z.marks.filter(m => G.time < m.until && !(m.t && m.t.dead));
     if (Z.scrapes.length) Z.scrapes = Z.scrapes.filter(c => G.time < c.until);
+    if (Z.dashes && Z.dashes.length) {
+        for (const d of Z.dashes) {
+            const q = Math.min(1, (G.time - d.t0) / d.dur), f = d.f;
+            if (f.dead || f.gone) { d.done = true; continue; }
+            f.x = d.x0 + (d.x1 - d.x0) * q; f.y = d.y0 + (d.y1 - d.y0) * q; f.vx = f.vy = f.kx = f.ky = 0;
+            if (inView(f.x, f.y, 60)) G.particles.push({ type: 'glow', x: f.x + rand(-8, 8), y: f.y + rand(-8, 8), vx: 0, vy: 0, life: 0.35, max: 0.35, size: rand(4, 7), color: '#7fe0ff' });
+            if (q >= 1) d.done = true;
+        }
+        Z.dashes = Z.dashes.filter(d => !d.done);
+    }
     // antimatter leaks: land, crack open, then blow up (5,000,000 right next to it, 3,000,000 in the big blue blast)
     for (const l of Z.leaks) {
         if (l.stick) { if (!l.stick.dead && !l.stick.gone) { l.x = l.stick.x; l.y = l.stick.y; } else l.stick = null; }
@@ -16680,7 +16692,7 @@ function render() {
         }
         if (G.wiz && G.time < (f.shadowUntil || 0)) {
             // Shadow Step: invisible to everyone else; you see yourself as a faint shadow
-            if (f === G.player) { ctx.save(); ctx.globalAlpha = 0.3; ctx.filter = 'brightness(0.3)'; drawFighter(f); ctx.restore(); }
+            if (f === G.player) { ctx.save(); ctx.globalAlpha = 0.3; drawFighter(f); ctx.restore(); }
             continue;
         }
         drawFighter(f);
