@@ -19180,7 +19180,7 @@ function setMenuMode(i, dir) {
     card.classList.remove('slide-left', 'slide-right');
     if (dir) { void card.offsetWidth; card.classList.add(dir > 0 ? 'slide-left' : 'slide-right'); }
     // The battle behind the menu switches to show what this mode looks like
-    $('mode-preview').src = `img/mode-${MODES[menuMode].id}.jpg?v=2`;
+    $('mode-preview').src = `img/mode-${MODES[menuMode].id}.jpg?v=3`;
 }
 
 // Players per team: left half of the slider covers 1–50, right half 50 up to the max for this many teams
