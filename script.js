@@ -12361,7 +12361,13 @@ const wizPower = f => (G.time < f.wiz.powerUntil ? 2 : 1);
 // You pick a spell on the spell bar (or 0–9), then click to cast it. A bot picks a spell when it suits, else a Magic Bolt
 function wandAttack(f) {
     // a person casts whichever spell they've picked on the spell bar (Magic Bolt to start with)
-    if (isHuman(f)) { castSpell(f, f.wiz.sel || 0); return; }
+    // one click, one cast (a click made just before the spell is ready still goes off when it is)
+    if (isHuman(f)) {
+        if (!f.triggerReady) return;
+        const i = f.wiz.sel || 0, ok = castSpell(f, i), wait = (f.wiz.cd[i] || 0) - G.time;
+        if (ok || !(wait > 0 && wait <= 300)) f.triggerReady = false;
+        return;
+    }
     {
         const W = f.wiz, t = f.target, d = t ? dist(f, t) : 9999;
         if (Math.random() < 0.05 * AIK().nades + 0.02) for (let i = W.unlocked - 1; i >= 1; i--) {
@@ -12442,7 +12448,7 @@ function castSpell(f, i, opt) {
             Sound.tone(1400, 0.4, 'triangle', 0.08 * vol, 300);
             break;
         case 'blink': {
-            wizBlast(f.x, f.y, 150, dmg, f, S.name);
+            wizBlast(f.x, f.y, 150, dmg, f, S.name); wizDetonate(f.x, f.y, 150);
             burst(f.x, f.y, 22, S.col, 300, 'glow');
             const want = Math.min(520, Math.hypot(aim.x - f.x, aim.y - f.y)), dir = Math.atan2(aim.y - f.y, aim.x - f.x);
             for (let d = want; d >= 0; d -= 20) {
@@ -12507,7 +12513,7 @@ function endShot(s, hit) {
     const Z = G.wiz;
     s.dead = true;
     if (s.k === 'fire') {
-        wizBlast(s.x, s.y, 170, s.dmg, s.owner, s.name);
+        wizBlast(s.x, s.y, 170, s.dmg, s.owner, s.name); wizDetonate(s.x, s.y, 170);
         Z.burns.push({ x: s.x, y: s.y, R: 150, until: G.time + 3000, owner: s.owner, tick: 0, dmg: SPELLS[2].burn * (s.dmg / SPELLS[2].dmg) });
         if (inView(s.x, s.y, 200)) {
             G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.4, max: 0.4, size: 170, color: '#ffb347' });
@@ -12632,7 +12638,7 @@ function updateWand(dt) {
         if (h.tick <= 0) { h.tick = 0.25; wizBlast(h.x, h.y, 200, h.dmg * 0.25, h.owner, 'Black Hole'); }
         if (G.time >= h.until) {
             h.done = true;
-            wizBlast(h.x, h.y, 280, SPELLS[7].pop * (h.dmg / SPELLS[7].dmg), h.owner, 'Black Hole');
+            wizBlast(h.x, h.y, 280, SPELLS[7].pop * (h.dmg / SPELLS[7].dmg), h.owner, 'Black Hole'); wizDetonate(h.x, h.y, 280);
             if (inView(h.x, h.y, 300)) { G.particles.push({ type: 'ring', x: h.x, y: h.y, vx: 0, vy: 0, life: 0.5, max: 0.5, size: 300, color: '#d27dff' }); burst(h.x, h.y, 40, '#b26bff', 420, 'glow'); G.shake = Math.max(G.shake, 10); }
         }
     }
@@ -12657,7 +12663,7 @@ function updateWand(dt) {
     // shooting stars landing
     for (const s of Z.stars) if (G.time >= s.at) {
         s.done = true;
-        wizBlast(s.x, s.y, s.R || 110, s.dmg, s.owner, s.name || 'Starfall');
+        wizBlast(s.x, s.y, s.R || 110, s.dmg, s.owner, s.name || 'Starfall'); wizDetonate(s.x, s.y, s.R || 110);
         if (s.kind === 'geyser') { if (inView(s.x, s.y, 150)) { burst(s.x, s.y, 18, s.col, 380, 'glow'); burst(s.x, s.y, 8, '#ffe27a', 240, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.35, max: 0.35, size: s.R, color: s.col }); G.shake = Math.max(G.shake, 4); } }
         else if (inView(s.x, s.y, 150)) { burst(s.x, s.y, 12, '#ffe27a', 260, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.3, max: 0.3, size: 110, color: '#fff2b0' }); G.shake = Math.max(G.shake, 4); }
     }
@@ -12692,6 +12698,7 @@ function wizFoesNear(f, x, y, R, n) {
 const wizLater = (ms, fn) => G.wiz.later.push({ at: G.time + ms, fn });
 const wizMark = o => G.wiz.marks.push(Object.assign({ born: G.time }, o));
 function wizBoom(x, y, col, R) {
+    wizDetonate(x, y, R);
     if (!inView(x, y, R)) return;
     G.particles.push({ type: 'ring', x, y, vx: 0, vy: 0, life: 0.5, max: 0.5, size: R, color: col });
     burst(x, y, 30, col, 340, 'glow'); burst(x, y, 12, '#ffffff', 200, 'glow');
@@ -12770,7 +12777,7 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             for (let k = 0; k < n; k++) for (let tries = 0; tries < 6; tries++) {
                 const x = rand(120, W - 120), y = rand(120, W - 120);
                 if (blockedAt(G.world.grid, x, y, 18)) continue;
-                wizMine({ x, y, owner: f, dmg, armAt: G.time + 1500 + rand(0, 800), until: G.time + 90000, seed: Math.random() * TAU });
+                wizMine({ x, y, owner: f, dmg, armAt: G.time + 1500 + rand(0, 800), until: G.time + 60000, seed: Math.random() * TAU });
                 break;
             }
             if (G.mode === 'playing' && !me) addKillfeed({ name: `${f.name}'s Minefield` }, { name: `${n} mines` }, 'scattered');
@@ -12943,16 +12950,31 @@ function updateBigSpells(dt) {
                 const cell = Z.mineGrid.get(`${gx},${gy}`);
                 if (cell) for (const m of cell) {
                     if (m.done || m.owner === f || G.time < m.armAt || !foe(m.owner, f) || Math.hypot(f.x - m.x, f.y - m.y) > f.r + 24) continue;
-                    m.done = true;
-                    wizBlast(m.x, m.y, 130, m.dmg, m.owner, 'Minefield'); wizBoom(m.x, m.y, '#ff6b3d', 130);
+                    mineGoOff(m);
                 }
             }
         }
+        // mines caught in an explosion go off a moment later (so a blast can set off a whole chain of them)
+        for (const m of Z.mines) if (m.boomAt && !m.done && G.time >= m.boomAt) mineGoOff(m);
         if (G.time > (Z.mineSweep || 0)) {
             Z.mineSweep = G.time + 1000;
             Z.mines = Z.mines.filter(m => !m.done && G.time < m.until);
             const old = Z.mines; Z.mines = []; Z.mineGrid = new Map(); for (const m of old) wizMine(m);
         }
+    }
+}
+function mineGoOff(m) {
+    m.done = true;
+    wizBlast(m.x, m.y, 130, m.dmg, m.owner, 'Minefield'); wizBoom(m.x, m.y, '#ff6b3d', 130);
+}
+// An explosion sets off every mine it reaches (anyone's mines, armed or not)
+function wizDetonate(x, y, R) {
+    const Z = G.wiz;
+    if (!Z || !Z.mines.length) return;
+    const c0 = ((x - R) / 200) | 0, c1 = ((x + R) / 200) | 0, r0 = ((y - R) / 200) | 0, r1 = ((y + R) / 200) | 0;
+    for (let gx = c0; gx <= c1; gx++) for (let gy = r0; gy <= r1; gy++) {
+        const cell = Z.mineGrid.get(`${gx},${gy}`);
+        if (cell) for (const m of cell) if (!m.done && !m.boomAt && Math.hypot(m.x - x, m.y - y) < R + 10) m.boomAt = G.time + rand(90, 180);
     }
 }
 // Big-spell things on the floor: mines, Sky Crack warnings, the sun's glow
