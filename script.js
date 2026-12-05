@@ -12554,8 +12554,8 @@ function updateWand(dt) {
         for (const f of Z.all) { const d = want - f.maxHp; f.maxHp = want; if (!f.dead) f.hp += d; }
         if (step > was && G.mode === 'playing') showBanner(`EVERYONE NOW HAS ${(step * 1e7).toLocaleString('en-US')} HEALTH`, false, `Health keeps growing all game, up to ${WAND.hpEnd.toLocaleString('en-US')}`);
     }
-    // no respawns in a real game (the menu demo still brings wizards back so it keeps going)
-    for (const f of Z.all) if (f.dead && G.mode !== 'playing' && G.time - f.diedAt >= WAND.respawn && !G.result) {
+    // no respawns, ever: whoever goes down stays down (the menu demo starts a fresh match when few are left)
+    if (false) for (const f of Z.all) {
         const s = findSpawn(G.fighters.filter(o => !o.dead), 500);
         Object.assign(f, { x: s.x, y: s.y, vx: 0, vy: 0, kx: 0, ky: 0, dead: false, hp: f.maxHp, healing: null, stunUntil: 0, frozenUntil: 0, gone: false, statue: null, spotUntil: 0, protectUntil: G.time + WAND.protect, mode: 'wander', target: null, goal: null, path: null, nextThink: G.time, lastHurt: -9999 });
         f.wiz.mana = wizManaMax(f);
