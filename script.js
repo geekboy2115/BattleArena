@@ -4678,7 +4678,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -12275,6 +12275,8 @@ const SPELLS = [
     { id: 'pocket', name: 'Pocket Dimension', icon: '👝', at: 23200000, mana: 300, cd: 120000, dmg: 3000000, splash: 500000, tgt: true, col: '#7a5cff', rgb: '122,92,255' },
     { id: 'spot', name: 'Spotlight', icon: '🔦', at: 26500000, mana: 300, cd: 120000, dur: 6000, tgt: true, col: '#fff6b0', rgb: '255,246,176' },
     { id: 'sun', name: 'Second Sun', icon: '☀️', at: 28300000, mana: 350, cd: 150000, dmg: 500000, dur: 6000, col: '#ffd84a', rgb: '255,216,74' },
+    { id: 'arrows', name: 'Energy Arrows', icon: '🏹', at: 29000000, mana: 260, cd: 100000, dmg: 2000000, n: 100, col: '#7dfbff', rgb: '125,251,255' },
+    { id: 'leak', name: 'Antimatter Leak', icon: '☢️', at: 29500000, mana: 300, cd: 110000, dmg: 3000000, near: 5000000, R: 620, Rn: 200, col: '#3d8bff', rgb: '61,139,255' },
     { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
     { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' }
 ];
@@ -12874,6 +12876,27 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             Z.suns.push({ x: q.x, y: q.y, born: G.time, until: G.time + S.dur, dur: S.dur, owner: f, dmg, tick: 0, R: 200 });
             break;
         }
+        case 'arrows': {
+            // 100 glowing arrows scattered in every direction from you, each one 2,000,000
+            const n = S.n * (twin ? 2 : 1);
+            for (let k = 0; k < n; k++) {
+                const b = (k / n) * TAU + rand(-0.12, 0.12), sp = rand(950, 1450);
+                Z.shots.push({ k: 'arrow', x: f.x, y: f.y - f.r * 0.3, vx: Math.cos(b) * sp, vy: Math.sin(b) * sp, life: rand(0.8, 1.3), delay: rand(0, 220), r: 6, owner: f, name: S.name, col: S.col, rgb: S.rgb, dmg, trail: [] });
+            }
+            if (inView(f.x, f.y, 200)) { G.particles.push({ type: 'ring', x: f.x, y: f.y, vx: 0, vy: 0, life: 0.4, max: 0.4, size: 160, color: S.col }); burst(f.x, f.y, 30, S.col, 380, 'glow'); }
+            Sound.tone(1400, 0.35, 'triangle', 0.07 * vol, 2600);
+            break;
+        }
+        case 'leak': {
+            // a ball with a danger sign: it's thrown, lands, cracks... and goes off in a huge blue explosion
+            const n = twin ? 2 : 1;
+            for (let k = 0; k < n; k++) {
+                const q = toward(750), x = clamp(q.x + (k ? rand(-220, 220) : 0), 60, W - 60), y = clamp(q.y + (k ? rand(-220, 220) : 0), 60, W - 60);
+                Z.leaks.push({ x0: f.x, y0: f.y - f.r * 0.3, x, y, born: G.time, land: G.time + 700, at: G.time + 2000, owner: f, dmg, near: S.near * pw, R: S.R, Rn: S.Rn, name: S.name, seed: Math.random() * 1000 });
+            }
+            Sound.tone(220, 0.5, 'sine', 0.06 * vol, 440);
+            break;
+        }
         case 'finale': {
             const skip = new Set(['finale', 'wish', 'blink', 'phoenix', 'cuts', 'mines', 'cloner']);
             for (let j = 1; j < f.wiz.unlocked; j++) if (!skip.has(SPELLS[j].id)) castSpell(f, j, { free: true });
@@ -12906,6 +12929,25 @@ function updateBigSpells(dt) {
         if (due.length) { Z.later = Z.later.filter(e => G.time < e.at); for (const e of due) e.fn(); }
     }
     Z.marks = Z.marks.filter(m => G.time < m.until && !(m.t && m.t.dead));
+    // antimatter leaks: land, crack open, then blow up (5,000,000 right next to it, 3,000,000 in the big blue blast)
+    for (const l of Z.leaks) {
+        if (!l.landed && G.time >= l.land) {
+            l.landed = true;
+            if (inView(l.x, l.y, 100)) { burst(l.x, l.y, 10, '#9cc8ff', 160, 'glow'); Sound.tone(900, 0.2, 'square', 0.05 * Sound.volAt(l.x, l.y), 300); }
+        }
+        if (G.time >= l.at) {
+            l.done = true;
+            wizBlast(l.x, l.y, l.R, l.dmg, l.owner, l.name);
+            wizBlast(l.x, l.y, l.Rn, l.near - l.dmg, l.owner, l.name);
+            wizBoom(l.x, l.y, '#3d8bff', l.R, l.owner);
+            if (inView(l.x, l.y, l.R)) {
+                G.particles.push({ type: 'ring', x: l.x, y: l.y, vx: 0, vy: 0, life: 0.8, max: 0.8, size: l.R * 1.1, color: '#9cdcff' });
+                burst(l.x, l.y, 60, '#3d8bff', 700, 'glow'); burst(l.x, l.y, 30, '#e8f6ff', 450, 'glow');
+                G.flash = Math.max(G.flash, 0.35); G.flashColor = '80,150,255'; G.shake = Math.max(G.shake, 22);
+            }
+        }
+    }
+    if (Z.leaks.length) Z.leaks = Z.leaks.filter(l => !l.done);
     // tsunami walls: hit everyone once as they pass and carry them along
     for (const w of Z.waves) {
         w.d += w.sp * dt;
@@ -13040,8 +13082,50 @@ function drawBigSpellsGround(now) {
     }
 }
 // Big-spell things in the air: waves, suns, the Cloner Wall and the icons over people's heads
+function drawLeaks(Z) {
+    for (const l of Z.leaks) {
+        const t = clamp((G.time - l.born) / (l.land - l.born), 0, 1);
+        const x = lerp(l.x0, l.x, t), y = lerp(l.y0, l.y, t), h = Math.sin(Math.PI * t) * 170;
+        if (!inView(x, y, l.R)) continue;
+        ctx.save();
+        if (l.landed) {
+            // the warning: where the blast will reach, and the cracks spreading as it gets ready to go
+            const k = clamp((G.time - l.land) / (l.at - l.land), 0, 1), pulse = 0.5 + 0.5 * Math.sin(G.time / (90 - k * 60));
+            ctx.globalCompositeOperation = 'lighter';
+            ctx.strokeStyle = `rgba(61,139,255,${0.25 + 0.35 * pulse})`; ctx.lineWidth = 4; ctx.setLineDash([22, 16]);
+            ctx.beginPath(); ctx.arc(l.x, l.y, l.R, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+            ctx.fillStyle = `rgba(61,139,255,${0.05 + 0.12 * k})`; ctx.beginPath(); ctx.arc(l.x, l.y, l.R, 0, TAU); ctx.fill();
+            const g = ctx.createRadialGradient(l.x, l.y, 0, l.x, l.y, 60 + 120 * k);
+            g.addColorStop(0, `rgba(160,210,255,${0.6 + 0.4 * pulse})`); g.addColorStop(1, 'rgba(61,139,255,0)');
+            ctx.fillStyle = g; ctx.beginPath(); ctx.arc(l.x, l.y, 60 + 120 * k, 0, TAU); ctx.fill();
+            ctx.strokeStyle = '#aee0ff'; ctx.lineWidth = 3;
+            for (let c = 0; c < 9; c++) {
+                let a = l.seed + c * 0.7, px = l.x, py = l.y; const len = (30 + (c * 37 % 50)) * (0.3 + k * 1.6);
+                ctx.beginPath(); ctx.moveTo(px, py);
+                for (let s = 1; s <= 4; s++) { a += Math.sin(l.seed * 3 + c * 5 + s) * 0.6; px += Math.cos(a) * len / 4; py += Math.sin(a) * len / 4; ctx.lineTo(px, py); }
+                ctx.stroke();
+            }
+            ctx.globalCompositeOperation = 'source-over';
+        } else {
+            ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x, y + 6, 16, 7, 0, 0, TAU); ctx.fill();
+        }
+        // the ball itself, with its danger sign
+        const by = y - h, spin = l.landed ? 0 : (G.time - l.born) / 120;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(61,139,255,0.45)'; ctx.beginPath(); ctx.arc(x, by, 30, 0, TAU); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = '#0d1a3a'; ctx.strokeStyle = '#6fb4ff'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(x, by, 19, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.translate(x, by); ctx.rotate(spin);
+        ctx.fillStyle = '#ffd400'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(11, 8); ctx.lineTo(-11, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#000'; ctx.fillRect(-1.5, -5, 3, 7); ctx.fillRect(-1.5, 4, 3, 2.5);
+        ctx.restore();
+    }
+}
 function drawBigSpellsAir(now) {
     const Z = G.wiz;
+    if (Z.leaks.length) drawLeaks(Z);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const w of Z.waves) {
@@ -13221,6 +13305,16 @@ function drawWandSpells(now) {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const s of Z.shots) {
         if (s.delay > 0 || !inView(s.x, s.y, 120)) continue;
+        if (s.k === 'arrow') {
+            // a glowing arrow: a bright shaft along its flight and a pointed head
+            const sp = Math.hypot(s.vx, s.vy) || 1, dx = s.vx / sp, dy = s.vy / sp, L = 46;
+            ctx.strokeStyle = `rgba(${s.rgb},0.35)`; ctx.lineWidth = 10;
+            ctx.beginPath(); ctx.moveTo(s.x - dx * L, s.y - dy * L); ctx.lineTo(s.x, s.y); ctx.stroke();
+            ctx.strokeStyle = '#e8ffff'; ctx.lineWidth = 3; ctx.stroke();
+            ctx.fillStyle = s.col; ctx.beginPath();
+            ctx.moveTo(s.x + dx * 12, s.y + dy * 12); ctx.lineTo(s.x - dx * 4 - dy * 7, s.y - dy * 4 + dx * 7); ctx.lineTo(s.x - dx * 4 + dy * 7, s.y - dy * 4 - dx * 7); ctx.closePath(); ctx.fill();
+            continue;
+        }
         const tr = s.trail;
         if (tr.length >= 4) {
             ctx.strokeStyle = `rgba(${s.rgb},0.35)`; ctx.lineWidth = s.r * 1.6;
