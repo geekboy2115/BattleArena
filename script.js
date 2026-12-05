@@ -4675,7 +4675,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], pulls: [], lines: [], suns: [], mines: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -12260,31 +12260,17 @@ const SPELLS = [
     // ----- after Starfall: the big ones (tgt: needs someone to cast it on) -----
     { id: 'cloner', name: 'Cloner Wall', icon: '🧱', at: 2000000, mana: 60, cd: 30000, dur: 10000, self: true, col: '#7dffe0', rgb: '125,255,224' },
     { id: 'wish', name: 'Wish', icon: '🪄', at: 2200000, mana: 100, cd: 90000, col: '#ffe9a8', rgb: '255,233,168' },
-    { id: 'recycle', name: 'Recycle Bin', icon: '🗑️', at: 2400000, mana: 120, cd: 50000, dmg: 1200000, tgt: true, col: '#9fe870', rgb: '160,232,112' },
-    { id: 'sender', name: 'Return to Sender', icon: '📦', at: 2800000, mana: 130, cd: 55000, dmg: 800000, tgt: true, col: '#e0a060', rgb: '224,160,96' },
-    { id: 'trapdoor', name: 'Trapdoor', icon: '🚪', at: 3200000, mana: 130, cd: 55000, dmg: 1500000, tgt: true, col: '#c08a5a', rgb: '192,138,90' },
     { id: 'tsunami', name: 'Tsunami Wall', icon: '🌊', at: 3700000, mana: 140, cd: 60000, dmg: 700000, col: '#4fb8ff', rgb: '80,184,255' },
-    { id: 'whoami', name: 'Who Are You?', icon: '❓', at: 4200000, mana: 180, cd: 75000, dur: 6000, tgt: true, col: '#ffd23d', rgb: '255,210,60' },
-    { id: 'cutpaste', name: 'Cut & Paste', icon: '✂️', at: 4800000, mana: 200, cd: 80000, dmg: 200000, tgt: true, col: '#ff9ad5', rgb: '255,154,213' },
     { id: 'banish', name: 'Banish', icon: '🌑', at: 5400000, mana: 150, cd: 60000, dmg: 300000, dur: 5000, tgt: true, col: '#8a6bff', rgb: '138,107,255' },
     { id: 'prison', name: 'Time Prison', icon: '⌛', at: 6000000, mana: 160, cd: 65000, dmg: 2000000, dur: 4000, tgt: true, col: '#ffcf7a', rgb: '255,207,122' },
     { id: 'cuts', name: 'Thousand Cuts', icon: '⚔️', at: 6700000, mana: 160, cd: 65000, dmg: 150000, n: 20, col: '#ff5d73', rgb: '255,93,115' },
-    { id: 'disappear', name: 'Disappearing Act', icon: '🎩', at: 7400000, mana: 170, cd: 70000, dmg: 1000000, n: 3, tgt: true, col: '#d9b3ff', rgb: '217,179,255' },
-    { id: 'locked', name: 'Locked Out', icon: '🔒', at: 8200000, mana: 200, cd: 80000, dmg: 400000, dur: 5000, tgt: true, col: '#c0c8d8', rgb: '192,200,216' },
-    { id: 'mines', name: 'Minefield', icon: '💣', at: 9000000, mana: 150, cd: 60000, dmg: 500000, n: 800, col: '#ff6b3d', rgb: '255,107,61' },
+    { id: 'mines', name: 'Minefield', icon: '💣', at: 9000000, mana: 150, cd: 60000, dmg: 500000, n: 300, col: '#ff6b3d', rgb: '255,107,61' },
     { id: 'skycrack', name: 'Sky Crack', icon: '🌩️', at: 9900000, mana: 200, cd: 80000, dmg: 2000000, col: '#e8f4ff', rgb: '232,244,255' },
-    { id: 'range', name: 'Out of Range', icon: '📵', at: 10800000, mana: 220, cd: 90000, dmg: 1800000, col: '#ff8f5a', rgb: '255,143,90' },
-    { id: 'unsub', name: 'Unsubscribe', icon: '🔴', at: 11800000, mana: 220, cd: 90000, dmg: 2500000, tgt: true, col: '#ff3b3b', rgb: '255,59,59' },
-    { id: 'dnd', name: 'Do Not Disturb', icon: '🔕', at: 12800000, mana: 200, cd: 80000, dmg: 1000000, dur: 6000, self: true, col: '#b0b8ff', rgb: '176,184,255' },
     { id: 'phoenix', name: 'Phoenix Dive', icon: '🐦‍🔥', at: 13900000, mana: 220, cd: 90000, dmg: 2500000, heal: 1000000, col: '#ff7a2b', rgb: '255,122,43' },
-    { id: 'sweep', name: 'Clean Sweep', icon: '🧹', at: 15000000, mana: 260, cd: 110000, dmg: 2000000, col: '#e6d28a', rgb: '230,210,138' },
-    { id: 'balloon', name: 'Float Away', icon: '🎈', at: 16200000, mana: 240, cd: 100000, dmg: 1500000, n: 5, tgt: true, col: '#ff6b9a', rgb: '255,107,154' },
     { id: 'crush', name: 'Gravity Crush', icon: '🪐', at: 17500000, mana: 280, cd: 120000, dmg: 3500000, col: '#c38bff', rgb: '195,139,255' },
     { id: 'statue', name: 'Frozen in Time', icon: '🧊', at: 18800000, mana: 280, cd: 120000, dur: 5000, tgt: true, col: '#aee9ff', rgb: '174,233,255' },
-    { id: 'denied', name: 'ACCESS DENIED', icon: '🚫', at: 20200000, mana: 300, cd: 120000, dur: 8000, tgt: true, col: '#ff2e4d', rgb: '255,46,77' },
     { id: 'breach', name: 'Core Breach', icon: '🌋', at: 21700000, mana: 320, cd: 130000, dmg: 600000, n: 40, col: '#ff5a1f', rgb: '255,90,31' },
     { id: 'pocket', name: 'Pocket Dimension', icon: '👝', at: 23200000, mana: 300, cd: 120000, dmg: 3000000, splash: 500000, tgt: true, col: '#7a5cff', rgb: '122,92,255' },
-    { id: 'lost', name: 'Lost & Found', icon: '📭', at: 24800000, mana: 320, cd: 130000, dur: 10000, tgt: true, col: '#f3e2b0', rgb: '243,226,176' },
     { id: 'spot', name: 'Spotlight', icon: '🔦', at: 26500000, mana: 300, cd: 120000, dur: 6000, tgt: true, col: '#fff6b0', rgb: '255,246,176' },
     { id: 'sun', name: 'Second Sun', icon: '☀️', at: 28300000, mana: 350, cd: 150000, dmg: 500000, dur: 6000, col: '#ffd84a', rgb: '255,216,74' },
     { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
@@ -12298,7 +12284,7 @@ const wizManaMax = f => WAND.mana + Math.max(0, ((f.wiz && f.wiz.unlocked) || 1)
 // The wand's tip glows brighter and changes colour as you unlock more: white, green, blue, purple, gold, then rainbow
 const WAND_TIPS = ['#ffffff', '#ffffff', '#7dffa0', '#7dffa0', '#6ec8ff', '#6ec8ff', '#c77dff', '#c77dff', '#ffd23d', null];
 const wandTip = f => WAND_TIPS[Math.max(0, ((f.wiz && f.wiz.unlocked) || 1) - 1)] || `hsl(${(G.time / 6) % 360},100%,65%)`;
-const ORB_KINDS = { scroll: { col: '#f3e2b0', rgb: '243,226,176', name: 'Lost Spells' }, heal: { col: '#ff4f6d', rgb: '255,80,110', name: 'Health Potion' }, mana: { col: '#4fa8ff', rgb: '80,170,255', name: 'Mana Potion' }, power: { col: '#ffc23d', rgb: '255,195,60', name: 'Power Potion' }, crystal: { col: '#d27dff', rgb: '210,125,255', name: 'Mana Crystal' } };
+const ORB_KINDS = { heal: { col: '#ff4f6d', rgb: '255,80,110', name: 'Health Potion' }, mana: { col: '#4fa8ff', rgb: '80,170,255', name: 'Mana Potion' }, power: { col: '#ffc23d', rgb: '255,195,60', name: 'Power Potion' }, crystal: { col: '#d27dff', rgb: '210,125,255', name: 'Mana Crystal' } };
 function fmtBig(n) {
     n = Math.max(0, n);
     if (n >= 1e6) return `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, '')}M`;
@@ -12383,7 +12369,7 @@ function wandAttack(f) {
             if (G.time < (W.cd[i] || 0) || W.mana < S.mana) continue;
             if (i >= 6 && Math.random() < (i >= 10 ? 0.85 : 0.7)) continue;  // (bots save their biggest spells for now and then)
             const ok = S.id === 'frost' ? d < 250 : S.id === 'blink' ? d > 650 || (f.hp < f.maxHp * 0.3 && Math.random() < 0.3) : S.id === 'chain' ? d < 700
-                : S.id === 'dnd' ? f.hp < f.maxHp * 0.4 : S.id === 'range' ? d < 450 : S.id === 'phoenix' ? d < 800 : d < 900;
+                : S.id === 'phoenix' ? d < 800 : d < 900;
             if (ok && castSpell(f, i)) return;
         }
     }
@@ -12407,7 +12393,6 @@ function castSpell(f, i, opt) {
     const say = (t, c) => { if (f === G.player && !free && G.time > (W.saidAt || 0)) { W.saidAt = G.time + 700; addFloat(f.x, f.y - 40, t, c); Sound.empty(); } };
     if (!free) {
         if (i >= W.unlocked) { say(`${S.name} unlocks at ${fmtBig(S.at)} damage`, '#b8b0d0'); return false; }
-        if (i > 0 && G.time < (f.silenceUntil || 0)) { say('You can\'t cast spells right now!', '#ffd23d'); return false; }
         if (G.time < (W.cd[i] || 0)) return false;
         if (W.mana < S.mana) { say('Not enough mana', '#4fa8ff'); return false; }
     }
@@ -12549,7 +12534,7 @@ function updateWand(dt) {
     // back to life 5 seconds after going down, with every spell still unlocked
     for (const f of Z.all) if (f.dead && G.time - f.diedAt >= WAND.respawn && !G.result) {
         const s = findSpawn(G.fighters.filter(o => !o.dead), 500);
-        Object.assign(f, { x: s.x, y: s.y, vx: 0, vy: 0, kx: 0, ky: 0, dead: false, hp: f.maxHp, healing: null, stunUntil: 0, frozenUntil: 0, gone: false, statue: null, silenceUntil: 0, deniedUntil: 0, vulnUntil: 0, spotUntil: 0, protectUntil: G.time + WAND.protect, mode: 'wander', target: null, goal: null, path: null, nextThink: G.time, lastHurt: -9999 });
+        Object.assign(f, { x: s.x, y: s.y, vx: 0, vy: 0, kx: 0, ky: 0, dead: false, hp: f.maxHp, healing: null, stunUntil: 0, frozenUntil: 0, gone: false, statue: null, spotUntil: 0, protectUntil: G.time + WAND.protect, mode: 'wander', target: null, goal: null, path: null, nextThink: G.time, lastHurt: -9999 });
         f.wiz.mana = wizManaMax(f);
         G.fighters.push(f);
         if (inView(f.x, f.y, 100)) { G.particles.push({ type: 'ring', x: f.x, y: f.y, vx: 0, vy: 0, life: 0.6, max: 0.6, size: 80, color: '#d27dff' }); burst(f.x, f.y, 20, '#d27dff', 260, 'glow'); }
@@ -12581,16 +12566,15 @@ function updateWand(dt) {
         }
         // potions and the Mana Crystal
         for (const o of Z.orbs) {
-            if (o.gone || (o.kind === 'scroll' && o.for !== f) || Math.hypot(f.x - o.x, f.y - o.y) > f.r + 22) continue;
+            if (o.gone || Math.hypot(f.x - o.x, f.y - o.y) > f.r + 22) continue;
             o.gone = true;
             const K = ORB_KINDS[o.kind];
-            if (o.kind === 'scroll') { f.silenceUntil = 0; for (const q of Z.orbs) if (q.kind === 'scroll' && q.for === f) q.gone = true; }
-            else if (o.kind === 'heal') f.hp = Math.min(f.maxHp, f.hp + WAND.heal);
+            if (o.kind === 'heal') f.hp = Math.min(f.maxHp, f.hp + WAND.heal);
             else if (o.kind === 'mana') W.mana = wizManaMax(f);
             else if (o.kind === 'power') W.powerUntil = G.time + WAND.power;
             else if (W.unlocked < SPELLS.length) unlockSpell(f); else W.xp += 250000;
             burst(o.x, o.y, 16, K.col, 220, 'glow');
-            if (f === G.player) { addFloat(f.x, f.y - 40, o.kind === 'scroll' ? 'SPELLS FOUND!' : o.kind === 'heal' ? `+${fmtBig(WAND.heal)}` : o.kind === 'mana' ? 'MANA FULL' : o.kind === 'power' ? 'DOUBLE DAMAGE!' : 'MANA CRYSTAL!', K.col, true); Sound.pickup(); }
+            if (f === G.player) { addFloat(f.x, f.y - 40, o.kind === 'heal' ? `+${fmtBig(WAND.heal)}` : o.kind === 'mana' ? 'MANA FULL' : o.kind === 'power' ? 'DOUBLE DAMAGE!' : 'MANA CRYSTAL!', K.col, true); Sound.pickup(); }
             if (o.kind === 'crystal' && G.mode === 'playing') addKillfeed({ name: 'the Mana Crystal' }, f, 'took');
         }
     }
@@ -12743,17 +12727,10 @@ function wizMine(m) {
     Z.mines.push(m);
     let c = Z.mineGrid.get(k); if (!c) Z.mineGrid.set(k, c = []); c.push(m);
 }
-// How a hit changes in Wand Wars: ACCESS DENIED bounces it back, the Cloner Wall halves it, Who Are You?/Spotlight make it bigger,
+// How a hit changes in Wand Wars: the Cloner Wall halves it, Spotlight makes it bigger,
 // and a statue (Frozen in Time) keeps count of everything it takes
 function wizDamageMods(t, dmg, attacker, weapon) {
-    if (attacker && attacker !== t && G.time < (attacker.deniedUntil || 0) && weapon !== 'ACCESS DENIED') {
-        const by = attacker.deniedBy;
-        damage(attacker, dmg, by && by !== attacker && !by.dead ? by : null, 'ACCESS DENIED');
-        if (Math.random() < 0.25 && inView(t.x, t.y, 60)) addFloat(t.x, t.y - 50, 'DENIED', '#ff2e4d');
-        return 0;
-    }
     if (attacker && attacker !== t && t.wiz && G.time < (t.wiz.clonerUntil || 0)) dmg *= 0.5;
-    if (G.time < (t.vulnUntil || 0)) dmg *= t.vulnMul || 1;
     if (G.time < (t.spotUntil || 0)) dmg *= 1.5;
     if (t.statue) t.statue.acc += dmg;
     return dmg;
@@ -12769,47 +12746,10 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             if (me) showBanner('🧱 CLONER WALL', false, 'Your spells fire twice, and enemy hits do half damage for 10 seconds');
             Sound.tone(520, 0.4, 'triangle', 0.08 * vol, 1040);
             break;
-        case 'recycle':
-            told(tgt, 'RECYCLE BIN', `${f.name} threw you in the trash!`);
-            wizVanish(tgt, 3000, '🗑️', S.col, t => { damage(t, dmg, f, S.name); wizBoom(t.x, t.y, S.col, 110); });
-            break;
-        case 'sender':
-            told(tgt, 'RETURN TO SENDER', 'You got wrapped up and mailed across the map!');
-            wizVanish(tgt, 1200, '📦', S.col, t => {
-                // the farthest of a few spots from whoever sent them
-                let best = null, bd = -1;
-                for (let k = 0; k < 16; k++) { const q = wizFreeSpot(rand(200, W - 200), rand(200, W - 200)), d = Math.hypot(q.x - f.x, q.y - f.y); if (d > bd) { bd = d; best = q; } }
-                t.x = best.x; t.y = best.y; t.path = null;
-                wizMark({ x: t.x, y: t.y, icon: '📦', col: S.col, until: G.time + 400 });
-                damage(t, dmg, f, S.name); wizBoom(t.x, t.y, S.col, 150);
-            });
-            break;
-        case 'trapdoor':
-            told(tgt, 'TRAPDOOR', 'You fell through the floor...');
-            wizVanish(tgt, 4000, '🚪', S.col, t => { damage(t, dmg, f, S.name); wizBoom(t.x, t.y, '#ffe27a', 170); if (inView(t.x, t.y, 100)) addFloat(t.x, t.y - 60, 'THUD!', '#ffe27a', true); });
-            break;
         case 'tsunami': {
             const b = Math.atan2(aim.y - f.y, aim.x - f.x);
             Z.waves.push({ x: f.x, y: f.y, dir: b, d: 0, sp: 950, half: 650, max: 3200, owner: f, dmg, hit: new Set(), name: S.name });
             Sound.tone(80, 1.2, 'sawtooth', 0.08 * vol, 160);
-            break;
-        }
-        case 'whoami':
-            tgt.silenceUntil = G.time + S.dur; tgt.vulnUntil = G.time + S.dur; tgt.vulnMul = 2;
-            wizMark({ t: tgt, icon: '❓', col: S.col, until: G.time + S.dur });
-            told(tgt, 'WHO ARE YOU?', 'You forgot all your spells, and you take double damage!');
-            break;
-        case 'cutpaste': {
-            const ox = tgt.x, oy = tgt.y, a = f.angle;
-            let spot = null;
-            for (const d of [100, 75, 55]) { const nx = f.x + Math.cos(a) * d, ny = f.y + Math.sin(a) * d; if (!blockedAt(G.world.grid, nx, ny, tgt.r)) { spot = { x: nx, y: ny }; break; } }
-            if (spot) { tgt.x = spot.x; tgt.y = spot.y; tgt.path = null; }
-            Z.zaps.push({ pts: [[ox, oy], [tgt.x, tgt.y]], until: G.time + 300, col: S.col, wide: true });
-            tgt.stunUntil = Math.max(tgt.stunUntil || 0, G.time + 3000);
-            wizMark({ t: tgt, icon: '✂️', col: S.col, until: G.time + 3000 });
-            damage(tgt, dmg, f, S.name);
-            if (tgt === G.player) { G.cam.x = tgt.x; G.cam.y = tgt.y; }
-            told(tgt, 'CUT & PASTE', `${f.name} pasted you right in front of them!`);
             break;
         }
         case 'banish':
@@ -12824,21 +12764,6 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             break;
         case 'cuts':
             Z.seqs.push({ owner: f, left: S.n, next: G.time, dmg, name: S.name });
-            break;
-        case 'disappear':
-            for (const t of wizFoesNear(f, tgt.x, tgt.y, 600, S.n)) {
-                told(t, 'POOF!', 'A magician made you disappear...');
-                wizVanish(t, 3000, '🎩', S.col, q => {
-                    damage(q, dmg, f, S.name);
-                    if (inView(q.x, q.y, 100)) for (const c of ['#ff4f6d', '#ffd23d', '#7dffa0', '#6ec8ff', '#ffffff']) burst(q.x, q.y, 8, c, 320, 'glow');
-                });
-            }
-            break;
-        case 'locked':
-            tgt.stunUntil = Math.max(tgt.stunUntil || 0, G.time + S.dur);
-            Z.dots.push({ t: tgt, owner: f, dps: dmg, until: G.time + S.dur, tick: 0, name: S.name });
-            wizMark({ t: tgt, icon: '🔒', col: S.col, until: G.time + S.dur, cage: true });
-            told(tgt, 'LOCKED OUT', 'You\'re stuck in a cage!');
             break;
         case 'mines': {
             const n = S.n * (twin ? 2 : 1);
@@ -12858,24 +12783,6 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             Sound.tone(2000, 0.6, 'sine', 0.05 * vol, 600);
             break;
         }
-        case 'range':
-            for (const t of wizFoesNear(f, f.x, f.y, 520)) { const d = Math.max(1, Math.hypot(t.x - f.x, t.y - f.y)); t.kx += (t.x - f.x) / d * 5200; t.ky += (t.y - f.y) / d * 5200; damage(t, dmg, f, S.name); }
-            wizBoom(f.x, f.y, S.col, 520);
-            break;
-        case 'unsub':
-            wizMark({ t: tgt, icon: '🔴', col: S.col, until: G.time + 700, text: 'UNSUBSCRIBE' });
-            wizLater(700, () => {
-                if (tgt.dead || tgt.gone) return;
-                const d = Math.max(1, Math.hypot(tgt.x - f.x, tgt.y - f.y));
-                tgt.kx += (tgt.x - f.x) / d * 4500; tgt.ky += (tgt.y - f.y) / d * 4500;
-                damage(tgt, dmg, f, S.name); wizBoom(tgt.x, tgt.y, S.col, 120);
-                if (inView(tgt.x, tgt.y, 60)) addFloat(tgt.x, tgt.y - 60, 'UNSUBSCRIBED', '#ff3b3b', true);
-            });
-            break;
-        case 'dnd':
-            if (me) showBanner('🔕 DO NOT DISTURB', false, 'Nobody can see you or hurt you for 6 seconds');
-            wizVanish(f, S.dur, '🔕', S.col, t => { wizBlast(t.x, t.y, 350, dmg, t, S.name); wizBoom(t.x, t.y, S.col, 350); });
-            break;
         case 'phoenix': {
             const q = toward(900), from = { x: f.x, y: f.y };
             for (let k = 0; k <= 10; k++) { const nx = lerp(q.x, f.x, k / 10), ny = lerp(q.y, f.y, k / 10); if (!blockedAt(G.world.grid, nx, ny, f.r + 2)) { f.x = nx; f.y = ny; break; } }
@@ -12887,21 +12794,6 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             if (me) addFloat(f.x, f.y - 50, `+${fmtBig(S.heal)}`, '#7dffa0', true);
             break;
         }
-        case 'sweep': {
-            const q = toward(700);
-            Z.pulls.push({ x: q.x, y: q.y, until: G.time + 1000, R: 1000, owner: f });
-            wizMark({ x: q.x, y: q.y, icon: '🧹', col: S.col, until: G.time + 1000, warn: 320 });
-            wizLater(1000, () => { wizBlast(q.x, q.y, 320, dmg, f, S.name); wizBoom(q.x, q.y, S.col, 320); });
-            break;
-        }
-        case 'balloon':
-            for (const t of wizFoesNear(f, tgt.x, tgt.y, 700, S.n)) {
-                t.stunUntil = Math.max(t.stunUntil || 0, G.time + 3000);
-                wizMark({ t, icon: '🎈', col: S.col, until: G.time + 3000, lift: true });
-                told(t, 'FLOAT AWAY', 'You\'re tied to a balloon!');
-                wizLater(3000, () => { if (!t.dead && !t.gone) { damage(t, dmg, f, S.name); wizBoom(t.x, t.y, S.col, 90); if (inView(t.x, t.y, 60)) addFloat(t.x, t.y - 60, 'POP!', '#ff6b9a', true); } });
-            }
-            break;
         case 'crush': {
             const q = toward(800);
             wizMark({ x: q.x, y: q.y, icon: '🪐', col: S.col, until: G.time + 900, warn: 300 });
@@ -12916,11 +12808,6 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
                 const st = tgt.statue; tgt.statue = null;
                 if (st && !tgt.dead && st.acc > 0) { damage(tgt, st.acc * 2, f, S.name); wizBoom(tgt.x, tgt.y, S.col, 140); }
             });
-            break;
-        case 'denied':
-            tgt.deniedUntil = G.time + S.dur; tgt.deniedBy = f;
-            wizMark({ t: tgt, icon: '🚫', col: S.col, until: G.time + S.dur, text: 'ACCESS DENIED' });
-            told(tgt, 'ACCESS DENIED', 'Every hit you land bounces back on you for 8 seconds!');
             break;
         case 'breach': {
             const n = S.n * (twin ? 2 : 1);
@@ -12942,12 +12829,6 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
                 Z.shots.push({ k: 'pierce', x: t.x, y: t.y, vx: Math.cos(a) * 1300, vy: Math.sin(a) * 1300, life: 0.9, r: 34, owner: f, name: S.name, col: S.col, rgb: S.rgb, dmg: S.splash * pw, trail: [], hits: new Set([t]) });
             });
             break;
-        case 'lost':
-            tgt.silenceUntil = G.time + S.dur;
-            for (let k = 0; k < 3; k++) { const b = rand(0, TAU), q = wizFreeSpot(tgt.x + Math.cos(b) * rand(450, 1000), tgt.y + Math.sin(b) * rand(450, 1000)); Z.orbs.push({ x: q.x, y: q.y, kind: 'scroll', for: tgt, born: G.time, bob: rand(0, TAU), until: G.time + S.dur }); }
-            wizMark({ t: tgt, icon: '📭', col: S.col, until: G.time + S.dur });
-            told(tgt, 'LOST & FOUND', 'Your spells got scattered! Grab one of your 3 glowing scrolls to get them back.');
-            break;
         case 'spot':
             tgt.spotUntil = G.time + S.dur; f.wiz.spot = tgt;
             wizMark({ t: tgt, icon: '🎯', col: S.col, until: G.time + S.dur, text: 'TARGET', spot: true });
@@ -12959,7 +12840,7 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             break;
         }
         case 'finale': {
-            const skip = new Set(['finale', 'wish', 'dnd', 'blink', 'phoenix', 'cuts', 'mines', 'cloner']);
+            const skip = new Set(['finale', 'wish', 'blink', 'phoenix', 'cuts', 'mines', 'cloner']);
             for (let j = 1; j < f.wiz.unlocked; j++) if (!skip.has(SPELLS[j].id)) castSpell(f, j, { free: true });
             if (me || inView(f.x, f.y, 300)) { G.flash = Math.max(G.flash, 0.4); G.flashColor = S.rgb; }
             break;
@@ -13028,18 +12909,6 @@ function updateBigSpells(dt) {
         if (d.tick <= 0) { d.tick = 0.25; damage(d.t, d.dps * 0.25, d.owner, d.name); }
     }
     Z.dots = Z.dots.filter(d => !d.done);
-    // Clean Sweep: drag everyone into one pile
-    for (const h of Z.pulls) {
-        if (G.time > h.until) { h.done = true; continue; }
-        G.fgrid.query(h.x, h.y, h.R, t => {
-            if (t.dead || t.gone || t === h.owner || !foe(h.owner, t)) return;
-            const d = Math.hypot(t.x - h.x, t.y - h.y);
-            if (d < 30 || d > h.R) return;
-            const k = Math.min(d * 9, 7000) * dt;
-            t.kx -= (t.x - h.x) / d * k; t.ky -= (t.y - h.y) / d * k;
-        });
-    }
-    Z.pulls = Z.pulls.filter(h => !h.done);
     // Sky Crack lands: everyone along the line
     for (const l of Z.lines) {
         if (G.time < l.at) continue;
@@ -13155,7 +13024,7 @@ function drawBigSpellsAir(now) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const m of Z.marks) {
         if (m.warn && !m.t) { if (!inView(m.x, m.y, 100)) continue; ctx.font = '34px serif'; ctx.globalAlpha = 0.9; ctx.fillText(m.icon, m.x, m.y - 10 + Math.sin(now * 6) * 4); ctx.globalAlpha = 1; continue; }
-        const onT = m.t && !m.t.gone, x = onT ? m.t.x : m.x, y = onT ? m.t.y - m.t.r * 2.9 - (m.lift ? 10 + Math.sin(now * 3) * 4 : 0) : m.y - 6;
+        const onT = m.t && !m.t.gone, x = onT ? m.t.x : m.x, y = onT ? m.t.y - m.t.r * 2.9 : m.y - 6;
         if (!inView(x, y, 140)) continue;
         const a = clamp((m.until - G.time) / 250, 0, 1) * clamp((G.time - m.born) / 150, 0, 1);
         ctx.globalAlpha = a;
@@ -13166,7 +13035,6 @@ function drawBigSpellsAir(now) {
             ctx.strokeRect(m.t.x - r, m.t.y - r * 1.4, r * 2, r * 2.2);
             for (let k = 1; k < 5; k++) { const bx = m.t.x - r + k * r * 0.4; ctx.beginPath(); ctx.moveTo(bx, m.t.y - r * 1.4); ctx.lineTo(bx, m.t.y + r * 0.8); ctx.stroke(); }
         }
-        if (m.lift && onT) { ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(m.t.x, m.t.y - m.t.r); ctx.lineTo(x, y + 14); ctx.stroke(); }
         if (!onT) { ctx.globalAlpha = a * 0.22; ctx.fillStyle = m.col; ctx.beginPath(); ctx.arc(x, y, 34 + Math.sin(now * 5) * 4, 0, TAU); ctx.fill(); ctx.globalAlpha = a; }
         ctx.save(); ctx.translate(x, y + Math.sin(now * 4 + m.born) * 3);
         if (m.spin) ctx.rotate(Math.sin(now * 3) * 0.25);
@@ -19030,7 +18898,7 @@ const BRIEF = {
     revolution: [['🎯', '<b>Wipe out the other side or bring down their castle.</b> Each castle has healing rooms, an armory, towers and wall cannons.'], ['💥', 'Load ammo into your boss strike pad and launch it at the enemy castle. No respawns.']],
 };
 BRIEF.disaster = [['☣️', '<b>Everyone is one team: kill every parasite.</b> They are kept in a restricted lab at the bottom of the giant Helix Tower in the middle of the city. Soon an alert goes off and a swarm of 150 breaks out, fast and deadly.'], ['🔫', 'Mostly pistols: every click fires, as fast as you can click, but each shot kicks. Parasites grow when they eat someone, so kill them while they are small.']];
-BRIEF.wand = [['🪄', '<b>Everyone has 10,000,000 health and a wand.</b> Pick a spell on your spell bar, then click to cast it. You start with Magic Bolts (1,000 each). Every hit unlocks more: 40 spells, from Missile Swarm and Cloner Wall to the Minefield and ERROR 500.'], ['⏱️', 'Go down and you\'re back 5 seconds later with all your spells. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Most damage after 15 minutes wins.</b>']];
+BRIEF.wand = [['🪄', '<b>Everyone has 10,000,000 health and a wand.</b> Pick a spell on your spell bar, then click to cast it. You start with Magic Bolts (1,000 each). Every hit unlocks more spells, from Missile Swarm and Cloner Wall to the Minefield and ERROR 500.'], ['⏱️', 'Go down and you\'re back 5 seconds later with all your spells. Grab potions (red heals, blue mana, gold double damage), use the portals and bounce runes, and take the Mana Crystal. <b>Most damage after 15 minutes wins.</b>']];
 BRIEF.ghost = [['👻', '<b>One invisible ghost hunts the hunters.</b> It only shows for a moment when it shoots or gets hit, but it leaves glowing footprints.'], ['🔦', 'Pitch dark: every hunter has a flashlight and a gun. Hunters win if the ghost goes down; the ghost wins if no hunter is left.']];
 BRIEF.navy = [['🚢', '<b>Sink or capture every enemy ship.</b> Take the wheel, man the cannons and deck guns, fly a helicopter or launch a submarine from the decks below.'], ['🪵', 'When hulls touch, planks go across so you can board: take an enemy\'s wheel and the ship is yours. In the water you slowly drown, so swim to a hull.']];
 BRIEF.duel = [['🎯', '<b>You against one sniper: first to win 3 rounds.</b> One hit kills, for both of you. Use the scope to see far.'], ['👣', 'Footsteps carry and a scope glints when it\'s aimed at you. Move after every shot. After 1:30 the circle starts closing.']];
