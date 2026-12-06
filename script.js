@@ -4678,7 +4678,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], scrapes: [], dims: [], bows: [], mups: [], wells: [], phantoms: [], ftrails: [], webs: [], jbombs: [], slasers: [], spikes: [], novas: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], scrapes: [], dims: [], bows: [], mups: [], wells: [], phantoms: [], ftrails: [], webs: [], jbombs: [], slasers: [], spikes: [], novas: [], ices: [], orbits: [], rods: [], walls: [], zlines: [], beams: [], mists: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -12312,6 +12312,18 @@ const SPELLS = [
     { id: 'skylasers', name: 'Sky Lasers', icon: '🔆', at: 0, mana: 280, cd: 60000, dmg: 600000, n: 6, dur: 4000, col: '#ff4f4f', rgb: '255,79,79' },
     { id: 'spikes', name: 'Spike Trap Field', icon: '📍', at: 0, mana: 200, cd: 45000, dmg: 800000, n: 40, R: 500, col: '#c9c9c9', rgb: '201,201,201' },
     { id: 'nova', name: 'Supernova Core', icon: '☀️', at: 0, mana: 350, cd: 90000, dmg: 12000000, outer: 4000000, col: '#fff6d6', rgb: '255,246,214' },
+    { id: 'hook', name: 'Chain Hook', icon: '⛓️', at: 0, mana: 120, cd: 20000, dmg: 1000000, len: 850, col: '#c9d6e3', rgb: '201,214,227' },
+    { id: 'blackice', name: 'Black Ice Mirror', icon: '🪨', at: 0, mana: 200, cd: 45000, dmg: 300000, R: 400, dur: 6000, col: '#7f8fb0', rgb: '127,143,176' },
+    { id: 'orbit', name: 'Orbit Blades', icon: '🌀', at: 0, mana: 200, cd: 40000, dmg: 200000, n: 8, dur: 10000, col: '#9ff2ff', rgb: '159,242,255' },
+    { id: 'rod', name: 'Lightning Rod', icon: '⚡', at: 0, mana: 220, cd: 45000, dmg: 400000, dur: 8000, col: '#fff27a', rgb: '255,242,122' },
+    { id: 'windwall', name: 'Wind Wall', icon: '🌪️', at: 0, mana: 180, cd: 40000, dur: 6000, len: 380, col: '#d6fff0', rgb: '214,255,240' },
+    { id: 'timebomb', name: 'Time Bomb Curse', icon: '⏰', at: 0, mana: 200, cd: 50000, dmg: 5000000, big: 10000000, dur: 8000, tgt: true, col: '#ff9d5c', rgb: '255,157,92' },
+    { id: 'zigzag', name: 'Shockwave Dash', icon: '〰️', at: 0, mana: 200, cd: 35000, dmg: 1500000, col: '#7ff0ff', rgb: '127,240,255' },
+    { id: 'prism', name: 'Prism Beam', icon: '🌈', at: 0, mana: 240, cd: 45000, dmg: 700000, len: 1100, col: '#ffffff', rgb: '255,255,255' },
+    { id: 'sinkhole', name: 'Sinkhole', icon: '🕳️', at: 0, mana: 260, cd: 60000, dmg: 4000000, dur: 3000, tgt: true, col: '#a0805a', rgb: '160,128,90' },
+    { id: 'vmist', name: 'Vampire Mist', icon: '🩸', at: 0, mana: 260, cd: 60000, dmg: 300000, R: 350, dur: 6000, col: '#c2183a', rgb: '194,24,58' },
+    { id: 'starshield', name: 'Starlight Shield', icon: '🌟', at: 0, mana: 250, cd: 60000, dmg: 500000, hold: 10000000, dur: 5000, col: '#fff1a8', rgb: '255,241,168' },
+    { id: 'domino', name: 'Domino Lightning', icon: '🎲', at: 0, mana: 300, cd: 75000, dmg: 1000000, n: 8, col: '#a8c8ff', rgb: '168,200,255' },
     { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
     { id: 'glitch', name: 'Dimension Glitch', icon: '🐉', at: 0, mana: 450, cd: 180000, dmg: 8000000, bite: 250000, n: 20, len: 700, col: '#3fa9ff', rgb: '63,169,255' },
     { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' }
@@ -12457,6 +12469,7 @@ function castSpell(f, i, opt) {
     const tgt = S.tgt ? wizTarget(f, aim) : null;
     if (S.tgt && !tgt) { say('Nobody there to cast it on', '#b8b0d0'); return false; }
     if (!free) { W.mana -= S.mana * (G.time < (f.iceUntil || 0) ? 2 : 1); W.cd[i] = G.time + S.cd; }
+    if (!free && i > 0 && f.tbomb && G.time < f.tbomb.at) { f.tbomb.casts++; f.tbomb.at = Math.max(G.time + 300, f.tbomb.at - 1500); }  // (Time Bomb Curse: every spell speeds the clock up)
     f.lastShot = G.time; f.lastLoud = G.time; f.recoil = 1;
     if (f.healing) cancelHeal(f);
     const Z = G.wiz, a = f.angle, ca = Math.cos(a), sa = Math.sin(a), tx = f.x + ca * (f.r + 26), ty = f.y + sa * (f.r + 26) - f.r * 0.3;
@@ -12563,6 +12576,12 @@ function castSpell(f, i, opt) {
 function endShot(s, hit) {
     const Z = G.wiz;
     s.dead = true;
+    if (Z.ices.length) for (const c of Z.ices) if (G.time - (c.crackAt || 0) > 120 && Math.hypot(s.x - c.x, s.y - c.y) < c.R) {
+        // Black Ice Mirror: a spell landing on the ice cracks it, and the shards fly
+        c.crackAt = G.time; wizBlast(s.x, s.y, 130, c.dmg, c.owner, 'Black Ice Mirror');
+        c.cracks.push({ x: s.x, y: s.y, a: rand(0, TAU), born: G.time });
+        if (inView(s.x, s.y, 100)) burst(s.x, s.y, 14, '#dfe8ff', 300, 'glow');
+    }
     if (s.k === 'fire') {
         wizBlast(s.x, s.y, 170, s.dmg, s.owner, s.name); wizDetonate(s.x, s.y, 170, s.owner);
         Z.burns.push({ x: s.x, y: s.y, R: 150, until: G.time + 3000, owner: s.owner, tick: 0, dmg: SPELLS[2].burn * (s.dmg / SPELLS[2].dmg) });
@@ -12689,6 +12708,16 @@ function updateWand(dt) {
             const cell = Z.mineGrid.get(`${(s.x / 200) | 0},${(s.y / 200) | 0}`);
             const m = cell && cell.find(m => !m.done && m.owner !== s.owner && foe(s.owner, m.owner) && Math.hypot(m.x - s.x, m.y - s.y) < 16 + s.r);
             if (m) { mineGoOff(m); endShot(s); continue; }
+        }
+        if (Z.orbits.length && !s.ghost) {
+            let blocked = false;
+            for (const o of Z.orbits) { if (!foe(s.owner, o.owner)) continue; for (const b of orbitBlades(o)) if (Math.hypot(b.x - s.x, b.y - s.y) < 18 + s.r) { blocked = true; break; } if (blocked) break; }
+            if (blocked) { if (inView(s.x, s.y, 40)) burst(s.x, s.y, 6, '#9ff2ff', 160, 'glow'); endShot(s); continue; }
+        }
+        if (Z.walls.length && !s.ghost) for (const w of Z.walls) {
+            if (!foe(s.owner, w.owner) || s.blownBy === w) continue;
+            const dx = s.x - w.x, dy = s.y - w.y, along = dx * Math.cos(w.b) + dy * Math.sin(w.b), across = -dx * Math.sin(w.b) + dy * Math.cos(w.b);
+            if (Math.abs(along) < 22 && Math.abs(across) < w.len / 2) { s.vx = -s.vx; s.vy = -s.vy; s.owner = w.owner; s.blownBy = w; if (s.aimAt) s.aimAt = null; if (inView(s.x, s.y, 40)) burst(s.x, s.y, 5, '#d6fff0', 140, 'glow'); }
         }
         if (Z.phantoms.length && !s.ghost) {
             const ph = Z.phantoms.find(q => !q.done && foe(s.owner, q.owner) && Math.hypot(q.x - s.x, q.y - s.y) < 16 + s.r);
@@ -12844,6 +12873,12 @@ function wizMine(m) {
 // How a hit changes in Wand Wars: the Cloner Wall halves it, Spotlight makes it bigger,
 // and a statue (Frozen in Time) keeps count of everything it takes
 function wizDamageMods(t, dmg, attacker, weapon) {
+    if (t.starShield && G.time < t.starShield.until && attacker !== t) {
+        const sh = t.starShield, take = Math.min(dmg, sh.left);
+        sh.left -= take; dmg -= take;
+        if (sh.left <= 0) starBurst(t);
+        if (!(dmg > 0)) return 0;
+    }
     if (attacker && attacker !== t && G.time < (attacker.mirrorUntil || 0) && !attacker.dead && !attacker._reflect) {
         // Mirror Maze: whatever they hit, it's them who gets hurt
         attacker._reflect = true; damage(attacker, dmg, attacker.mirrorBy && !attacker.mirrorBy.dead ? attacker.mirrorBy : null, 'Mirror Maze'); attacker._reflect = false;
@@ -13390,6 +13425,274 @@ function drawMoreAir() {
         ctx.restore();
     }
 }
+// ----- And twelve more: Chain Hook, Black Ice Mirror, Orbit Blades, Lightning Rod, Wind Wall, Time Bomb Curse, Shockwave Dash,
+// Prism Beam, Sinkhole, Vampire Mist, Starlight Shield and Domino Lightning -----
+function orbitBlades(o) {
+    const f = o.owner, t = (G.time - o.born) / 1000, out = [];
+    for (let k = 0; k < o.n; k++) { const b = t * 4 + k / o.n * TAU; out.push({ x: f.x + Math.cos(b) * 92, y: f.y - 8 + Math.sin(b) * 92, b }); }
+    return out;
+}
+function starBurst(t) {
+    const sh = t.starShield; if (!sh || sh.burst) return;
+    sh.burst = true; sh.until = 0;
+    const list = wizFoesNear(t, t.x, t.y, 650, 10);
+    for (const q of list) { damage(q, sh.dmg, t, 'Starlight Shield'); if (inView(q.x, q.y, 300)) G.wiz.zaps.push({ pts: [[t.x, t.y - 10], [q.x, q.y - 10]], until: G.time + 250, col: '#fff1a8' }); }
+    if (inView(t.x, t.y, 100)) { burst(t.x, t.y, 40, '#fff1a8', 420, 'glow'); G.particles.push({ type: 'ring', x: t.x, y: t.y, vx: 0, vy: 0, life: 0.4, max: 0.4, size: 160, color: '#fff1a8' }); }
+}
+// how far a beam goes before it hits a wall (or the edge of the world)
+function beamReach(x, y, b, max) {
+    const W = CONFIG.WORLD_SIZE;
+    for (let d = 20; d <= max; d += 20) { const nx = x + Math.cos(b) * d, ny = y + Math.sin(b) * d; if (nx < 20 || ny < 20 || nx > W - 20 || ny > W - 20 || blockedAt(G.world.grid, nx, ny, 4)) return { x: x + Math.cos(b) * (d - 20), y: y + Math.sin(b) * (d - 20), wall: true }; }
+    return { x: x + Math.cos(b) * max, y: y + Math.sin(b) * max, wall: false };
+}
+function castMore2(f, S, aim, tgt, dmg, pw, vol, me, twin) {
+    const Z = G.wiz, W = CONFIG.WORLD_SIZE, a = Math.atan2(aim.y - f.y, aim.x - f.x), ca = Math.cos(a), sa = Math.sin(a);
+    const ax = clamp(aim.x, 60, W - 60), ay = clamp(aim.y, 60, W - 60);
+    switch (S.id) {
+        case 'hook': {
+            // a chain flies out, grabs the first enemy on the line and drags them right up to you
+            const end = beamReach(f.x, f.y, a, S.len);
+            let best = null, bd = 1e9;
+            segFoes(f, f.x, f.y, end.x, end.y, 22, t => { const d = Math.hypot(t.x - f.x, t.y - f.y); if (d < bd) { bd = d; best = t; } });
+            const hx = best ? best.x : end.x, hy = best ? best.y : end.y;
+            Z.zaps.push({ pts: [[f.x, f.y - 10], [hx, hy - 10]], until: G.time + 350, col: S.col, wide: true });
+            if (best) {
+                const px = f.x + ca * (f.r + best.r + 8), py = f.y + sa * (f.r + best.r + 8), ok = !blockedAt(G.world.grid, px, py, best.r);
+                (Z.dashes || (Z.dashes = [])).push({ f: best, x0: best.x, y0: best.y, x1: ok ? px : best.x, y1: ok ? py : best.y, t0: G.time, dur: 220 });
+                best.path = null; best.stunUntil = Math.max(best.stunUntil || 0, G.time + 720);
+                wizLater(220, () => { if (!best.dead) { damage(best, dmg, f, S.name); if (inView(best.x, best.y, 60)) burst(best.x, best.y, 14, S.col, 220, 'glow'); } });
+                if (best === G.player) showBanner('⛓️ CHAIN HOOK', true, `${f.name} dragged you in`);
+            }
+            Sound.tone(300, 0.25, 'square', 0.06 * vol, 900);
+            break;
+        }
+        case 'blackice':
+            Z.ices.push({ owner: f, x: ax, y: ay, R: S.R, born: G.time, until: G.time + S.dur, dmg, cracks: [], seed: Math.random() * 100 });
+            Sound.tone(1600, 0.5, 'triangle', 0.06 * vol, 500);
+            break;
+        case 'orbit':
+            Z.orbits = Z.orbits.filter(o => o.owner !== f);
+            Z.orbits.push({ owner: f, born: G.time, until: G.time + S.dur, n: S.n * (twin ? 2 : 1), dmg, hitAt: new Map() });
+            Sound.tone(700, 0.4, 'sawtooth', 0.05 * vol, 1400);
+            break;
+        case 'rod': {
+            const d = Math.min(500, Math.hypot(ax - f.x, ay - f.y)), x = clamp(f.x + ca * d, 60, W - 60), y = clamp(f.y + sa * d, 60, W - 60);
+            Z.rods.push({ owner: f, x, y, born: G.time, until: G.time + S.dur, next: G.time + 400, dmg, name: S.name });
+            break;
+        }
+        case 'windwall':
+            Z.walls.push({ owner: f, x: clamp(f.x + ca * 130, 40, W - 40), y: clamp(f.y + sa * 130, 40, W - 40), b: a, len: S.len, born: G.time, until: G.time + S.dur });
+            Sound.tone(200, 1, 'sawtooth', 0.04 * vol, 260);
+            break;
+        case 'timebomb':
+            tgt.tbomb = { by: f, at: G.time + S.dur, casts: 0, dmg, big: S.big * pw, born: G.time };
+            if (tgt === G.player) showBanner('⏰ TIME BOMB CURSE', true, 'Every spell you cast makes it tick faster!');
+            Sound.tone(1000, 0.1, 'square', 0.06 * vol, 1000);
+            break;
+        case 'zigzag':
+            // three quick dashes in a zig-zag; each one leaves a crackling line that blows up a second later
+            for (let k = 0; k < 3; k++) wizLater(k * 200, () => {
+                if (f.dead) return;
+                const b = a + (k % 2 ? -0.6 : 0.6), x1 = clamp(f.x + Math.cos(b) * 230, 40, W - 40), y1 = clamp(f.y + Math.sin(b) * 230, 40, W - 40);
+                const end = blockedAt(G.world.grid, x1, y1, f.r + 2) ? { x: f.x, y: f.y } : { x: x1, y: y1 };
+                (Z.dashes || (Z.dashes = [])).push({ f, x0: f.x, y0: f.y, x1: end.x, y1: end.y, t0: G.time, dur: 150 });
+                Z.zlines.push({ owner: f, x0: f.x, y0: f.y, x1: end.x, y1: end.y, born: G.time, at: G.time + 1000, dmg, name: S.name, seed: Math.random() * 100 });
+                Sound.tone(1200, 0.08, 'sawtooth', 0.05 * vol, 300);
+            });
+            break;
+        case 'prism': {
+            // a thick white beam; where it hits a wall it splits into seven rainbow beams
+            const hit = new Set(), zap = (x0, y0, x1, y1, w) => segFoes(f, x0, y0, x1, y1, w, t => { if (!hit.has(t)) { hit.add(t); damage(t, dmg, f, S.name); } });
+            const end = beamReach(f.x, f.y, a, S.len), beams = [{ x0: f.x, y0: f.y - 10, x1: end.x, y1: end.y, col: '#ffffff', w: 14 }];
+            zap(f.x, f.y, end.x, end.y, 26);
+            const cols = ['#ff3b3b', '#ff9d2b', '#ffe92b', '#3bff6b', '#2bc8ff', '#5b5bff', '#c23bff'];
+            for (let k = 0; k < 7; k++) {
+                const b = a + Math.PI + (k - 3) * 0.28, e2 = beamReach(end.x - ca * 10, end.y - sa * 10, b, 650);
+                beams.push({ x0: end.x, y0: end.y, x1: e2.x, y1: e2.y, col: cols[k], w: 6 });
+                const h2 = new Set(); segFoes(f, end.x, end.y, e2.x, e2.y, 16, t => { if (!h2.has(t)) { h2.add(t); damage(t, dmg, f, S.name); } });
+            }
+            Z.beams.push({ owner: f, beams, born: G.time, until: G.time + 600 });
+            if (me) G.shake = Math.max(G.shake || 0, 6);
+            Sound.tone(2400, 0.5, 'sine', 0.07 * vol, 600);
+            break;
+        }
+        case 'sinkhole':
+            // the ground caves in under them: gone for 3 seconds, then thrown back out
+            if (tgt === G.player) showBanner('🕳️ SINKHOLE', true, 'The ground gave way...');
+            wizVanish(tgt, S.dur, '🕳️', S.col, q => { damage(q, dmg, f, S.name); wizBoom(q.x, q.y, S.col, 120, f); }, 'SINKHOLE');
+            Sound.tone(60, 0.8, 'sawtooth', 0.08 * vol, 30);
+            break;
+        case 'vmist':
+            Z.mists = Z.mists.filter(m => m.owner !== f);
+            Z.mists.push({ owner: f, born: G.time, until: G.time + S.dur, R: S.R, dmg, name: S.name });
+            break;
+        case 'starshield':
+            f.starShield = { left: S.hold * pw, until: G.time + S.dur, dmg, born: G.time };
+            wizLater(S.dur, () => { if (f.starShield && !f.starShield.burst && !f.dead) starBurst(f); });
+            Sound.tone(1500, 0.5, 'triangle', 0.06 * vol, 2500);
+            break;
+        case 'domino': {
+            // jumps from enemy to enemy, doubling every jump
+            let from = { x: f.x, y: f.y - 10 }, cur = wizFoeNear(f, ax, ay, 400) || wizFoeNear(f, f.x, f.y, 700), d = dmg, k = 0;
+            const hit = new Set();
+            while (cur && k < S.n) {
+                const t = cur, amount = d, p0 = from;
+                hit.add(t);
+                wizLater(k * 140, () => { if (t.dead) return; damage(t, amount, f, S.name); Z.zaps.push({ pts: [[p0.x, p0.y], [(p0.x + t.x) / 2 + rand(-30, 30), (p0.y + t.y) / 2 + rand(-30, 30)], [t.x, t.y - 10]], until: G.time + 260, col: S.col }); if (inView(t.x, t.y, 60)) burst(t.x, t.y, 10 + k * 2, S.col, 200, 'glow'); Sound.tone(800 + k * 120, 0.08, 'square', 0.05 * vol, 1600); });
+                from = { x: t.x, y: t.y - 10 }; d *= 2; k++;
+                cur = wizFoeNear(f, t.x, t.y, 400, hit);
+            }
+            break;
+        }
+    }
+}
+function updateMore2(dt) {
+    const Z = G.wiz;
+    for (const c of Z.ices) {
+        if (G.time > c.until) { c.done = true; continue; }
+        G.fgrid.query(c.x, c.y, c.R, t => { if (!t.dead && foe(c.owner, t) && Math.hypot(t.x - c.x, t.y - c.y) < c.R) { if (G.time >= (t.slipUntil || 0)) t.slipDir = rand(0, TAU); t.slipUntil = G.time + 200; } });
+    }
+    Z.ices = Z.ices.filter(c => !c.done);
+    for (const t of G.fighters) if (G.time < (t.slipUntil || 0) && !t.dead) { if (Math.random() < dt * 1.5) t.slipDir += rand(-1.5, 1.5); t.kx = Math.cos(t.slipDir) * 260; t.ky = Math.sin(t.slipDir) * 260; }
+    for (const o of Z.orbits) {
+        if (o.owner.dead || G.time > o.until) { o.done = true; continue; }
+        for (const b of orbitBlades(o)) G.fgrid.query(b.x, b.y, 40, t => {
+            if (t.dead || t.gone || t === o.owner || !foe(o.owner, t) || Math.hypot(t.x - b.x, t.y - b.y) > t.r + 16) return;
+            if (G.time - (o.hitAt.get(t) || -1e9) < 300) return;
+            o.hitAt.set(t, G.time); damage(t, o.dmg, o.owner, 'Orbit Blades');
+        });
+    }
+    Z.orbits = Z.orbits.filter(o => !o.done);
+    for (const r of Z.rods) {
+        if (r.owner.dead || G.time > r.until) { r.done = true; continue; }
+        if (G.time >= r.next) {
+            r.next = G.time + 500;
+            if (inView(r.x, r.y, 400)) Z.zaps.push({ pts: [[r.x + rand(-40, 40), r.y - 500], [r.x + rand(-30, 30), r.y - 250], [r.x, r.y - 70]], until: G.time + 160, col: '#fff27a', wide: true });
+            for (const t of wizFoesNear(r.owner, r.x, r.y, 520, 3)) { damage(t, r.dmg, r.owner, r.name); if (inView(t.x, t.y, 300)) Z.zaps.push({ pts: [[r.x, r.y - 70], [(r.x + t.x) / 2 + rand(-25, 25), (r.y + t.y) / 2 - 35 + rand(-25, 25)], [t.x, t.y - 10]], until: G.time + 160, col: '#fff27a' }); }
+            Sound.tone(rand(1800, 2400), 0.06, 'square', 0.03 * Sound.volAt(r.x, r.y), 600);
+        }
+    }
+    Z.rods = Z.rods.filter(r => !r.done);
+    for (const w of Z.walls) {
+        if (G.time > w.until) { w.done = true; continue; }
+        // enemies can't walk through: pushed back out to whichever side they're on
+        G.fgrid.query(w.x, w.y, w.len / 2 + 40, t => {
+            if (t.dead || !foe(w.owner, t)) return;
+            const dx = t.x - w.x, dy = t.y - w.y, along = dx * Math.cos(w.b) + dy * Math.sin(w.b), across = -dx * Math.sin(w.b) + dy * Math.cos(w.b);
+            if (Math.abs(across) > w.len / 2 || Math.abs(along) > 26 + t.r) return;
+            const side = along < 0 ? -1 : 1, push = 26 + t.r - Math.abs(along);
+            t.x += Math.cos(w.b) * side * push; t.y += Math.sin(w.b) * side * push;
+        });
+    }
+    Z.walls = Z.walls.filter(w => !w.done);
+    for (const t of G.fighters) if (t.tbomb && G.time >= t.tbomb.at) {
+        const tb = t.tbomb; t.tbomb = null;
+        if (t.dead) continue;
+        damage(t, tb.casts >= 3 ? tb.big : tb.dmg, tb.by, 'Time Bomb Curse');
+        if (inView(t.x, t.y, 200)) { G.particles.push({ type: 'boom', x: t.x, y: t.y, vx: 0, vy: 0, life: 0.5, max: 0.5, size: 150 }); burst(t.x, t.y, 30, '#ff9d5c', 360, 'glow'); G.shake = Math.max(G.shake || 0, 8); }
+    }
+    for (const z of Z.zlines) if (G.time >= z.at) {
+        z.done = true; segFoes(z.owner, z.x0, z.y0, z.x1, z.y1, 50, t => damage(t, z.dmg, z.owner, z.name));
+        if (inView((z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2, 200)) for (let k = 0; k <= 6; k++) { const q = k / 6; burst(z.x0 + (z.x1 - z.x0) * q, z.y0 + (z.y1 - z.y0) * q, 5, '#7ff0ff', 200, 'glow'); }
+    }
+    Z.zlines = Z.zlines.filter(z => !z.done);
+    Z.beams = Z.beams.filter(b => G.time < b.until);
+    for (const m of Z.mists) {
+        const o = m.owner;
+        if (o.dead || G.time > m.until) { m.done = true; continue; }
+        let drained = 0;
+        G.fgrid.query(o.x, o.y, m.R, t => { if (!t.dead && !t.gone && t !== o && foe(o, t) && Math.hypot(t.x - o.x, t.y - o.y) < m.R) { const h = t.hp; damage(t, m.dmg * dt, o, m.name); drained += Math.max(0, h - Math.max(0, t.hp)); } });
+        if (drained > 0) o.hp = Math.min(o.maxHp, o.hp + drained);
+    }
+    Z.mists = Z.mists.filter(m => !m.done);
+}
+function drawMore2Ground() {
+    const Z = G.wiz, now = G.time;
+    for (const c of Z.ices) {
+        if (!inView(c.x, c.y, c.R)) continue;
+        const fade = Math.min(1, (now - c.born) / 300, (c.until - now) / 400);
+        ctx.save(); ctx.globalAlpha = fade;
+        ctx.fillStyle = 'rgba(12,16,30,0.72)'; ctx.beginPath(); ctx.arc(c.x, c.y, c.R, 0, TAU); ctx.fill();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(150,180,255,0.12)'; ctx.beginPath(); ctx.ellipse(c.x - c.R * 0.25, c.y - c.R * 0.3, c.R * 0.5, c.R * 0.18, -0.5, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(200,220,255,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(c.x, c.y, c.R, 0, TAU); ctx.stroke();
+        ctx.strokeStyle = 'rgba(220,235,255,0.7)'; ctx.lineWidth = 1.5;
+        for (const k of c.cracks) for (let j = 0; j < 6; j++) { const b = k.a + j * 1.05, L = 30 + (j * 17) % 50; ctx.beginPath(); ctx.moveTo(k.x, k.y); ctx.lineTo(k.x + Math.cos(b) * L * 0.5, k.y + Math.sin(b) * L * 0.5 + 6); ctx.lineTo(k.x + Math.cos(b) * L, k.y + Math.sin(b) * L); ctx.stroke(); }
+        ctx.restore();
+    }
+    for (const m of Z.mists) {
+        const o = m.owner; if (!inView(o.x, o.y, m.R)) continue;
+        const fade = Math.min(1, (now - m.born) / 400, (m.until - now) / 400);
+        ctx.save(); ctx.globalAlpha = fade;
+        for (let k = 0; k < 10; k++) { const b = k * 0.63 + now / 1500, r = m.R * (0.35 + 0.5 * ((k * 0.37) % 1)); ctx.fillStyle = 'rgba(160,10,40,0.16)'; ctx.beginPath(); ctx.arc(o.x + Math.cos(b) * r * 0.6, o.y + Math.sin(b) * r * 0.6, m.R * 0.45, 0, TAU); ctx.fill(); }
+        ctx.strokeStyle = 'rgba(220,40,70,0.4)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(o.x, o.y, m.R, 0, TAU); ctx.stroke();
+        ctx.restore();
+    }
+    for (const z of Z.zlines) {
+        if (!inView((z.x0 + z.x1) / 2, (z.y0 + z.y1) / 2, 200)) continue;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = `rgba(127,240,255,${0.4 + 0.4 * Math.sin(now / 40 + z.seed)})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(z.x0, z.y0);
+        for (let k = 1; k < 8; k++) { const q = k / 8; ctx.lineTo(z.x0 + (z.x1 - z.x0) * q + Math.sin(now / 30 + k * 7 + z.seed) * 8, z.y0 + (z.y1 - z.y0) * q + Math.cos(now / 30 + k * 5) * 8); }
+        ctx.lineTo(z.x1, z.y1); ctx.stroke(); ctx.restore();
+    }
+    for (const r of Z.rods) {
+        if (!inView(r.x, r.y, 100)) continue;
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(r.x, r.y + 4, 14, 5, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#8a8f9a'; ctx.fillRect(r.x - 3, r.y - 70, 6, 72);
+        ctx.fillStyle = '#d8dce4'; ctx.fillRect(r.x - 1, r.y - 70, 2, 72);
+        ctx.fillStyle = Math.sin(now / 50) > 0 ? '#fff27a' : '#ffffff'; ctx.beginPath(); ctx.arc(r.x, r.y - 72, 5, 0, TAU); ctx.fill();
+    }
+}
+function drawMore2Air() {
+    const Z = G.wiz, now = G.time;
+    for (const o of Z.orbits) {
+        if (!inView(o.owner.x, o.owner.y, 140)) continue;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (const b of orbitBlades(o)) {
+            ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.b + Math.PI / 2 + now / 80);
+            ctx.fillStyle = 'rgba(159,242,255,0.35)'; ctx.beginPath(); ctx.ellipse(0, 0, 20, 8, 0, 0, TAU); ctx.fill();
+            ctx.fillStyle = '#e6fdff'; ctx.beginPath(); ctx.moveTo(-16, 0); ctx.lineTo(0, -4); ctx.lineTo(16, 0); ctx.lineTo(0, 4); ctx.closePath(); ctx.fill();
+            ctx.restore();
+        }
+        ctx.restore();
+    }
+    for (const w of Z.walls) {
+        if (!inView(w.x, w.y, w.len)) continue;
+        const fade = Math.min(1, (now - w.born) / 300, (w.until - now) / 300), nx = -Math.sin(w.b), ny = Math.cos(w.b);
+        ctx.save(); ctx.globalAlpha = fade; ctx.globalCompositeOperation = 'lighter';
+        for (let k = 0; k < 18; k++) {
+            const q = ((k / 18 + now / 900) % 1) - 0.5, x = w.x + nx * q * w.len, y = w.y + ny * q * w.len, sw = Math.sin(now / 90 + k) * 10;
+            ctx.strokeStyle = 'rgba(214,255,240,0.45)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(x + Math.cos(w.b) * sw, y + Math.sin(w.b) * sw, 14, now / 100 + k, now / 100 + k + 3.5); ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(214,255,240,0.25)'; ctx.lineWidth = 30; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(w.x - nx * w.len / 2, w.y - ny * w.len / 2); ctx.lineTo(w.x + nx * w.len / 2, w.y + ny * w.len / 2); ctx.stroke();
+        ctx.restore();
+    }
+    for (const t of G.fighters) {
+        if (!t.tbomb || t.dead || !inView(t.x, t.y, 80)) continue;
+        // a ticking clock over their head, counting down (it ticks faster with every spell they cast)
+        const left = Math.max(0, (t.tbomb.at - now) / 1000), y = t.y - t.r * 2.6 - 14;
+        ctx.fillStyle = left < 2 && Math.sin(now / 60) > 0 ? '#ff3b3b' : '#ff9d5c'; ctx.beginPath(); ctx.arc(t.x, y, 13, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(t.x, y, 10, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#222'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(t.x, y); ctx.lineTo(t.x + Math.cos(-Math.PI / 2 + left * 1.2) * 8, y + Math.sin(-Math.PI / 2 + left * 1.2) * 8); ctx.stroke();
+        ctx.fillStyle = '#ffe7d0'; ctx.font = 'bold 12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(left.toFixed(1) + (t.tbomb.casts ? `  x${t.tbomb.casts}` : ''), t.x, y - 17);
+    }
+    for (const t of G.fighters) {
+        const sh = t.starShield; if (!sh || G.time >= sh.until || t.dead || !inView(t.x, t.y, 80)) continue;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = `rgba(255,241,168,${0.3 + 0.5 * sh.left / 1e7})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(t.x, t.y - 8, t.r + 22, 0, TAU); ctx.stroke();
+        for (let k = 0; k < 10; k++) { const b = k / 10 * TAU + now / 700; ctx.fillStyle = '#fff6cc'; ctx.beginPath(); ctx.arc(t.x + Math.cos(b) * (t.r + 22), t.y - 8 + Math.sin(b) * (t.r + 22), 2.5, 0, TAU); ctx.fill(); }
+        ctx.restore();
+    }
+    for (const bm of Z.beams) {
+        const k = 1 - (bm.until - now) / 600;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round'; ctx.globalAlpha = 1 - k;
+        for (const b of bm.beams) {
+            ctx.strokeStyle = b.col; ctx.globalAlpha = (1 - k) * 0.35; ctx.lineWidth = b.w * 3; ctx.beginPath(); ctx.moveTo(b.x0, b.y0); ctx.lineTo(b.x1, b.y1); ctx.stroke();
+            ctx.globalAlpha = 1 - k; ctx.lineWidth = b.w; ctx.stroke();
+        }
+        ctx.restore();
+    }
+}
 // Shadow Step's strike: come out of the shadows and go for whoever's nearest where you're aiming
 function shadowStrike(f) {
     const c = f.shadowCast;
@@ -13676,11 +13979,14 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             wizLater(isHuman(f) ? S.hide : rand(700, 1600), () => { if (f.shadowId === id && f.shadowCast) shadowStrike(f); });
             break;
         }
+        case 'hook': case 'blackice': case 'orbit': case 'rod': case 'windwall': case 'timebomb': case 'zigzag': case 'prism': case 'sinkhole': case 'vmist': case 'starshield': case 'domino':
+            castMore2(f, S, aim, tgt, dmg, pw, vol, me, twin);
+            break;
         case 'gwbow': case 'mirror': case 'hammer': case 'phantoms': case 'meteor': case 'iceage': case 'laserweb': case 'juggler': case 'soulswap': case 'skylasers': case 'spikes': case 'nova':
             castMore(f, S, aim, tgt, dmg, pw, vol, me, twin);
             break;
         case 'finale': {
-            const skip = new Set(['finale', 'wish', 'blink', 'phoenix', 'cuts', 'mines', 'cloner', 'nuke', 'shadow', 'meteor', 'soulswap']);
+            const skip = new Set(['finale', 'wish', 'blink', 'phoenix', 'cuts', 'mines', 'cloner', 'nuke', 'shadow', 'meteor', 'soulswap', 'zigzag']);
             for (let j = 1; j < f.wiz.unlocked; j++) if (!skip.has(SPELLS[j].id)) castSpell(f, j, { free: true });
             if (me || inView(f.x, f.y, 300)) { G.flash = Math.max(G.flash, 0.4); G.flashColor = S.rgb; }
             break;
@@ -13727,6 +14033,7 @@ function updateBigSpells(dt) {
     if (Z.scrapes.length) Z.scrapes = Z.scrapes.filter(c => G.time < c.until);
     if (Z.dims.length) updateDims(dt);
     updateMore(dt);
+    updateMore2(dt);
     if (Z.bows.length) {
         for (const w of Z.bows) {
             const f = w.owner;
@@ -13883,6 +14190,7 @@ function drawBigSpellsGround(now) {
     const Z = G.wiz;
     if (Z.dims.length) drawDimCracks();
     drawMoreGround();
+    drawMore2Ground();
     // Shadow Step scrapes: a long bright blue gash in the floor that seals itself up from both ends over 5 seconds
     for (const c of Z.scrapes) {
         const mx = (c.x0 + c.x1) / 2, my = (c.y0 + c.y1) / 2, half = Math.hypot(c.x1 - c.x0, c.y1 - c.y0) / 2;
@@ -14252,6 +14560,7 @@ function drawWandWorld(L, T, R, B, now) {
 // Spells in the air, the dragons, lightning and falling stars (over the people)
 function drawWandSpells(now) {
     drawMoreAir();
+    drawMore2Air();
     if (G.wiz.mups.length || G.wiz.stars.length) drawMissileCloner();
     if (G.wiz.bows.length) for (const w of G.wiz.bows) {
         // the glowing bow held out in front, string snapping back and forth as it fires
