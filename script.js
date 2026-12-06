@@ -12381,10 +12381,12 @@ const SPELLS = [
     { id: 'curse', name: 'Curse', icon: '💀', mana: 350, cd: 120000, tgt: true, fx: [{ o: 'curse', n: 5, col: '#9b3dd1' }] },
     { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
     { id: 'glitch', name: 'Dimension Glitch', icon: '🐉', at: 0, mana: 450, cd: 180000, dmg: 8000000, bite: 250000, n: 20, len: 700, col: '#3fa9ff', rgb: '63,169,255' },
-    { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' }
+    { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' },
+    { id: 'nano', name: 'Nanoswarm', icon: '🧊', at: 1000000000, mana: 600, cd: 200000, col: '#1ec8ff', rgb: '30,200,255', fx: [{ o: 'nano', n: 56, hp: 100000, dur: 30000, col: '#1ec8ff' }] },
 ];
 // The spells after Starfall unlock further and further apart (2M up to 500M), because big spells deal damage faster and faster
-for (let k = 10; k < SPELLS.length; k++) SPELLS[k].at = Math.round(2e6 * Math.pow(250, (k - 10) / (SPELLS.length - 11)) / 1e5) * 1e5;
+for (let k = 10; k < SPELLS.length - 1; k++) SPELLS[k].at = Math.round(2e6 * Math.pow(250, (k - 10) / (SPELLS.length - 12)) / 1e5) * 1e5;
+SPELLS[SPELLS.length - 1].at = 1e9;  // (Nanoswarm, the last spell: 1,000,000,000 damage)
 const SPELL_IX = Object.fromEntries(SPELLS.map((S, i) => [S.id, i]));
 // More spells, more mana: the bar grows by 20 with every spell past Starfall (100 at the start, 740 with them all)
 const wizManaMax = f => WAND.mana + Math.max(0, ((f.wiz && f.wiz.unlocked) || 1) - 10) * 20;
@@ -12461,6 +12463,7 @@ function wizFoeNear(f, x, y, R, skip) {
     return best;
 }
 function wizBlast(x, y, R, dmg, owner, name) {
+    nanoBlast(x, y, R, dmg, owner);
     G.fgrid.query(x, y, R + 30, t => { if (!t.dead && t !== owner && foe(owner, t) && Math.hypot(t.x - x, t.y - y) < R + t.r) damage(t, dmg, owner, name); });
 }
 const wizPower = f => (G.time < f.wiz.powerUntil ? 2 : 1);
@@ -12776,6 +12779,7 @@ function updateWand(dt) {
             const dx = s.x - w.x, dy = s.y - w.y, along = dx * Math.cos(w.b) + dy * Math.sin(w.b), across = -dx * Math.sin(w.b) + dy * Math.cos(w.b);
             if (Math.abs(along) < 22 && Math.abs(across) < w.len / 2) { s.vx = -s.vx; s.vy = -s.vy; s.owner = w.owner; s.blownBy = w; if (s.aimAt) s.aimAt = null; if (inView(s.x, s.y, 40)) burst(s.x, s.y, 5, '#d6fff0', 140, 'glow'); }
         }
+        if (G.wiz.gen && G.wiz.gen.nano.length && !s.ghost && nanoShot(s)) { endShot(s); continue; }
         if (Z.phantoms.length && !s.ghost) {
             const ph = Z.phantoms.find(q => !q.done && foe(s.owner, q.owner) && Math.hypot(q.x - s.x, q.y - s.y) < 16 + s.r);
             if (ph) { ph.done = true; if (inView(ph.x, ph.y, 60)) burst(ph.x, ph.y, 14, '#b9c8ff', 220, 'glow'); endShot(s); continue; }
@@ -13750,7 +13754,7 @@ function genInit() {
         GEN.byName.set(S.name, S);
     }
 }
-function genState() { return { objs: [], pads: [], dots: [], decoys: [], clones: [], portals: [], beams: [], guns: [], fx: [], rubberUntil: 0 }; }
+function genState() { return { nano: [], objs: [], pads: [], dots: [], decoys: [], clones: [], portals: [], beams: [], guns: [], fx: [], rubberUntil: 0 }; }
 const genZ = () => G.wiz.gen || (G.wiz.gen = genState());
 function genHurt(t, d, f, S) { if (!t.dead && !t.gone && d > 0) damage(t, d, f, S.name); }
 function genFoes(f, x, y, R, n) { return wizFoesNear(f, x, y, R, n).filter(t => G.time >= (t.shadowUntil || 0)); }
@@ -14015,6 +14019,20 @@ function genOne(f, S, e, a, ax, ay, tgt, pw, vol, me, told) {
             }
             break;
         }
+        case 'nano': {
+            // Nanoswarm: hundreds of neon cubes pour out of you and build 56 little attackers that fight for you
+            X.nano = X.nano.filter(c => c.owner !== f);
+            const types = ['cannon', 'missiles', 'rocket', 'knives', 'archer'], rings = [[12, 140], [18, 230], [26, 320]];
+            let k = 0;
+            for (const [n, R] of rings) for (let j = 0; j < n; j++, k++) {
+                const type = types[k % types.length], b = (j / n) * TAU + R * 0.01;
+                X.nano.push({ owner: f, type, ring: R, slot: b, x: f.x, y: f.y, fx: f.x, fy: f.y, born: G.time + k * 25, ready: G.time + k * 25 + NANO_SHAPES[type].length * 20 + 600,
+                    until: G.time + e.dur + k * 40, hp: e.hp, maxHp: e.hp, next: 0, aim: b, pw, spin: rand(0, TAU) });
+            }
+            if (me) showBanner('🧊 NANOSWARM', false, '56 cube machines are building for you');
+            Sound.tone(200, 2, 'sawtooth', 0.06 * vol, 1600);
+            break;
+        }
         case 'curse': {
             // for the rest of the game: 5 of their spells locked, they do a third of the damage and take three times as much
             if (!tgt) break;
@@ -14070,6 +14088,7 @@ function genPace(f) {
 function genSlow(t, k, ms) { const B = t.gdeb || (t.gdeb = {}); if (G.time >= (B.slowUntil || 0) || k < (B.slow || 1)) B.slow = k; B.slowUntil = Math.max(B.slowUntil || 0, G.time + ms); }
 function updateGen(dt) {
     const X = genZ(), Z = G.wiz, now = G.time, W = CONFIG.WORLD_SIZE;
+    if (X.nano.length) updateNano(dt);
     for (const o of X.objs) {
         const f = o.owner, S = o.S, e = o.e;
         switch (o.kind) {
@@ -14321,6 +14340,7 @@ function genAfterCast(f, i, opt) {
 function genBotAim(f) {
     const B = f.gdeb, X = G.wiz && G.wiz.gen; if (!X) return null;
     if (B && (G.time < (B.confuse || 0) || G.time < (B.blind || 0))) return { x: f.x + Math.cos(G.time / 300 + f.x) * 400, y: f.y + Math.sin(G.time / 270) * 400 };
+    for (const c of X.nano) if (!c.dead && G.time > c.ready && foe(f, c.owner) && Math.hypot(c.x - f.x, c.y - f.y) < 500 && ((G.time / 900 + f.x) | 0) % 2) return { x: c.x, y: c.y - 12 };
     for (const q of X.decoys) if (foe(f, q.owner) && Math.hypot(q.x - f.x, q.y - f.y) < 900 && ((G.time / 700 + f.x) | 0) % 3 !== 0) return { x: q.x, y: q.y };
     return null;
 }
@@ -14451,6 +14471,7 @@ function drawGenGround() {
 function drawGenAir() {
     const X = G.wiz.gen; if (!X) return;
     const now = G.time, Z = G.wiz;
+    drawNano();
     for (const q of X.decoys.concat(X.clones)) {
         if (!inView(q.x, q.y, 80)) continue;
         const f = q.owner, ox = f.x, oy = f.y, oa = f.angle, clone = X.clones.includes(q);
@@ -14585,6 +14606,103 @@ function drawGenScreen() {
     const now = G.time;
     if (now < (B.blind || 0) || now < (B.dark || 0)) { ctx.fillStyle = now < (B.dark || 0) ? 'rgba(5,5,15,0.82)' : 'rgba(140,100,40,0.6)'; ctx.fillRect(0, 0, viewW, viewH); }
     if (now < (B.confuse || 0)) { ctx.fillStyle = 'rgba(160,80,255,0.12)'; ctx.fillRect(0, 0, viewW, viewH); }
+}
+
+// ----- Nanoswarm: the cube machines -----
+// each machine is made of neon cubes (x, y, z in cube steps; x points the way it's aiming)
+const NANO_SHAPES = {
+    cannon: [[-0.5, -0.5, 0], [0.5, -0.5, 0], [-0.5, 0.5, 0], [0.5, 0.5, 0], [-0.5, -0.5, 1], [0.5, -0.5, 1], [-0.5, 0.5, 1], [0.5, 0.5, 1], [1.5, 0, 1.6], [2.5, 0, 1.6], [3.5, 0, 1.6], [0.5, 0, 2]],
+    missiles: [[-0.5, -0.5, 0], [0.5, -0.5, 0], [-0.5, 0.5, 0], [0.5, 0.5, 0], [-0.5, -0.5, 1], [0.5, -0.5, 1], [-0.5, 0.5, 1], [0.5, 0.5, 1], [-0.5, -0.5, 2], [0.5, -0.5, 2], [-0.5, 0.5, 2], [0.5, 0.5, 2]],
+    rocket: [[-1, -1, 0], [1, -1, 0], [-1, 1, 0], [1, 1, 0], [0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 0, 3], [0, 0, 4], [-1, 0, 1], [1, 0, 1]],
+    knives: [[0, 0, 0], [0, 0, 1], ...Array.from({ length: 8 }, (_, k) => [Math.cos(k / 8 * TAU) * 1.7, Math.sin(k / 8 * TAU) * 1.7, 1.2])],
+    archer: [[0, -0.6, 0], [0, 0.6, 0], [0, 0, 1], [0, 0, 2], [0, -1, 2.2], [0, 1, 2.2], [0, 0, 3.2], [1.2, -1.4, 2.4], [1.6, -0.5, 2.4], [1.6, 0.5, 2.4], [1.2, 1.4, 2.4]]
+};
+const NANO = { step: 9, size: 4.2,
+    gun: { cannon: { every: 1600, d: 300000, n: 1, k: 'missile', r: 9 }, missiles: { every: 2400, d: 80000, n: 4, k: 'missile', r: 5 }, rocket: { every: 2500, d: 500000, n: 1, k: 'missile', r: 11 },
+        knives: { every: 700, d: 100000, n: 3, k: 'arrow' }, archer: { every: 450, d: 80000, n: 1, k: 'arrow' } } };
+// where one of a machine's cubes is in the world
+function nanoCube(c, q) {
+    const ca = Math.cos(c.aim), sa = Math.sin(c.aim), st = NANO.step;
+    let x = q[0], y = q[1];
+    if (c.type === 'knives') { const b = Math.atan2(y, x) + G.time / 300, r = Math.hypot(x, y); x = Math.cos(b) * r; y = Math.sin(b) * r; return [c.x + x * st, c.y + y * st * 0.7, q[2] * st]; }
+    return [c.x + (x * ca - y * sa) * st, c.y + (x * sa + y * ca) * st * 0.7, q[2] * st];
+}
+function nanoBreak(c, all) {
+    const shape = NANO_SHAPES[c.type];
+    if (inView(c.x, c.y, 100)) {
+        shape.forEach((q, k) => {
+            if (!all && k % 3) return;
+            const [x, y, z] = nanoCube(c, q), a = Math.atan2(y - c.y, x - c.x) + rand(-0.6, 0.6), sp = rand(120, 300);
+            G.particles.push({ type: 'cube', x, y, z: z + 4, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7, vz: rand(180, 380), ax: rand(0, TAU), ay: rand(0, TAU), az: rand(0, TAU), wx: rand(-12, 12), wy: rand(-12, 12), wz: rand(-8, 8),
+                size: rand(3.4, 4.6), bounced: false, ground: false, rest: -1, fade: 0, seed: rand(0, 1), crackleAt: rand(0.8, 1.6), life: 99, max: 99, color: k % 2 ? '#1ec8ff' : '#fff03c' });
+        });
+        G.particles.push({ type: 'ring', x: c.x, y: c.y, vx: 0, vy: 0, life: 0.3, max: 0.3, size: 40, color: '#bff4ff' });
+        burst(c.x, c.y - 10, 8, '#ffffff', 200, 'glow');
+        if (all) Sound.tink && Sound.tink(Sound.volAt(c.x, c.y));
+    }
+}
+function nanoHurt(c, dmg) {
+    if (c.dead || G.time < c.ready - 400) return;
+    c.hp -= dmg; c.hitAt = G.time;
+    if (c.hp <= 0) { c.dead = true; nanoBreak(c, true); }
+}
+// enemy spells and blasts can break them (they only have 100,000 health)
+function nanoBlast(x, y, R, dmg, owner) {
+    const X = G.wiz && G.wiz.gen; if (!X || !X.nano.length) return;
+    for (const c of X.nano) if (!c.dead && foe(owner, c.owner) && Math.hypot(c.x - x, c.y - y) < R + 20) nanoHurt(c, dmg);
+}
+function nanoShot(s) {
+    const X = G.wiz.gen; if (!X || !X.nano.length) return false;
+    for (const c of X.nano) if (!c.dead && G.time > c.ready - 400 && foe(s.owner, c.owner) && Math.hypot(c.x - s.x, c.y - 12 - s.y) < 22 + (s.r || 6)) { nanoHurt(c, s.dmg || 0); return true; }
+    return false;
+}
+function updateNano(dt) {
+    const X = genZ(), Z = G.wiz, now = G.time;
+    for (const c of X.nano) {
+        const f = c.owner;
+        if (c.dead) continue;
+        if (f.dead || now > c.until) { c.dead = true; nanoBreak(c, f.dead); continue; }
+        // hover in rings round you
+        const b = c.slot + now / (c.ring * 9), tx = f.x + Math.cos(b) * c.ring, ty = f.y + Math.sin(b) * c.ring * 0.8;
+        const k = Math.min(1, dt * 5); c.x += (tx - c.x) * k; c.y += (ty - c.y) * k;
+        if (now < c.ready) continue;
+        const t = wizFoeNear(f, c.x, c.y, 900);
+        if (!t) { c.aim += angleDiff(c.aim, f.angle) * Math.min(1, dt * 3); continue; }
+        c.aim += angleDiff(c.aim, Math.atan2(t.y - c.y, t.x - c.x)) * Math.min(1, dt * 8);
+        const g = NANO.gun[c.type];
+        if (now < c.next) continue;
+        c.next = now + g.every * rand(0.85, 1.15);
+        for (let j = 0; j < g.n; j++) {
+            const a = c.aim + (g.n > 1 ? (j / (g.n - 1) - 0.5) * (c.type === 'knives' ? 0.5 : 1.4) : 0), [ox, oy, oz] = nanoCube(c, NANO_SHAPES[c.type][c.type === 'cannon' ? 10 : 0]);
+            const sh = { k: g.k, x: ox, y: oy - oz, owner: f, name: 'Nanoswarm', dmg: g.d * c.pw, trail: [], r: g.r || 5, delay: j * 70 };
+            if (g.k === 'missile') Object.assign(sh, { vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, life: 2.6, col: c.type === 'rocket' ? '#ff9d2b' : '#1ec8ff', rgb: c.type === 'rocket' ? '255,157,43' : '30,200,255', aimAt: { x: t.x, y: t.y }, target: t });
+            else Object.assign(sh, { vx: Math.cos(a) * 1300, vy: Math.sin(a) * 1300, life: 0.75, col: c.type === 'knives' ? '#e8ecf4' : '#fff03c', rgb: c.type === 'knives' ? '232,236,244' : '255,240,60', len: c.type === 'knives' ? 18 : 30, w: c.type === 'knives' ? 4 : 2 });
+            Z.shots.push(sh);
+        }
+        if (inView(c.x, c.y, 40) && Math.random() < 0.3) Sound.tone(c.type === 'archer' ? 900 : 300, 0.05, 'square', 0.015 * Sound.volAt(c.x, c.y), 600);
+    }
+    X.nano = X.nano.filter(c => !c.dead);
+}
+function drawNano() {
+    const X = G.wiz.gen; if (!X || !X.nano.length) return;
+    const now = G.time, fake = { x: 0, y: 0, z: 0, ax: 0.62, ay: 0.78, az: 0, size: NANO.size, fade: 0, color: '#1ec8ff' };
+    for (const c of X.nano) {
+        if (!inView(c.x, c.y, 400)) continue;
+        const shape = NANO_SHAPES[c.type], f = c.owner;
+        shape.forEach((q, j) => {
+            const t0 = c.born + j * 20, k = (now - t0) / 600;
+            if (k < 0) return;
+            let [x, y, z] = nanoCube(c, q);
+            if (k < 1) { const e = k * k * (3 - 2 * k); x = c.fx + (x - c.fx) * e; y = c.fy + (y - c.fy) * e; z = z * e + Math.sin(k * Math.PI) * 140; }
+            fake.x = x; fake.y = y; fake.z = z; fake.az = j + (k < 1 ? now / 120 : 0); fake.color = j % 2 ? '#1ec8ff' : '#fff03c';
+            drawCube(fake);
+        });
+        if (now < c.ready) continue;
+        if (c.type === 'archer') { const [x, y, z] = nanoCube(c, [1.4, 0, 2.4]); ctx.strokeStyle = '#fff03c'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x - Math.cos(c.aim) * 6, y - z, 14, c.aim - 1.2, c.aim + 1.2); ctx.stroke(); }
+        if (c.type === 'knives') { ctx.strokeStyle = '#e8ecf4'; ctx.lineWidth = 2; for (let j = 0; j < 3; j++) { const b = now / 150 + j * 2.1; ctx.beginPath(); ctx.moveTo(c.x + Math.cos(b) * 8, c.y - 12 + Math.sin(b) * 6); ctx.lineTo(c.x + Math.cos(b) * 24, c.y - 12 + Math.sin(b) * 17); ctx.stroke(); } }
+        if (c.hp < c.maxHp) { const w = 28; ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(c.x - w / 2, c.y - 46, w, 4); ctx.fillStyle = '#1ec8ff'; ctx.fillRect(c.x - w / 2, c.y - 46, w * Math.max(0, c.hp / c.maxHp), 4); }
+        if (now - (c.hitAt || -1e9) < 100) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.beginPath(); ctx.arc(c.x, c.y - 14, 22, 0, TAU); ctx.fill(); ctx.restore(); }
+    }
 }
 genInit();
 // Shadow Step's strike: come out of the shadows and go for whoever's nearest where you're aiming
