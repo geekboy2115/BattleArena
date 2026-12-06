@@ -19448,17 +19448,36 @@ let lastWarfare = 'normal';
 let menuMode = 0;
 let warTeams = 2;
 
-// Wand Wars is top secret: its card says UNKNOWN and pressing it does nothing... unless you press it 10 times and
-// type the password. (It stays open until the page is reloaded.)
-const SECRET = { open: false, taps: 0, word: 'letmeinrightnow' };
+// Wand Wars is top secret: its card says UNKNOWN and pressing it does nothing... unless you press it 10 times and then
+// type the password. Nothing shows up where you type (on a phone or iPad an invisible box brings up the keyboard).
+// It stays open until the page is reloaded.
+const SECRET = { open: false, taps: 0, word: 'letmeinrightnow', until: 0, buf: '', box: null };
 const secretLocked = m => m.secret && !SECRET.open;
 function secretTap() {
     if (++SECRET.taps < 10) return false;
-    SECRET.taps = 0;
-    const w = window.prompt('');
-    if (w && w.trim().toLowerCase() === SECRET.word) { SECRET.open = true; setMenuMode(menuMode); return true; }
+    SECRET.taps = 0; SECRET.until = Date.now() + 60000; SECRET.buf = '';
+    if (!SECRET.box) {
+        const b = SECRET.box = document.createElement('input');
+        b.type = 'text'; b.autocomplete = 'off'; b.autocapitalize = 'off'; b.spellcheck = false; b.setAttribute('autocorrect', 'off');
+        b.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;pointer-events:none';
+        b.addEventListener('input', () => secretHeard(b.value.toLowerCase()));
+        document.body.appendChild(b);
+    }
+    SECRET.box.value = '';
+    if (window.matchMedia && matchMedia('(pointer: coarse)').matches) SECRET.box.focus();
     return false;
 }
+function secretHeard(text) {
+    if (Date.now() > SECRET.until || !text.includes(SECRET.word)) return;
+    SECRET.open = true; SECRET.until = 0; SECRET.buf = '';
+    if (SECRET.box) { SECRET.box.value = ''; SECRET.box.blur(); }
+    if (secretLocked(MODES[menuMode]) === false && MODES[menuMode].secret) { setMenuMode(menuMode); menuStep('setup'); }
+}
+window.addEventListener('keydown', e => {
+    if (!SECRET.until || e.target === SECRET.box || Date.now() > SECRET.until || e.key.length !== 1) return;
+    SECRET.buf = (SECRET.buf + e.key.toLowerCase()).slice(-40);
+    secretHeard(SECRET.buf);
+});
 function setMenuMode(i, dir) {
     if (menuMode !== (i + MODES.length) % MODES.length) SECRET.taps = 0;
     menuMode = (i + MODES.length) % MODES.length;
