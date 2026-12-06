@@ -21500,23 +21500,10 @@ const MODES = [
 // Disaster (the Parasite outbreak) is switched off for now: its code is all still here. To bring it back, put this
 // line back into MODES above:
 // { id: 'disaster', name: 'DISASTER', desc: 'Everyone is one team against a disaster in a very futuristic city. First up: a parasite outbreak. An alert sounds, a swarm of 150 fast, deadly parasites pours out of the giant Helix Tower, and they grow every time they eat someone. Kill them all. Mostly pistols.' },
-// Wand Wars is its own game now (wand.html): there it's the only mode, and Battle Arena doesn't have it
-const WAND_GAME = /(^|[?&])game=wand\b/.test(location.search);
-(function setupGamePage() {
-    const t = document.querySelector('#menu .title');
-    if (WAND_GAME) {
-        document.title = 'Wand Wars';
-        t.innerHTML = '<span class="title-top">WAND</span><span class="title-bottom">WARS</span>';
-        t.classList.add('wand-title');
-        for (const id of ['mode-prev', 'mode-next', 'mode-dots']) document.getElementById(id).style.visibility = 'hidden';
-    }
-    // A button to go to the other game
-    const b = document.createElement('a');
-    b.className = 'btn ghost game-switch';
-    b.href = WAND_GAME ? './' : './?game=wand';
-    b.textContent = WAND_GAME ? '⚔ PLAY BATTLE ARENA' : '🪄 PLAY WAND WARS';
-    document.querySelector('#menu .best').before(b);
-})();
+// Wand Wars is its own game now (its own WandWars project, whose index.html says <html data-game="wand">):
+// there it's the only mode, and Battle Arena doesn't have it
+const WAND_GAME = document.documentElement.dataset.game === 'wand';
+if (WAND_GAME) for (const id of ['mode-prev', 'mode-next', 'mode-dots']) document.getElementById(id).style.visibility = 'hidden';
 for (let k = MODES.length - 1; k >= 0; k--) if ((MODES[k].id === 'wand') !== WAND_GAME) MODES.splice(k, 1);
 let ghostRolePick = 'hunter', navyRolePick = 'captain';
 // After the mode and its settings, you pick how the fight is armed
