@@ -21502,7 +21502,7 @@ const MODES = [
     { id: 'zombies', name: 'ZOMBIES', desc: 'Pitch dark: all you have is your flashlight, and the zombies\' glowing eyes. Pick how many survivors and zombies. Anyone the horde takes down turns into a zombie. Zombies that die stay dead.' },
     { id: 'war', name: 'TEAMS', desc: 'Teams battle it out. Arm your squad from big supply crates and wipe out the other teams.' },
     { id: 'ffa', name: 'FREE FOR ALL', desc: 'Every player for themselves. Last one standing wins.' },
-    { id: 'wand', secret: true, name: 'WAND WARS', desc: 'A magic free for all. Everyone starts with 15,000,000 health and a wand. Every hit unlocks bigger spells: missile swarms, fireballs, black holes, a dragon spirit and Starfall. No respawns: last wizard standing wins, or the most damage after 15 minutes.' },
+    { id: 'wand', name: 'WAND WARS', desc: 'A magic free for all. Everyone starts with 15,000,000 health and a wand. Every hit unlocks bigger spells: missile swarms, fireballs, black holes, a dragon spirit and Starfall. No respawns: last wizard standing wins, or the most damage after 15 minutes.' },
     { id: 'survival', name: 'SURVIVAL', desc: 'Hunt deer, rabbits and boars to stay fed, and hunt everyone else too. Day turns to night, and wolves come out in the dark. Last one alive wins.' },
     { id: 'ghost', name: 'GHOST', desc: 'Pitch dark. One invisible ghost hunts the hunters. It only shows when it shoots, but it leaves glowing footprints. Play as a hunter or the ghost.' },
     { id: 'navy', name: 'BATTLESHIPS', desc: 'Two fleets at sea. Giant ships with turning cannons, deck guns, torpedoes and helicopters, up to 100 people on each. Take the wheel, man the guns, fly, or board the enemy and capture their ship.' }
@@ -21512,6 +21512,24 @@ const MODES = [
 // Disaster (the Parasite outbreak) is switched off for now: its code is all still here. To bring it back, put this
 // line back into MODES above:
 // { id: 'disaster', name: 'DISASTER', desc: 'Everyone is one team against a disaster in a very futuristic city. First up: a parasite outbreak. An alert sounds, a swarm of 150 fast, deadly parasites pours out of the giant Helix Tower, and they grow every time they eat someone. Kill them all. Mostly pistols.' },
+// Wand Wars is its own game now (wand.html): there it's the only mode, and Battle Arena doesn't have it
+const WAND_GAME = /(^|[?&])game=wand\b/.test(location.search);
+(function setupGamePage() {
+    const t = document.querySelector('#menu .title');
+    if (WAND_GAME) {
+        document.title = 'Wand Wars';
+        t.innerHTML = '<span class="title-top">WAND</span><span class="title-bottom">WARS</span>';
+        t.classList.add('wand-title');
+        for (const id of ['mode-prev', 'mode-next', 'mode-dots']) document.getElementById(id).style.visibility = 'hidden';
+    }
+    // A button to go to the other game
+    const b = document.createElement('a');
+    b.className = 'btn ghost game-switch';
+    b.href = WAND_GAME ? './' : './?game=wand';
+    b.textContent = WAND_GAME ? '⚔ PLAY BATTLE ARENA' : '🪄 PLAY WAND WARS';
+    document.querySelector('#menu .best').before(b);
+})();
+for (let k = MODES.length - 1; k >= 0; k--) if ((MODES[k].id === 'wand') !== WAND_GAME) MODES.splice(k, 1);
 let ghostRolePick = 'hunter', navyRolePick = 'captain';
 // After the mode and its settings, you pick how the fight is armed
 const WARFARE = {
@@ -21524,42 +21542,11 @@ let lastWarfare = 'normal';
 let menuMode = 0;
 let warTeams = 2;
 
-// Wand Wars is top secret: its card says UNKNOWN and pressing it does nothing... unless you press it 10 times and then
-// type the password. Nothing shows up where you type (on a phone or iPad an invisible box brings up the keyboard).
-// It stays open until the page is reloaded.
-const SECRET = { open: false, taps: 0, word: 'letmeinrightnow', until: 0, buf: '', box: null };
-const secretLocked = m => m.secret && !SECRET.open;
-function secretTap() {
-    if (++SECRET.taps < 10) return false;
-    SECRET.taps = 0; SECRET.until = Date.now() + 60000; SECRET.buf = '';
-    if (!SECRET.box) {
-        const b = SECRET.box = document.createElement('input');
-        b.type = 'text'; b.autocomplete = 'off'; b.autocapitalize = 'off'; b.spellcheck = false; b.setAttribute('autocorrect', 'off');
-        b.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;pointer-events:none';
-        b.addEventListener('input', () => secretHeard(b.value.toLowerCase()));
-        document.body.appendChild(b);
-    }
-    SECRET.box.value = '';
-    if (window.matchMedia && matchMedia('(pointer: coarse)').matches) SECRET.box.focus();
-    return false;
-}
-function secretHeard(text) {
-    if (Date.now() > SECRET.until || !text.includes(SECRET.word)) return;
-    SECRET.open = true; SECRET.until = 0; SECRET.buf = '';
-    if (SECRET.box) { SECRET.box.value = ''; SECRET.box.blur(); }
-    if (secretLocked(MODES[menuMode]) === false && MODES[menuMode].secret) { setMenuMode(menuMode); menuStep('setup'); }
-}
-window.addEventListener('keydown', e => {
-    if (!SECRET.until || e.target === SECRET.box || Date.now() > SECRET.until || e.key.length !== 1) return;
-    SECRET.buf = (SECRET.buf + e.key.toLowerCase()).slice(-40);
-    secretHeard(SECRET.buf);
-});
 function setMenuMode(i, dir) {
-    if (menuMode !== (i + MODES.length) % MODES.length) SECRET.taps = 0;
     menuMode = (i + MODES.length) % MODES.length;
-    const m = MODES[menuMode], locked = secretLocked(m);
-    $('mode-name').textContent = locked ? 'UNKNOWN' : m.name;
-    $('mode-desc').textContent = locked ? '' : m.desc;
+    const m = MODES[menuMode];
+    $('mode-name').textContent = m.name;
+    $('mode-desc').textContent = m.desc;
     $('settings-navy').classList.toggle('hidden', m.id !== 'navy');
     $('solo-friends').classList.toggle('hidden', !soloMap(m.id));
     $('settings-ffa').classList.toggle('hidden', m.id === 'navy' || m.id === 'duel' || m.id === 'war' || m.id === 'hightech' || m.id === 'zombies' || m.id === 'revolution');
@@ -21576,9 +21563,7 @@ function setMenuMode(i, dir) {
     card.classList.remove('slide-left', 'slide-right');
     if (dir) { void card.offsetWidth; card.classList.add(dir > 0 ? 'slide-left' : 'slide-right'); }
     // The battle behind the menu switches to show what this mode looks like
-    $('mode-preview').src = `img/mode-${locked ? 'secret' : MODES[menuMode].id}.jpg?v=3`;
-    // (nothing to set up on a locked card)
-    for (const id of ['settings-ffa', 'settings-navy', 'settings-zombies', 'settings-ghost', 'settings-war', 'solo-friends']) if (locked) $(id).classList.add('hidden');
+    $('mode-preview').src = `img/mode-${MODES[menuMode].id}.jpg?v=3`;
 }
 
 // Players per team: left half of the slider covers 1–50, right half 50 up to the max for this many teams
@@ -21694,8 +21679,6 @@ function fitSliders(moved) {
 $('surv-slider').addEventListener('input', () => fitSliders('surv'));
 $('zomb-slider').addEventListener('input', () => fitSliders('zomb'));
 $('start-btn').addEventListener('click', openDescription);
-// (pressing the top secret card itself counts too)
-document.querySelector('.mode-card').addEventListener('click', () => { if (secretLocked(MODES[menuMode])) secretTap(); });
 // Battleships: how many a side, and how many people aboard each (the whole game holds 800)
 let navyFleet = 'big';
 const NAVY_MINI = { max: 30, crew: 12 };
@@ -21749,7 +21732,7 @@ function menuStep(step) {
     if (step === 'setup') $('setup-mode').textContent = MODES[menuMode].name;
     if (typeof fitMenus === 'function') fitMenus();
 }
-$('mode-go').addEventListener('click', () => { if (secretLocked(MODES[menuMode]) && !secretTap()) return; menuStep('setup'); });
+$('mode-go').addEventListener('click', () => menuStep('setup'));
 $('setup-back').addEventListener('click', () => menuStep('mode'));
 $('typesel-back').addEventListener('click', () => { screens.typesel.classList.add('hidden'); screens.menu.classList.remove('hidden'); });
 for (const card of document.querySelectorAll('.type-card')) card.addEventListener('click', () => { lastWarfare = card.dataset.type; screens.typesel.classList.add('hidden'); openMapSelect(); });
@@ -21820,7 +21803,6 @@ function showBrief(title, tags, lines, back, go) {
 }
 function openDescription() {
     const m = MODES[menuMode];
-    if (secretLocked(m) && !secretTap()) return;
     BRIEF_STAGE.stage = 'desc';
     screens.menu.classList.add('hidden');
     showBrief(m.name, [m.id === 'ghost' ? `You: ${ghostRolePick === 'ghost' ? 'Ghost' : 'Hunter'}` : m.id === 'navy' ? `You: ${{ captain: 'Pilot at the wheel', gunner: 'Gunner', pilot: 'Helicopter pilot', marine: 'Marine' }[navyRolePick]}` : ''], BRIEF[m.id] || BRIEF.ffa, 'BACK', 'NEXT');
@@ -22143,7 +22125,7 @@ resize();
 buildSprites();
 $('best-kills').textContent = bestKills;
 // The game opens on Free For All
-setMenuMode(MODES.findIndex(m => m.id === 'ffa'));
+setMenuMode(WAND_GAME ? 0 : MODES.findIndex(m => m.id === 'ffa'));
 updateTeamLabel();
 for (const k of STACKABLE) hud.cells[k].querySelector('img').src = SPR.loot[k].toDataURL();
 // Click a throwable to choose it

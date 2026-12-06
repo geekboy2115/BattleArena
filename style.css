@@ -1043,3 +1043,8 @@ body.touch #hud:has(#team-score:not(.hidden)) #hud-bottom { top: 66px; }
 body.touch #hotbar.spells { width: auto; max-width: calc(100vw - 16px); }
 @media (max-width: 760px) { #hotbar.spells { max-width: calc(100vw - 16px); } #hotbar.spells .slot { width: 48px; height: 44px; } #hotbar.spells .slot .name { font-size: 8px; } }
 #hotbar.spells .slot.sel { border-color: #fff; border-width: 2px; background: color-mix(in srgb, var(--c) 28%, rgba(16, 10, 34, 0.9)); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 70%, transparent), inset 0 0 10px color-mix(in srgb, var(--c) 40%, transparent); transform: translateY(-4px); }
+
+/* Button on the title screen that goes to the other game (Battle Arena <-> Wand Wars) */
+.btn.game-switch { text-align: center; text-decoration: none; box-sizing: border-box; color: #e6c8ff; border-color: rgba(210, 125, 255, 0.45); }
+#menu-card.step-setup .game-switch { display: none !important; }
+.title.wand-title .title-top, .title.wand-title .title-bottom { color: #d27dff; text-shadow: 0 0 18px rgba(210, 125, 255, 0.6); }
