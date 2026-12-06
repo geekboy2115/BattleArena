@@ -12279,7 +12279,6 @@ const SPELLS = [
     { id: 'skycrack', name: 'Sky Crack', icon: '🌩️', at: 9900000, mana: 200, cd: 80000, dmg: 2000000, col: '#e8f4ff', rgb: '232,244,255' },
     { id: 'marrow', name: 'Meteor Arrow', icon: '☄️', at: 0, mana: 200, cd: 60000, dmg: 4000000, splash: 1000000, col: '#ff8a2b', rgb: '255,138,43' },
     { id: 'cryo', name: 'Cryo Canister', icon: '🧪', at: 0, mana: 240, cd: 90000, dmg: 2500000, R: 350, dur: 3000, col: '#9ee8ff', rgb: '158,232,255' },
-    { id: 'jav', name: 'Thunder Javelins', icon: '🔩', at: 0, mana: 250, cd: 80000, dmg: 1500000, n: 30, col: '#c9a8ff', rgb: '201,168,255' },
     { id: 'phoenix', name: 'Phoenix Dive', icon: '🐦‍🔥', at: 13900000, mana: 220, cd: 90000, dmg: 2500000, heal: 1000000, col: '#ff7a2b', rgb: '255,122,43' },
     { id: 'crush', name: 'Gravity Crush', icon: '🪐', at: 17500000, mana: 280, cd: 120000, dmg: 3500000, col: '#c38bff', rgb: '195,139,255' },
     { id: 'cluster', name: 'Cluster Comet', icon: '🌠', at: 0, mana: 240, cd: 80000, dmg: 3000000, small: 500000, n: 20, col: '#ffe27a', rgb: '255,226,122' },
@@ -12782,13 +12781,6 @@ function updateWand(dt) {
     // shooting stars landing
     for (const s of Z.stars) if (G.time >= s.at) {
         s.done = true;
-        if (s.kind === 'jav') {
-            const t = wizFoeNear(s.owner, s.x, s.y, 700);
-            if (t) { damage(t, s.dmg, s.owner, s.name); Z.zaps.push({ pts: [[s.x, s.y - 40], [t.x, t.y - t.r * 0.4]], until: G.time + 220, col: '#c9a8ff' }); }
-            wizMark({ x: s.x, y: s.y, until: G.time + 900, jav: true });
-            if (inView(s.x, s.y, 100)) burst(s.x, s.y, 8, '#e4d4ff', 200, 'glow');
-            continue;
-        }
         wizBlast(s.x, s.y, s.R || 110, s.dmg, s.owner, s.name || 'Starfall'); wizDetonate(s.x, s.y, s.R || 110, s.owner);
         if (s.kind === 'mcl') { if (inView(s.x, s.y, 120)) { burst(s.x, s.y, 10, '#ff8a3d', 240, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.25, max: 0.25, size: s.R, color: '#ffd166' }); G.shake = Math.max(G.shake, 2); } }
         else if (s.kind === 'geyser') { if (inView(s.x, s.y, 150)) { burst(s.x, s.y, 18, s.col, 380, 'glow'); burst(s.x, s.y, 8, '#ffe27a', 240, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.35, max: 0.35, size: s.R, color: s.col }); G.shake = Math.max(G.shake, 4); } }
@@ -13920,13 +13912,6 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             Sound.tone(300, 0.5, 'sawtooth', 0.07 * vol, 900);
             break;
         }
-        case 'jav': {
-            // thirty lightning spears come down in a ring around you, and each one zaps the nearest enemy
-            const n = S.n * (twin ? 2 : 1);
-            for (let k = 0; k < n; k++) { const b = (k / n) * TAU, p = wizFreeSpot(f.x + Math.cos(b) * 400, f.y + Math.sin(b) * 400); Z.stars.push({ kind: 'jav', x: p.x, y: p.y, at: G.time + 500 + k * 40, owner: f, dmg, name: S.name }); }
-            Sound.tone(180, 0.6, 'square', 0.06 * vol, 90);
-            break;
-        }
         case 'cluster': {
             // one huge comet, then twenty little ones bouncing out from where it hit
             const q = toward(800);
@@ -14214,11 +14199,6 @@ function drawBigSpellsGround(now) {
         ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[n][0], pts[n][1]); ctx.stroke();
         ctx.restore();
     }
-    for (const m of Z.marks) if (m.jav && inView(m.x, m.y, 80)) {
-        const a = clamp((m.until - G.time) / 300, 0, 1);
-        ctx.globalAlpha = a; ctx.strokeStyle = '#e4d4ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x, m.y - 60); ctx.stroke();
-        ctx.fillStyle = '#c9a8ff'; ctx.beginPath(); ctx.moveTo(m.x - 6, m.y - 56); ctx.lineTo(m.x + 6, m.y - 56); ctx.lineTo(m.x, m.y - 72); ctx.closePath(); ctx.fill(); ctx.globalAlpha = 1;
-    }
     for (const m of Z.mines) {
         if (m.done || !inView(m.x, m.y, 20)) continue;
         const armed = G.time >= m.armAt, blink = armed && Math.sin(now * 6 + m.seed) > 0.3;
@@ -14424,7 +14404,6 @@ function drawBigSpellsAir(now) {
     ctx.save();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     for (const m of Z.marks) {
-        if (m.jav) continue;
         if (m.warn && !m.t) { if (!inView(m.x, m.y, 100)) continue; ctx.font = '34px serif'; ctx.globalAlpha = 0.9; ctx.fillText(m.icon, m.x, m.y - 10 + Math.sin(now * 6) * 4); ctx.globalAlpha = 1; continue; }
         const onT = m.t && !m.t.gone, x = onT ? m.t.x : m.x, y = onT ? m.t.y - m.t.r * 2.9 : m.y - 6;
         if (!inView(x, y, 140)) continue;
@@ -14551,7 +14530,6 @@ function drawWandWorld(L, T, R, B, now) {
         const left = s.at - G.time;
         if (left > 700 || !inView(s.x, s.y, 120)) continue;
         if (s.kind === 'geyser') { ctx.fillStyle = `rgba(255,90,31,${0.2 + (1 - left / 700) * 0.4})`; ctx.beginPath(); ctx.arc(s.x, s.y, s.R * (1 - left / 700), 0, TAU); ctx.fill(); continue; }
-        if (s.kind === 'jav') { ctx.strokeStyle = `rgba(201,168,255,${0.3 + (1 - left / 700) * 0.6})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(s.x, s.y, 26, 0, TAU); ctx.stroke(); continue; }
         ctx.strokeStyle = `rgba(${s.rgb || '255,226,122'},${0.25 + (1 - left / 700) * 0.6})`; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(s.x, s.y, (s.R || 110) * (0.4 + 0.6 * (1 - left / 700)), 0, TAU); ctx.stroke();
     }
@@ -14637,12 +14615,6 @@ function drawWandSpells(now) {
     }
     for (const s of Z.stars) {
         const left = s.at - G.time;
-        if (s.kind === 'jav' && left >= 0 && left < 450 && inView(s.x, s.y, 600)) {
-            const y = s.y - 600 * (left / 450);
-            ctx.strokeStyle = 'rgba(201,168,255,0.4)'; ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(s.x, y - 70); ctx.lineTo(s.x, y); ctx.stroke();
-            ctx.strokeStyle = '#f2eaff'; ctx.lineWidth = 3; ctx.stroke();
-            continue;
-        }
         if (s.kind || left > 600 || left < 0 || !inView(s.x, s.y, 700)) continue;
         const t = 1 - left / 600, x = s.x + 380 * (1 - t), y = s.y - 640 * (1 - t), rgb = s.rgb || '255,226,122', sc = s.big ? 2.4 : 1;
         ctx.strokeStyle = `rgba(${rgb},0.35)`; ctx.lineWidth = 12 * sc; ctx.beginPath(); ctx.moveTo(x + 90 * sc, y - 150 * sc); ctx.lineTo(x, y); ctx.stroke();
