@@ -4678,7 +4678,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], scrapes: [], dims: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], scrapes: [], dims: [], bows: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -12290,6 +12290,7 @@ const SPELLS = [
     { id: 'spot', name: 'Spotlight', icon: '🔦', at: 26500000, mana: 300, cd: 120000, dur: 6000, tgt: true, col: '#fff6b0', rgb: '255,246,176' },
     { id: 'sun', name: 'Second Sun', icon: '☀️', at: 28300000, mana: 350, cd: 150000, dmg: 500000, dur: 6000, col: '#ffd84a', rgb: '255,216,74' },
     { id: 'arrows', name: 'Energy Arrows', icon: '🏹', at: 29000000, mana: 260, cd: 100000, dmg: 2000000, n: 100, col: '#7dfbff', rgb: '125,251,255' },
+    { id: 'bowgun', name: 'Arrow Minigun', icon: '🎯', at: 0, mana: 200, cd: 45000, dmg: 10000, dur: 6000, every: 22, col: '#7dfbff', rgb: '125,251,255' },
     { id: 'leak', name: 'Antimatter Leak', icon: '☢️', at: 29500000, mana: 300, cd: 110000, dmg: 3000000, near: 5000000, R: 620, Rn: 200, col: '#3d8bff', rgb: '61,139,255' },
     { id: 'arain', name: 'Antimatter Rain', icon: '🌧️', at: 0, mana: 300, cd: 110000, dmg: 1500000, n: 15, R: 200, col: '#3d8bff', rgb: '61,139,255' },
     { id: 'collider', name: 'Supercollider', icon: '💥', at: 0, mana: 320, cd: 120000, dmg: 6000000, ring: 2000000, col: '#ff7af0', rgb: '255,122,240' },
@@ -13140,6 +13141,14 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             Z.suns.push({ x: q.x, y: q.y, born: G.time, until: G.time + S.dur, dur: S.dur, owner: f, dmg, tick: 0, R: 200 });
             break;
         }
+        case 'bowgun': {
+            // a glowing energy bow appears in your hands and fires arrows like a minigun for 6 seconds, 10,000 each
+            Z.bows = Z.bows.filter(w => w.owner !== f);
+            Z.bows.push({ owner: f, until: G.time + S.dur, next: G.time, dmg, every: S.every / (twin ? 2 : 1), name: S.name, col: S.col, rgb: S.rgb, spin: 0 });
+            if (me) showBanner('🎯 ARROW MINIGUN', false, 'Aim and watch it rip');
+            if (inView(f.x, f.y, 100)) burst(f.x, f.y, 20, S.col, 260, 'glow');
+            break;
+        }
         case 'arrows': {
             // 100 glowing arrows scattered in every direction from you, each one 2,000,000
             const n = S.n * (twin ? 2 : 1);
@@ -13306,6 +13315,24 @@ function updateBigSpells(dt) {
     Z.marks = Z.marks.filter(m => G.time < m.until && !(m.t && m.t.dead));
     if (Z.scrapes.length) Z.scrapes = Z.scrapes.filter(c => G.time < c.until);
     if (Z.dims.length) updateDims(dt);
+    if (Z.bows.length) {
+        for (const w of Z.bows) {
+            const f = w.owner;
+            if (f.dead || f.gone || G.time > w.until) { w.done = true; continue; }
+            const aim = wizAim(f), a = Math.atan2(aim.y - f.y, aim.x - f.x);
+            f.angle = a; w.a = a;
+            let n = 0;
+            while (G.time >= w.next && n++ < 6) {
+                w.next += w.every;
+                const b = a + rand(-0.07, 0.07), sp = rand(1500, 1750), ox = f.x + Math.cos(a) * (f.r + 18), oy = f.y - f.r * 0.3 + Math.sin(a) * (f.r + 18);
+                G.wiz.shots.push({ k: 'arrow', x: ox, y: oy, vx: Math.cos(b) * sp, vy: Math.sin(b) * sp, life: 0.7, r: 5, owner: f, name: w.name, col: w.col, rgb: w.rgb, dmg: w.dmg, trail: [], len: 30, w: 2 });
+            }
+            if (G.time > w.next) w.next = G.time;
+            w.kick = (w.kick || 0) + dt * 40;
+            if (Math.random() < dt * 25) Sound.tone(rand(1500, 1900), 0.04, 'triangle', 0.025 * Sound.volAt(f.x, f.y), 2600);
+        }
+        Z.bows = Z.bows.filter(w => !w.done);
+    }
     if (Z.dashes && Z.dashes.length) {
         for (const d of Z.dashes) {
             const q = Math.min(1, (G.time - d.t0) / d.dur), f = d.f;
@@ -13811,6 +13838,18 @@ function drawWandWorld(L, T, R, B, now) {
 }
 // Spells in the air, the dragons, lightning and falling stars (over the people)
 function drawWandSpells(now) {
+    if (G.wiz.bows.length) for (const w of G.wiz.bows) {
+        // the glowing bow held out in front, string snapping back and forth as it fires
+        const f = w.owner; if (!inView(f.x, f.y, 80) || w.a == null) continue;
+        const pull = 4 + Math.sin(w.kick || 0) * 4;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(f.x, f.y - f.r * 0.3); ctx.rotate(w.a); ctx.translate(f.r + 10, 0);
+        ctx.strokeStyle = 'rgba(125,251,255,0.35)'; ctx.lineWidth = 9; ctx.beginPath(); ctx.arc(-14, 0, 24, -1.1, 1.1); ctx.stroke();
+        ctx.strokeStyle = '#dffeff'; ctx.lineWidth = 3.5; ctx.stroke();
+        const tx = -14 + Math.cos(1.1) * 24, ty = Math.sin(1.1) * 24;
+        ctx.strokeStyle = 'rgba(230,255,255,0.9)'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(tx, -ty); ctx.lineTo(-pull, 0); ctx.lineTo(tx, ty); ctx.stroke();
+        ctx.fillStyle = 'rgba(125,251,255,0.5)'; ctx.beginPath(); ctx.arc(12, 0, 6 + Math.random() * 4, 0, TAU); ctx.fill();
+        ctx.restore();
+    }
     const Z = G.wiz;
     if (!Z) return;
     ctx.save();
