@@ -4678,7 +4678,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], scrapes: [], dims: [], bows: [], mups: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], scrapes: [], dims: [], bows: [], mups: [], wells: [], phantoms: [], ftrails: [], webs: [], jbombs: [], slasers: [], spikes: [], novas: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -12300,6 +12300,18 @@ const SPELLS = [
     { id: 'collider', name: 'Supercollider', icon: '💥', at: 0, mana: 320, cd: 120000, dmg: 6000000, ring: 2000000, col: '#ff7af0', rgb: '255,122,240' },
     { id: 'nuke', name: 'Nuclear Briefcase', icon: '💼', at: 0, mana: 400, cd: 150000, dmg: 8000000, R: 950, col: '#ffcc33', rgb: '255,204,51' },
     { id: 'shadow', name: 'Shadow Step', icon: '🗡️', at: 0, mana: 150, cd: 30000, dmg: 5000000, every: 500000000, hide: 6000, col: '#3fd0ff', rgb: '63,208,255' },
+    { id: 'gwbow', name: 'Gravity Well Bow', icon: '🕳️', at: 0, mana: 200, cd: 40000, dmg: 3000000, R: 400, dur: 4000, col: '#9b6bff', rgb: '155,107,255' },
+    { id: 'mirror', name: 'Mirror Maze', icon: '🪞', at: 0, mana: 220, cd: 60000, dur: 5000, tgt: true, col: '#d8f4ff', rgb: '216,244,255' },
+    { id: 'hammer', name: 'Thunder Hammer', icon: '🔨', at: 0, mana: 180, cd: 35000, dmg: 1500000, col: '#ffe95c', rgb: '255,233,92' },
+    { id: 'phantoms', name: 'Phantom Army', icon: '👥', at: 0, mana: 250, cd: 60000, dmg: 50000, n: 10, dur: 8000, col: '#b9c8ff', rgb: '185,200,255' },
+    { id: 'meteor', name: 'Meteor Tail', icon: '☄️', at: 0, mana: 200, cd: 40000, dmg: 500000, len: 900, col: '#ff7a2b', rgb: '255,122,43' },
+    { id: 'iceage', name: 'Ice Age', icon: '🧊', at: 0, mana: 260, cd: 70000, dur: 3000, R: 1100, col: '#bff4ff', rgb: '191,244,255' },
+    { id: 'laserweb', name: 'Laser Web', icon: '🕸️', at: 0, mana: 240, cd: 50000, dmg: 400000, n: 12, len: 700, dur: 4000, col: '#ff3b6b', rgb: '255,59,107' },
+    { id: 'juggler', name: 'Bomb Juggler', icon: '💣', at: 0, mana: 200, cd: 40000, dmg: 2000000, n: 5, R: 180, col: '#ffb347', rgb: '255,179,71' },
+    { id: 'soulswap', name: 'Soul Swap', icon: '💞', at: 0, mana: 300, cd: 90000, dur: 10000, tgt: true, col: '#ff7ae0', rgb: '255,122,224' },
+    { id: 'skylasers', name: 'Sky Lasers', icon: '🔆', at: 0, mana: 280, cd: 60000, dmg: 600000, n: 6, dur: 4000, col: '#ff4f4f', rgb: '255,79,79' },
+    { id: 'spikes', name: 'Spike Trap Field', icon: '📍', at: 0, mana: 200, cd: 45000, dmg: 800000, n: 40, R: 500, col: '#c9c9c9', rgb: '201,201,201' },
+    { id: 'nova', name: 'Supernova Core', icon: '☀️', at: 0, mana: 350, cd: 90000, dmg: 12000000, outer: 4000000, col: '#fff6d6', rgb: '255,246,214' },
     { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
     { id: 'glitch', name: 'Dimension Glitch', icon: '🐉', at: 0, mana: 450, cd: 180000, dmg: 8000000, bite: 250000, n: 20, len: 700, col: '#3fa9ff', rgb: '63,169,255' },
     { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' }
@@ -12439,12 +12451,12 @@ function castSpell(f, i, opt) {
     if (!free) {
         if (i >= W.unlocked) { say(`${S.name} unlocks at ${fmtBig(S.at)} damage`, '#b8b0d0'); return false; }
         if (G.time < (W.cd[i] || 0)) return false;
-        if (W.mana < S.mana) { say('Not enough mana', '#4fa8ff'); return false; }
+        if (W.mana < S.mana * (G.time < (f.iceUntil || 0) ? 2 : 1)) { say('Not enough mana', '#4fa8ff'); return false; }
     }
     const aim = wizAim(f);
     const tgt = S.tgt ? wizTarget(f, aim) : null;
     if (S.tgt && !tgt) { say('Nobody there to cast it on', '#b8b0d0'); return false; }
-    if (!free) { W.mana -= S.mana; W.cd[i] = G.time + S.cd; }
+    if (!free) { W.mana -= S.mana * (G.time < (f.iceUntil || 0) ? 2 : 1); W.cd[i] = G.time + S.cd; }
     f.lastShot = G.time; f.lastLoud = G.time; f.recoil = 1;
     if (f.healing) cancelHeal(f);
     const Z = G.wiz, a = f.angle, ca = Math.cos(a), sa = Math.sin(a), tx = f.x + ca * (f.r + 26), ty = f.y + sa * (f.r + 26) - f.r * 0.3;
@@ -12678,6 +12690,10 @@ function updateWand(dt) {
             const m = cell && cell.find(m => !m.done && m.owner !== s.owner && foe(s.owner, m.owner) && Math.hypot(m.x - s.x, m.y - s.y) < 16 + s.r);
             if (m) { mineGoOff(m); endShot(s); continue; }
         }
+        if (Z.phantoms.length && !s.ghost) {
+            const ph = Z.phantoms.find(q => !q.done && foe(s.owner, q.owner) && Math.hypot(q.x - s.x, q.y - s.y) < 16 + s.r);
+            if (ph) { ph.done = true; if (inView(ph.x, ph.y, 60)) burst(ph.x, ph.y, 14, '#b9c8ff', 220, 'glow'); endShot(s); continue; }
+        }
         if (s.k === 'pierce') {
             G.fgrid.query(s.x, s.y, s.r + 30, t => { if (!t.dead && !t.gone && t !== s.owner && foe(s.owner, t) && !s.hits.has(t) && Math.hypot(t.x - s.x, t.y - s.y) < s.r + t.r) { s.hits.add(t); damage(t, s.dmg, s.owner, s.name); } });
             if (s.life <= 0) endShot(s);
@@ -12828,6 +12844,11 @@ function wizMine(m) {
 // How a hit changes in Wand Wars: the Cloner Wall halves it, Spotlight makes it bigger,
 // and a statue (Frozen in Time) keeps count of everything it takes
 function wizDamageMods(t, dmg, attacker, weapon) {
+    if (attacker && attacker !== t && G.time < (attacker.mirrorUntil || 0) && !attacker.dead && !attacker._reflect) {
+        // Mirror Maze: whatever they hit, it's them who gets hurt
+        attacker._reflect = true; damage(attacker, dmg, attacker.mirrorBy && !attacker.mirrorBy.dead ? attacker.mirrorBy : null, 'Mirror Maze'); attacker._reflect = false;
+        return 0;
+    }
     if (attacker && attacker !== t && t.wiz && G.time < (t.wiz.clonerUntil || 0)) dmg *= 0.5;
     if (G.time < (t.spotUntil || 0)) dmg *= 1.5;
     if (t.statue) t.statue.acc += dmg;
@@ -13040,6 +13061,334 @@ function drawMissileCloner() {
         drawMissile(s.x, s.y - 800 * (left / 700), false, 1.7);
     }
     ctx.restore();
+}
+// ----- Twelve more spells: Gravity Well Bow, Mirror Maze, Thunder Hammer, Phantom Army, Meteor Tail, Ice Age, Laser Web,
+// Bomb Juggler, Soul Swap, Sky Lasers, Spike Trap Field and Supernova Core -----
+function castMore(f, S, aim, tgt, dmg, pw, vol, me, twin) {
+    const Z = G.wiz, W = CONFIG.WORLD_SIZE, a = Math.atan2(aim.y - f.y, aim.x - f.x), ca = Math.cos(a), sa = Math.sin(a);
+    const ax = clamp(aim.x, 60, W - 60), ay = clamp(aim.y, 60, W - 60);
+    switch (S.id) {
+        case 'gwbow': {
+            // one dark arrow flies to where you aim and sticks in the ground; it pulls everyone near it in for 4 seconds, then pops
+            const d = Math.max(60, Math.hypot(ax - f.x, ay - f.y)), life = d / 1500;
+            Z.shots.push({ k: 'arrow', ghost: true, x: f.x, y: f.y - f.r * 0.3, vx: ca * 1500, vy: sa * 1500, life, r: 6, owner: f, name: S.name, col: S.col, rgb: S.rgb, dmg: 0, trail: [], len: 54, w: 4 });
+            wizLater(life * 1000, () => Z.wells.push({ owner: f, x: ax, y: ay, a, born: G.time, until: G.time + S.dur, R: S.R, dmg }));
+            Sound.tone(160, 0.5, 'sine', 0.08 * vol, 60);
+            break;
+        }
+        case 'mirror':
+            // eight glass walls round them: everything they hit for 5 seconds hurts them instead
+            tgt.mirrorUntil = G.time + S.dur; tgt.mirrorBy = f; tgt.mirrorAt = G.time;
+            if (tgt === G.player) showBanner('🪞 MIRROR MAZE', true, 'Everything you hit hurts YOU for 5 seconds');
+            Sound.tone(2200, 0.4, 'triangle', 0.06 * vol, 3200);
+            break;
+        case 'hammer': {
+            // slam the ground: three shock waves roll out, each knocking people back
+            if (me) G.shake = Math.max(G.shake || 0, 12);
+            for (let k = 0; k < 3; k++) wizLater(k * 280, () => {
+                if (f.dead) return;
+                const r = 220 + k * 200, x = f.x, y = f.y;
+                G.fgrid.query(x, y, r + 40, t => {
+                    if (t.dead || t.gone || t === f || !foe(f, t)) return;
+                    const d = Math.hypot(t.x - x, t.y - y);
+                    if (d > r + t.r || d < r - 200) return;
+                    damage(t, dmg, f, S.name);
+                    const b = Math.atan2(t.y - y, t.x - x); t.kx += Math.cos(b) * 900; t.ky += Math.sin(b) * 900;
+                });
+                if (inView(x, y, r)) {
+                    G.particles.push({ type: 'ring', x, y, vx: 0, vy: 0, life: 0.4, max: 0.4, size: r, color: S.col });
+                    for (let j = 0; j < 6; j++) { const b = rand(0, TAU); Z.zaps.push({ pts: [[x + Math.cos(b) * r * 0.3, y + Math.sin(b) * r * 0.3], [x + Math.cos(b + rand(-0.2, 0.2)) * r * 0.65, y + Math.sin(b + rand(-0.2, 0.2)) * r * 0.65], [x + Math.cos(b) * r, y + Math.sin(b) * r]], until: G.time + 180, col: '#fff7a8' }); }
+                    G.shake = Math.max(G.shake || 0, 5);
+                }
+                Sound.tone(70 + k * 20, 0.35, 'square', 0.08 * vol, 40);
+            });
+            break;
+        }
+        case 'phantoms': {
+            // ten see-through copies of you in a line, walking forward and firing Magic Bolts; one hit and a copy is gone
+            const n = S.n * (twin ? 2 : 1);
+            for (let k = 0; k < n; k++) {
+                const off = (k - (n - 1) / 2) * 46, x = clamp(f.x - sa * off + ca * 40, 60, W - 60), y = clamp(f.y + ca * off + sa * 40, 60, W - 60);
+                Z.phantoms.push({ owner: f, x, y, a, until: G.time + S.dur, next: G.time + rand(200, 700), dmg, name: S.name, born: G.time });
+            }
+            if (inView(f.x, f.y, 300)) burst(f.x, f.y, 24, S.col, 300, 'glow');
+            break;
+        }
+        case 'meteor': {
+            // you become a flaming meteor and fly where you aim, leaving a burning trail on the ground
+            const d = Math.min(S.len, Math.hypot(ax - f.x, ay - f.y));
+            let ex = f.x, ey = f.y;
+            for (let k = d; k >= 0; k -= 20) { const nx = clamp(f.x + ca * k, 40, W - 40), ny = clamp(f.y + sa * k, 40, W - 40); if (!blockedAt(G.world.grid, nx, ny, f.r + 2)) { ex = nx; ey = ny; break; } }
+            (Z.dashes || (Z.dashes = [])).push({ f, x0: f.x, y0: f.y, x1: ex, y1: ey, t0: G.time, dur: 550, fire: true });
+            Z.ftrails.push({ owner: f, x0: f.x, y0: f.y, x1: ex, y1: ey, born: G.time, until: G.time + 5000, dmg, name: S.name, seed: Math.random() * 100 });
+            f.path = null; f.angle = a;
+            Sound.tone(120, 0.6, 'sawtooth', 0.08 * vol, 60);
+            break;
+        }
+        case 'iceage': {
+            // the whole screen freezes over: everyone near slides around on ice and can't stop, and their spells cost double mana
+            const list = wizFoesNear(f, f.x, f.y, S.R);
+            for (const t of list) { t.iceUntil = G.time + S.dur; t.iceDir = rand(0, TAU); t.iceTurn = 0; if (t === G.player) showBanner('🧊 ICE AGE', true, 'You can\'t stop sliding, and spells cost double'); }
+            Z.iceAt = G.time; Z.iceBy = f; Z.iceUntil = G.time + S.dur;
+            if (me || list.includes(G.player)) { G.flash = Math.max(G.flash, 0.35); G.flashColor = S.rgb; }
+            Sound.tone(1800, 0.8, 'triangle', 0.07 * vol, 400);
+            break;
+        }
+        case 'laserweb':
+            // twelve laser beams shoot out of you in a star and turn slowly for 4 seconds
+            Z.webs.push({ owner: f, a0: a, born: G.time, until: G.time + S.dur, n: S.n, len: S.len, dmg, name: S.name });
+            Sound.tone(900, 0.5, 'sawtooth', 0.06 * vol, 1200);
+            break;
+        case 'juggler':
+            // five bouncing bombs thrown one after another; each bounces three times and goes off on the last bounce
+            for (let k = 0; k < S.n * (twin ? 2 : 1); k++) wizLater(k * 230, () => {
+                if (f.dead) return;
+                const b = a + rand(-0.35, 0.35), d = rand(380, 620), x1 = clamp(f.x + Math.cos(b) * d, 60, W - 60), y1 = clamp(f.y + Math.sin(b) * d, 60, W - 60);
+                Z.jbombs.push({ owner: f, x0: f.x, y0: f.y, x1, y1, born: G.time, dur: 1500, dmg, R: S.R, name: S.name, bounced: 0 });
+                Sound.tone(500, 0.08, 'square', 0.04 * vol, 300);
+            });
+            break;
+        case 'soulswap': {
+            // swap health bars with them for 10 seconds, then they swap back
+            const swap = () => { if (f.dead || tgt.dead || f.gone || tgt.gone) return; const h = f.hp; f.hp = Math.min(tgt.hp, f.maxHp); tgt.hp = Math.min(h, tgt.maxHp); Z.zaps.push({ pts: [[f.x, f.y - 20], [tgt.x, tgt.y - 20]], until: G.time + 400, col: S.col, wide: true }); if (inView(f.x, f.y, 80)) burst(f.x, f.y, 16, S.col, 220, 'glow'); if (inView(tgt.x, tgt.y, 80)) burst(tgt.x, tgt.y, 16, S.col, 220, 'glow'); };
+            swap();
+            wizMark({ t: tgt, icon: '💞', col: S.col, until: G.time + S.dur });
+            wizLater(S.dur, swap);
+            if (tgt === G.player) showBanner('💞 SOUL SWAP', true, `${f.name} swapped health bars with you for 10 seconds`);
+            if (me) showBanner('💞 SOUL SWAP', false, `You have ${tgt.name}'s health for 10 seconds`);
+            Sound.tone(660, 0.5, 'sine', 0.07 * vol, 990);
+            break;
+        }
+        case 'skylasers': {
+            // six laser beams come down out of the sky and chase the six nearest enemies
+            const list = wizFoesNear(f, f.x, f.y, 1300, S.n * (twin ? 2 : 1));
+            for (const t of list) Z.slasers.push({ owner: f, t, x: t.x + rand(-200, 200), y: t.y + rand(-200, 200), born: G.time, until: G.time + S.dur, dmg, name: S.name });
+            if (!list.length && me) showBanner('🔆 SKY LASERS', false, 'Nobody near enough');
+            Sound.tone(1300, 0.6, 'sawtooth', 0.06 * vol, 1500);
+            break;
+        }
+        case 'spikes':
+            // forty hidden spike traps around you (only you can see them)
+            for (let k = 0; k < S.n; k++) {
+                const b = rand(0, TAU), r = 80 + (S.R - 80) * Math.sqrt(Math.random()), x = clamp(f.x + Math.cos(b) * r, 40, W - 40), y = clamp(f.y + Math.sin(b) * r, 40, W - 40);
+                if (!blockedAt(G.world.grid, x, y, 10)) Z.spikes.push({ owner: f, x, y, armAt: G.time + 600, until: G.time + 30000, dmg, name: S.name, seed: Math.random() * 10 });
+            }
+            if (me) showBanner('📍 SPIKE TRAP FIELD', false, 'Hidden traps all round you. Only you can see them');
+            break;
+        case 'nova':
+            // charge up for 3 seconds, glowing brighter and brighter, then blow up in a huge white blast
+            Z.novas.push({ owner: f, born: G.time, at: G.time + 3000, dmg, outer: S.outer * pw, name: S.name });
+            if (me) showBanner('☀️ SUPERNOVA CORE', false, 'Charging...');
+            Sound.tone(80, 3, 'sawtooth', 0.06 * vol, 900);
+            break;
+    }
+}
+function updateMore(dt) {
+    const Z = G.wiz;
+    // gravity wells: pull everyone near in, then pop
+    for (const w of Z.wells) {
+        G.fgrid.query(w.x, w.y, w.R, t => {
+            if (t.dead || t === w.owner || !foe(w.owner, t)) return;
+            const d = Math.hypot(t.x - w.x, t.y - w.y); if (d > w.R || d < 4) return;
+            const k = 2200 * dt * (1 - d / (w.R * 1.3)); t.kx -= (t.x - w.x) / d * k; t.ky -= (t.y - w.y) / d * k;
+        });
+        if (G.time >= w.until) { w.done = true; wizBlast(w.x, w.y, 300, w.dmg, w.owner, 'Gravity Well Bow'); if (inView(w.x, w.y, 300)) { G.particles.push({ type: 'ring', x: w.x, y: w.y, vx: 0, vy: 0, life: 0.45, max: 0.45, size: 300, color: '#9b6bff' }); burst(w.x, w.y, 40, '#c9a8ff', 420, 'glow'); G.shake = Math.max(G.shake || 0, 7); } }
+    }
+    Z.wells = Z.wells.filter(w => !w.done);
+    // the phantom army walks forward, firing at whoever's nearest
+    for (const p of Z.phantoms) {
+        if (p.owner.dead || G.time > p.until) { p.done = true; if (inView(p.x, p.y, 60)) burst(p.x, p.y, 10, '#b9c8ff', 180, 'glow'); continue; }
+        const nx = p.x + Math.cos(p.a) * 110 * dt, ny = p.y + Math.sin(p.a) * 110 * dt;
+        if (!blockedAt(G.world.grid, nx, ny, 12)) { p.x = nx; p.y = ny; }
+        if (G.time >= p.next) {
+            p.next = G.time + rand(380, 620);
+            const t = wizFoeNear(p.owner, p.x, p.y, 650);
+            if (t) { const b = Math.atan2(t.y - p.y, t.x - p.x); p.aim = b; G.wiz.shots.push({ k: 'bolt', x: p.x + Math.cos(b) * 22, y: p.y - 8 + Math.sin(b) * 22, vx: Math.cos(b) * 1300, vy: Math.sin(b) * 1300, life: 0.6, r: 7, owner: p.owner, name: p.name, col: '#e2ccff', rgb: '200,160,255', dmg: p.dmg, trail: [] }); }
+        }
+    }
+    Z.phantoms = Z.phantoms.filter(p => !p.done);
+    // fire trails from Meteor Tail
+    for (const r of Z.ftrails) {
+        if (G.time > r.until) { r.done = true; continue; }
+        if (G.time - r.born > 550) segFoes(r.owner, r.x0, r.y0, r.x1, r.y1, 40, t => damage(t, r.dmg * dt, r.owner, r.name));
+    }
+    Z.ftrails = Z.ftrails.filter(r => !r.done);
+    // Ice Age: sliding about, unable to stop
+    if (G.time < (Z.iceUntil || 0) + 100) for (const t of G.fighters) {
+        if (G.time >= (t.iceUntil || 0) || t.dead) continue;
+        t.iceTurn -= dt; if (t.iceTurn <= 0) { t.iceTurn = rand(0.5, 0.9); t.iceDir += rand(-1.6, 1.6); }
+        t.kx = Math.cos(t.iceDir) * 330; t.ky = Math.sin(t.iceDir) * 330;
+    }
+    // laser webs: turning beams
+    for (const w of Z.webs) {
+        const o = w.owner;
+        if (o.dead || G.time > w.until) { w.done = true; continue; }
+        const turn = (G.time - w.born) / 1000 * 0.7;
+        for (let k = 0; k < w.n; k++) { const b = w.a0 + turn + k / w.n * TAU; segFoes(o, o.x, o.y, o.x + Math.cos(b) * w.len, o.y + Math.sin(b) * w.len, 12, t => damage(t, w.dmg * dt, o, w.name)); }
+    }
+    Z.webs = Z.webs.filter(w => !w.done);
+    // bouncing bombs
+    for (const b of Z.jbombs) {
+        const q = (G.time - b.born) / b.dur;
+        const bounces = q < 0.45 ? 0 : q < 0.75 ? 1 : q < 0.93 ? 2 : 3;
+        if (bounces > b.bounced) { b.bounced = bounces; const x = b.x0 + (b.x1 - b.x0) * q, y = b.y0 + (b.y1 - b.y0) * q; if (inView(x, y, 60)) burst(x, y, 6, '#c8b090', 120, 'glow'); }
+        if (q >= 1) { b.done = true; wizBlast(b.x1, b.y1, b.R, b.dmg, b.owner, b.name); wizDetonate(b.x1, b.y1, b.R, b.owner); if (inView(b.x1, b.y1, 200)) { G.particles.push({ type: 'boom', x: b.x1, y: b.y1, vx: 0, vy: 0, life: 0.5, max: 0.5, size: b.R }); burst(b.x1, b.y1, 20, '#ffb347', 320, 'glow'); G.shake = Math.max(G.shake || 0, 5); } Sound.tone(90, 0.3, 'square', 0.07 * Sound.volAt(b.x1, b.y1), 40); }
+    }
+    Z.jbombs = Z.jbombs.filter(b => !b.done);
+    // sky lasers chase their targets
+    for (const l of Z.slasers) {
+        const t = l.t;
+        if (l.owner.dead || G.time > l.until) { l.done = true; continue; }
+        if (!t.dead && !t.gone) {
+            const d = Math.hypot(t.x - l.x, t.y - l.y), sp = 380 * dt;
+            if (d > sp) { l.x += (t.x - l.x) / d * sp; l.y += (t.y - l.y) / d * sp; } else { l.x = t.x; l.y = t.y; }
+            if (d < 30 + t.r) damage(t, l.dmg * dt, l.owner, l.name);
+        }
+    }
+    Z.slasers = Z.slasers.filter(l => !l.done);
+    // spike traps
+    for (const k of Z.spikes) {
+        if (G.time > k.until || k.owner.dead) { k.done = true; continue; }
+        if (G.time < k.armAt) continue;
+        let hit = null;
+        G.fgrid.query(k.x, k.y, 40, t => { if (!hit && !t.dead && !t.gone && t !== k.owner && foe(k.owner, t) && Math.hypot(t.x - k.x, t.y - k.y) < 16 + t.r) hit = t; });
+        if (hit) {
+            k.done = true; damage(hit, k.dmg, k.owner, k.name); hit.stunUntil = Math.max(hit.stunUntil || 0, G.time + 1000);
+            wizMark({ x: k.x, y: k.y, icon: '📍', col: '#c9c9c9', until: G.time + 700 });
+            if (inView(k.x, k.y, 60)) burst(k.x, k.y, 12, '#e0e0e0', 220, 'glow');
+            if (hit === G.player) showBanner('📍 SPIKE TRAP', true, 'Stuck for a second');
+        }
+    }
+    Z.spikes = Z.spikes.filter(k => !k.done);
+    // supernova
+    for (const n of Z.novas) {
+        const o = n.owner;
+        if (o.dead) { n.done = true; continue; }
+        if (G.time >= n.at) {
+            n.done = true;
+            G.fgrid.query(o.x, o.y, 840, t => {
+                if (t.dead || t.gone || t === o || !foe(o, t)) return;
+                const d = Math.hypot(t.x - o.x, t.y - o.y);
+                if (d < 300 + t.r) damage(t, n.dmg, o, n.name); else if (d < 800 + t.r) damage(t, n.outer, o, n.name);
+            });
+            wizDetonate(o.x, o.y, 300, o);
+            if (o.wiz) o.wiz.mana = o.wiz.mana / 2;
+            if (inView(o.x, o.y, 800)) {
+                G.particles.push({ type: 'ring', x: o.x, y: o.y, vx: 0, vy: 0, life: 0.6, max: 0.6, size: 800, color: '#ffffff' });
+                G.particles.push({ type: 'ring', x: o.x, y: o.y, vx: 0, vy: 0, life: 0.4, max: 0.4, size: 300, color: '#fff6d6' });
+                burst(o.x, o.y, 60, '#fff6d6', 700, 'glow'); G.flash = Math.max(G.flash, 0.6); G.flashColor = '255,255,255'; G.shake = Math.max(G.shake || 0, 16);
+            }
+            Sound.tone(50, 1, 'sawtooth', 0.12 * Sound.volAt(o.x, o.y), 30);
+        }
+    }
+    Z.novas = Z.novas.filter(n => !n.done);
+}
+// things on the ground: gravity wells, fire trails, spike traps, ice
+function drawMoreGround() {
+    const Z = G.wiz, now = G.time;
+    for (const w of Z.wells) {
+        if (!inView(w.x, w.y, w.R)) continue;
+        const k = (now - w.born) / (w.until - w.born);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 4; i++) { ctx.strokeStyle = `rgba(155,107,255,${0.25 - i * 0.05})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(w.x, w.y, w.R * (((now / 900 + i / 4) % 1) * -1 + 1), 0, TAU); ctx.stroke(); }
+        ctx.restore();
+        ctx.fillStyle = 'rgba(20,0,40,0.75)'; ctx.beginPath(); ctx.arc(w.x, w.y, 34 + k * 20, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#c9a8ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(w.x, w.y, 34 + k * 20, now / 200, now / 200 + 4.5); ctx.stroke();
+        // the arrow stuck in the middle
+        ctx.save(); ctx.translate(w.x, w.y); ctx.rotate(w.a); ctx.strokeStyle = '#e2d0ff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-30, 0); ctx.lineTo(4, 0); ctx.stroke(); ctx.restore();
+    }
+    for (const r of Z.ftrails) {
+        const mx = (r.x0 + r.x1) / 2, my = (r.y0 + r.y1) / 2, L = Math.hypot(r.x1 - r.x0, r.y1 - r.y0);
+        if (!inView(mx, my, L / 2 + 60)) continue;
+        const reach = clamp((now - r.born) / 550, 0, 1), fade = clamp((r.until - now) / 800, 0, 1);
+        const ex = r.x0 + (r.x1 - r.x0) * reach, ey = r.y0 + (r.y1 - r.y0) * reach;
+        ctx.save(); ctx.lineCap = 'round'; ctx.globalAlpha = fade;
+        ctx.strokeStyle = 'rgba(60,20,10,0.5)'; ctx.lineWidth = 70; ctx.beginPath(); ctx.moveTo(r.x0, r.y0); ctx.lineTo(ex, ey); ctx.stroke();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(255,110,30,0.45)'; ctx.lineWidth = 56 + Math.sin(now / 80) * 6; ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,210,90,0.6)'; ctx.lineWidth = 18; ctx.stroke();
+        for (let i = 0; i < 14; i++) { const q = ((i * 0.37 + r.seed) % 1) * reach, fl = (now / 400 + i * 0.27) % 1; ctx.fillStyle = `rgba(255,${150 + i * 6},40,${(1 - fl) * 0.8})`; ctx.beginPath(); ctx.arc(r.x0 + (r.x1 - r.x0) * q + Math.sin(i * 3.1) * 18, r.y0 + (r.y1 - r.y0) * q + Math.cos(i * 2.3) * 18 - fl * 30, 8 * (1 - fl) + 3, 0, TAU); ctx.fill(); }
+        ctx.restore();
+    }
+    // spike traps: only the person who laid them can see them
+    for (const k of Z.spikes) {
+        if (k.owner !== G.player || !inView(k.x, k.y, 20)) continue;
+        ctx.globalAlpha = G.time < k.armAt ? 0.3 : 0.55; ctx.fillStyle = '#9aa0ad';
+        for (let i = 0; i < 4; i++) { const b = i / 4 * TAU + k.seed; ctx.beginPath(); ctx.moveTo(k.x + Math.cos(b) * 3, k.y + Math.sin(b) * 3); ctx.lineTo(k.x + Math.cos(b + 0.4) * 11, k.y + Math.sin(b + 0.4) * 11); ctx.lineTo(k.x + Math.cos(b - 0.4) * 11, k.y + Math.sin(b - 0.4) * 11); ctx.fill(); }
+        ctx.globalAlpha = 1;
+    }
+    // ice under everyone sliding about
+    for (const t of G.fighters) {
+        if (G.time >= (t.iceUntil || 0) || t.dead || !inView(t.x, t.y, 50)) continue;
+        ctx.fillStyle = 'rgba(191,244,255,0.35)'; ctx.beginPath(); ctx.ellipse(t.x, t.y + t.r * 0.6, t.r * 1.8, t.r * 0.8, 0, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 1.5; ctx.stroke();
+    }
+}
+// things in the air: mirror walls, phantoms, laser webs, bombs, sky lasers, the supernova charging
+function drawMoreAir() {
+    const Z = G.wiz, now = G.time;
+    for (const t of G.fighters) {
+        if (G.time >= (t.mirrorUntil || 0) || t.dead || !inView(t.x, t.y, 90)) continue;
+        // eight glass panels in a ring round them, shimmering
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (let i = 0; i < 8; i++) {
+            const b = i / 8 * TAU + now / 2000, x = t.x + Math.cos(b) * 62, y = t.y - 10 + Math.sin(b) * 62;
+            ctx.save(); ctx.translate(x, y); ctx.rotate(b + Math.PI / 2);
+            ctx.fillStyle = 'rgba(200,235,255,0.25)'; ctx.fillRect(-20, -4, 40, 8);
+            ctx.fillStyle = `rgba(255,255,255,${0.4 + 0.4 * Math.sin(now / 120 + i)})`; ctx.fillRect(-20, -4, 40, 2);
+            ctx.restore();
+        }
+        ctx.restore();
+    }
+    for (const p of Z.phantoms) {
+        if (!inView(p.x, p.y, 60)) continue;
+        const o = p.owner, sx = o.x, sy = o.y, sa = o.angle;
+        o.x = p.x; o.y = p.y; o.angle = p.aim != null ? p.aim : p.a;
+        ctx.save(); ctx.globalAlpha = 0.4 + 0.1 * Math.sin(now / 150 + p.x); try { drawFighter(o); } catch (e) {} ctx.restore();
+        o.x = sx; o.y = sy; o.angle = sa;
+    }
+    for (const w of Z.webs) {
+        const o = w.owner; if (!inView(o.x, o.y, w.len)) continue;
+        const turn = (now - w.born) / 1000 * 0.7;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+        for (let k = 0; k < w.n; k++) {
+            const b = w.a0 + turn + k / w.n * TAU, x1 = o.x + Math.cos(b) * w.len, y1 = o.y + Math.sin(b) * w.len;
+            ctx.strokeStyle = 'rgba(255,59,107,0.35)'; ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(o.x, o.y - 10); ctx.lineTo(x1, y1); ctx.stroke();
+            ctx.strokeStyle = '#ffd0dc'; ctx.lineWidth = 3; ctx.stroke();
+        }
+        ctx.restore();
+    }
+    for (const b of Z.jbombs) {
+        const q = clamp((now - b.born) / b.dur, 0, 1), x = b.x0 + (b.x1 - b.x0) * q, y = b.y0 + (b.y1 - b.y0) * q;
+        if (!inView(x, y, 150)) continue;
+        // three hops, each lower than the last
+        const seg = q < 0.45 ? [0, 0.45, 150] : q < 0.75 ? [0.45, 0.75, 90] : q < 0.93 ? [0.75, 0.93, 45] : [0.93, 1, 18];
+        const h = Math.sin(Math.PI * (q - seg[0]) / (seg[1] - seg[0])) * seg[2];
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.ellipse(x, y + 6, 10, 4, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#2a2a33'; ctx.beginPath(); ctx.arc(x, y - h, 11, 0, TAU); ctx.fill();
+        ctx.strokeStyle = '#555'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = Math.sin(now / 60) > 0 ? '#ff5d3d' : '#ffe08a'; ctx.beginPath(); ctx.arc(x + 5, y - h - 9, 3, 0, TAU); ctx.fill();
+    }
+    for (const l of Z.slasers) {
+        if (!inView(l.x, l.y, 600)) continue;
+        const fade = Math.min(1, (now - l.born) / 250, (l.until - now) / 250);
+        ctx.save(); ctx.globalAlpha = Math.max(0, fade); ctx.globalCompositeOperation = 'lighter';
+        const g = ctx.createLinearGradient(l.x, l.y - 700, l.x, l.y);
+        g.addColorStop(0, 'rgba(255,79,79,0)'); g.addColorStop(1, 'rgba(255,79,79,0.55)');
+        ctx.fillStyle = g; ctx.fillRect(l.x - 22, l.y - 700, 44, 700);
+        ctx.fillStyle = 'rgba(255,220,220,0.85)'; ctx.fillRect(l.x - 5, l.y - 700, 10, 700);
+        ctx.fillStyle = 'rgba(255,79,79,0.5)'; ctx.beginPath(); ctx.ellipse(l.x, l.y, 34 + Math.sin(now / 50) * 4, 16, 0, 0, TAU); ctx.fill();
+        ctx.restore();
+    }
+    for (const n of Z.novas) {
+        const o = n.owner; if (!inView(o.x, o.y, 400)) continue;
+        const k = clamp((now - n.born) / (n.at - n.born), 0, 1);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(255,246,214,${0.15 + k * 0.45})`; ctx.beginPath(); ctx.arc(o.x, o.y - 10, 30 + k * 90 + Math.sin(now / 40) * 4 * k, 0, TAU); ctx.fill();
+        ctx.fillStyle = `rgba(255,255,255,${0.3 + k * 0.6})`; ctx.beginPath(); ctx.arc(o.x, o.y - 10, 14 + k * 30, 0, TAU); ctx.fill();
+        ctx.strokeStyle = `rgba(255,255,255,${k * 0.5})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(o.x, o.y, 300 * (1 - k) + 40, 0, TAU); ctx.stroke();
+        ctx.restore();
+    }
 }
 // Shadow Step's strike: come out of the shadows and go for whoever's nearest where you're aiming
 function shadowStrike(f) {
@@ -13327,8 +13676,11 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             wizLater(isHuman(f) ? S.hide : rand(700, 1600), () => { if (f.shadowId === id && f.shadowCast) shadowStrike(f); });
             break;
         }
+        case 'gwbow': case 'mirror': case 'hammer': case 'phantoms': case 'meteor': case 'iceage': case 'laserweb': case 'juggler': case 'soulswap': case 'skylasers': case 'spikes': case 'nova':
+            castMore(f, S, aim, tgt, dmg, pw, vol, me, twin);
+            break;
         case 'finale': {
-            const skip = new Set(['finale', 'wish', 'blink', 'phoenix', 'cuts', 'mines', 'cloner', 'nuke', 'shadow']);
+            const skip = new Set(['finale', 'wish', 'blink', 'phoenix', 'cuts', 'mines', 'cloner', 'nuke', 'shadow', 'meteor', 'soulswap']);
             for (let j = 1; j < f.wiz.unlocked; j++) if (!skip.has(SPELLS[j].id)) castSpell(f, j, { free: true });
             if (me || inView(f.x, f.y, 300)) { G.flash = Math.max(G.flash, 0.4); G.flashColor = S.rgb; }
             break;
@@ -13374,6 +13726,7 @@ function updateBigSpells(dt) {
     Z.marks = Z.marks.filter(m => G.time < m.until && !(m.t && m.t.dead));
     if (Z.scrapes.length) Z.scrapes = Z.scrapes.filter(c => G.time < c.until);
     if (Z.dims.length) updateDims(dt);
+    updateMore(dt);
     if (Z.bows.length) {
         for (const w of Z.bows) {
             const f = w.owner;
@@ -13529,6 +13882,7 @@ function wizDetonate(x, y, R, owner) {
 function drawBigSpellsGround(now) {
     const Z = G.wiz;
     if (Z.dims.length) drawDimCracks();
+    drawMoreGround();
     // Shadow Step scrapes: a long bright blue gash in the floor that seals itself up from both ends over 5 seconds
     for (const c of Z.scrapes) {
         const mx = (c.x0 + c.x1) / 2, my = (c.y0 + c.y1) / 2, half = Math.hypot(c.x1 - c.x0, c.y1 - c.y0) / 2;
@@ -13897,6 +14251,7 @@ function drawWandWorld(L, T, R, B, now) {
 }
 // Spells in the air, the dragons, lightning and falling stars (over the people)
 function drawWandSpells(now) {
+    drawMoreAir();
     if (G.wiz.mups.length || G.wiz.stars.length) drawMissileCloner();
     if (G.wiz.bows.length) for (const w of G.wiz.bows) {
         // the glowing bow held out in front, string snapping back and forth as it fires
