@@ -12296,7 +12296,7 @@ const SPELLS = [
     { id: 'nuke', name: 'Nuclear Briefcase', icon: '💼', at: 0, mana: 400, cd: 150000, dmg: 8000000, R: 950, col: '#ffcc33', rgb: '255,204,51' },
     { id: 'shadow', name: 'Shadow Step', icon: '🗡️', at: 0, mana: 150, cd: 30000, dmg: 5000000, every: 500000000, hide: 6000, col: '#3fd0ff', rgb: '63,208,255' },
     { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
-    { id: 'glitch', name: 'Dimension Glitch', icon: '🐉', at: 0, mana: 450, cd: 180000, dmg: 8000000, bite: 4000000, n: 20, len: 700, col: '#3fa9ff', rgb: '63,169,255' },
+    { id: 'glitch', name: 'Dimension Glitch', icon: '🐉', at: 0, mana: 450, cd: 180000, dmg: 8000000, bite: 250000, n: 20, len: 700, col: '#3fa9ff', rgb: '63,169,255' },
     { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' }
 ];
 // The spells after Starfall unlock further and further apart (2M up to 500M), because big spells deal damage faster and faster
@@ -12826,15 +12826,13 @@ function wizDamageMods(t, dmg, attacker, weapon) {
     return dmg;
 }
 // ----- Dimension Glitch -----
-// 0-2s a giant glowing blue dragon flies circles round its caster, knife in its claws; then it dives out and scratches the
-// battlefield open (8,000,000 along the scratch) and is gone. The scratch tears wider and wider until it's almost a circle
-// (1,000,000 a second to anyone in it), and 20 blue dragons come out of it, the same as the big one, just smaller and stronger:
-// each hunts its own enemy (3 bites of 4,000,000). When they're all back the hole snaps shut (2,000,000)
-const DIM = { orbit: 2000, dash: 350, open: 2700, pour: 4700, every: 100, life: 12000, R: 300 };
-DIM.slash = DIM.orbit + DIM.dash;
+// You dash out with a rippling blue knife and cut the battlefield open (8,000,000 along the cut). The cut tears open into a
+// big glowing oval full of stars (1,000,000 a second to anyone in it), and 20 blue dragons come out of it. They fly at the
+// normal dragon speed, each after its own enemy, biting for 250,000 a hit for 12 seconds. Then the oval snaps shut (2,000,000)
+const DIM = { slash: 350, open: 700, pour: 2200, every: 120, life: 12000, R: 190 };
 function dimEnds(d) {
     const W = CONFIG.WORLD_SIZE, ca = Math.cos(d.b), sa = Math.sin(d.b);
-    return { x0: clamp(d.x + ca * 120, 40, W - 40), y0: clamp(d.y + sa * 120, 40, W - 40), x1: clamp(d.x + ca * (120 + d.len), 40, W - 40), y1: clamp(d.y + sa * (120 + d.len), 40, W - 40) };
+    return { x0: d.x, y0: d.y, x1: clamp(d.x + ca * d.len, 40, W - 40), y1: clamp(d.y + sa * d.len, 40, W - 40) };
 }
 function segFoes(o, x0, y0, x1, y1, w, fn) {
     const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, R = Math.hypot(x1 - x0, y1 - y0) / 2 + w + 40;
@@ -12846,8 +12844,8 @@ function segFoes(o, x0, y0, x1, y1, w, fn) {
     });
 }
 // half the width of the hole: a thin scratch, tearing open until it's almost round
-const dimWidth = (d, t) => t < DIM.open ? 10 : t < DIM.pour ? 10 + (DIM.R - 10) * Math.pow((t - DIM.open) / (DIM.pour - DIM.open), 0.7) : DIM.R;
-// the small blue dragons: twice as fast as a Dragon Spirit, through walls, each after its own enemy; 3 bites, then back into the hole
+const dimWidth = (d, t) => t < DIM.open ? 8 : t < DIM.pour ? 8 + (DIM.R - 8) * Math.pow((t - DIM.open) / (DIM.pour - DIM.open), 0.7) : DIM.R;
+// the blue dragons: as fast as a Dragon Spirit, through walls, each after its own enemy, biting for 12 seconds, then back into the oval
 function updateGlitchDragon(g, dt) {
     const o = g.owner, Z = G.wiz;
     const home = g.dim && Z.dims.includes(g.dim) ? (() => { const e = dimEnds(g.dim); return { x: (e.x0 + e.x1) / 2, y: (e.y0 + e.y1) / 2 }; })() : null;
@@ -12868,13 +12866,13 @@ function updateGlitchDragon(g, dt) {
     if (!t && !back) { g.bites = 0; return; }  // (nobody left to hunt: head back into the hole)
     const gx = t ? t.x : home ? home.x : o.x, gy = t ? t.y - t.r * 0.4 : home ? home.y : o.y;
     // (it turns much harder once it's close, so it never just circles round its prey)
-    const near = Math.hypot(gx - g.x, gy - g.y), turn = near < 350 ? 30 : 9;
+    const near = Math.hypot(gx - g.x, gy - g.y), turn = near < 250 ? 20 : 7;
     g.a += clamp(angleDiff(g.a, Math.atan2(gy - g.y, gx - g.x)), -turn * dt, turn * dt);
-    const sp = t ? (near < 350 ? 1200 : 1800) : 1300;
+    const sp = t ? (near < 250 ? 650 : 900) : 650;
     g.x += Math.cos(g.a) * sp * dt; g.y += Math.sin(g.a) * sp * dt;
     g.trail.unshift(g.x, g.y); if (g.trail.length > 40) g.trail.length = 40;
     if (t && G.time > g.nextBite && Math.hypot(t.x - g.x, t.y - g.y) < t.r + 50) {
-        g.nextBite = G.time + 700; g.bites--;
+        g.nextBite = G.time + 500;
         damage(t, g.dmg, o, 'Dimension Glitch');
         if (inView(g.x, g.y, 80)) burst(g.x, g.y, 16, '#7fd0ff', 280, 'glow');
     }
@@ -12883,99 +12881,69 @@ function updateDims(dt) {
     const Z = G.wiz;
     for (const d of Z.dims) {
         const t = G.time - d.born, o = d.owner, e = dimEnds(d), me = o === G.player;
-        // the big dragon: circles its caster, then dives out along the scratch
-        if (t < DIM.orbit) {
-            const spin = t / 1000 * 5.2 + d.seed, r = 150 + 30 * Math.sin(t / 300);
-            const nx = o.x + Math.cos(spin) * r, ny = o.y + Math.sin(spin) * r;
-            d.ga = Math.atan2(ny - (d.gy == null ? ny : d.gy), nx - (d.gx == null ? nx - 1 : d.gx)); d.gx = nx; d.gy = ny;
-            d.x = o.x; d.y = o.y;  // (the scratch starts from wherever you are when it dives, toward where you're aiming then)
-            if (!o.dead) { const am = wizAim(o); d.b = Math.atan2(am.y - o.y, am.x - o.x); }
-        } else if (t < DIM.slash) {
-            if (!d.diveFrom) d.diveFrom = { x: d.gx, y: d.gy };
-            const q = (t - DIM.orbit) / DIM.dash, tx = e.x0 + (e.x1 - e.x0) * q, ty = e.y0 + (e.y1 - e.y0) * q;
-            const k = Math.min(1, q * 3), px = d.diveFrom.x + (tx - d.diveFrom.x) * k, py = d.diveFrom.y + (ty - d.diveFrom.y) * k;
-            d.ga = Math.atan2(py - d.gy, px - d.gx); d.gx = px; d.gy = py;
-        }
-        if (t < DIM.slash + 200 && d.gx != null) { d.trail = d.trail || []; d.trail.unshift(d.gx, d.gy); if (d.trail.length > 60) d.trail.length = 60; }
         if (!d.cut && t >= DIM.slash) {
             d.cut = true;
-            segFoes(o, e.x0, e.y0, e.x1, e.y1, 50, q => { damage(q, d.dmg, o, 'Dimension Glitch'); if (q === G.player) showBanner('🐉 DIMENSION GLITCH', true, 'Scratched by the blue dragon'); });
-            if (me || inView(e.x0, e.y0, d.len)) { Z.glitch = G.time + 300; G.shake = Math.max(G.shake || 0, me ? 14 : 6); G.flash = Math.max(G.flash, 0.35); G.flashColor = '63,169,255'; }
-            if (inView(d.gx, d.gy, 200)) burst(d.gx, d.gy, 40, '#7fd0ff', 400, 'glow');
+            segFoes(o, e.x0, e.y0, e.x1, e.y1, 50, q => { damage(q, d.dmg, o, 'Dimension Glitch'); if (q === G.player) showBanner('🐉 DIMENSION GLITCH', true, 'Cut open'); });
+            if (me || inView(e.x0, e.y0, d.len)) { G.shake = Math.max(G.shake || 0, me ? 12 : 5); G.flash = Math.max(G.flash, 0.3); G.flashColor = '63,169,255'; }
             Sound.tone(1600, 0.5, 'sawtooth', 0.09, 120);
         }
-        if (t >= DIM.open && t < DIM.pour) {
-            // the scratch tears open into a hole: it burns anyone in it
-            const w = dimWidth(d, t);
-            segFoes(o, e.x0, e.y0, e.x1, e.y1, w * 0.85, q => damage(q, 1000000 * dt, o, 'Dimension Glitch'));
-            if (Math.random() < dt * 8 && (me || inView(e.x0, e.y0, d.len))) G.shake = Math.max(G.shake || 0, 4);
+        if (t >= DIM.open && !d.shut) {
+            // the cut tears open into an oval: it burns anyone in it
+            const w = dimWidth(d, t), L = Math.hypot(e.x1 - e.x0, e.y1 - e.y0), mx = (e.x0 + e.x1) / 2, my = (e.y0 + e.y1) / 2, ca = Math.cos(d.b), sa = Math.sin(d.b);
+            G.fgrid.query(mx, my, L / 2 + 40, q => {
+                if (q.dead || q.gone || q === o || !foe(o, q)) return;
+                const u = ((q.x - mx) * ca + (q.y - my) * sa) / (L / 2), v = (-(q.x - mx) * sa + (q.y - my) * ca) / w;
+                if (u * u + v * v < 1) damage(q, 1000000 * dt, o, 'Dimension Glitch');
+            });
         }
-        // twenty blue dragons come out of the hole
+        // twenty blue dragons come out of the oval
         while (t >= DIM.pour + d.spawned * DIM.every && d.spawned < d.n) {
-            const a = Math.random() * TAU, mx = (e.x0 + e.x1) / 2, my = (e.y0 + e.y1) / 2, x = mx + Math.cos(a) * 80, y = my + Math.sin(a) * 80;
-            Z.dragons.push({ owner: o, glitch: true, dim: d, until: G.time + DIM.life, x, y, a, sp: 1500, trail: [], nextBite: 0, bites: 3, target: null, retarget: 0, dmg: d.bite, seed: Math.random() * 1000 });
+            const a = Math.random() * TAU, mx = (e.x0 + e.x1) / 2, my = (e.y0 + e.y1) / 2, x = mx + Math.cos(a) * 60, y = my + Math.sin(a) * 60;
+            Z.dragons.push({ owner: o, glitch: true, dim: d, until: G.time + DIM.life, x, y, a, sp: 900, trail: [], nextBite: 0, bites: 1, target: null, retarget: 0, dmg: d.bite, seed: Math.random() * 1000 });
             if (inView(x, y, 100)) burst(x, y, 18, '#7fd0ff', 300, 'glow');
             d.spawned++;
-            if (d.spawned === 1) { if (me) showBanner('🐉 THE DRAGONS ARE COMING', false, `${d.n} blue dragons come out of the hole`); Sound.tone(70, 0.8, 'sawtooth', 0.08, 300); }
+            if (d.spawned === 1) { if (me) showBanner('🐉 THE DRAGONS ARE COMING', false, `${d.n} blue dragons come out of the cut`); Sound.tone(70, 0.8, 'sawtooth', 0.08, 300); }
         }
-        // once every dragon is back (or after 12 seconds) the hole snaps shut with one last blast
-        if (d.spawned >= d.n && !d.shut && (t > DIM.pour + DIM.life + 1000 || !Z.dragons.some(g => g.dim === d))) {
+        // once every dragon is back (or after 12 seconds) the oval snaps shut with one last blast
+        if (d.spawned >= d.n && !d.shut && (t > DIM.pour + DIM.life + 1500 || !Z.dragons.some(g => g.dim === d))) {
             d.shut = true; d.shutAt = G.time;
-            segFoes(o, e.x0, e.y0, e.x1, e.y1, DIM.R + 60, q => damage(q, 2000000, o, 'Dimension Glitch'));
+            segFoes(o, e.x0, e.y0, e.x1, e.y1, DIM.R + 40, q => damage(q, 2000000, o, 'Dimension Glitch'));
             if (me || inView(e.x0, e.y0, d.len)) { G.flash = Math.max(G.flash, 0.3); G.flashColor = '63,169,255'; G.shake = Math.max(G.shake || 0, 8); }
         }
         if (d.shut && G.time - d.shutAt > 500) d.done = true;
-        if (o.dead && !d.cut) d.done = true;
     }
     Z.dims = Z.dims.filter(d => !d.done);
 }
 function drawDimCracks() {
     for (const d of G.wiz.dims) {
-        const t = G.time - d.born; if (t < DIM.orbit) continue;
+        const t = G.time - d.born;
         const e = dimEnds(d), L = Math.hypot(e.x1 - e.x0, e.y1 - e.y0);
-        if (!inView((e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2, L / 2 + DIM.R + 60)) continue;
-        // how far the scratch has got along (it follows the diving dragon), and how wide it has torn open
-        const reach = clamp((t - DIM.orbit) / DIM.dash, 0, 1), shut = d.shut ? clamp(1 - (G.time - d.shutAt) / 500, 0, 1) : 1;
-        const W = dimWidth(d, t) * shut, wide = clamp((W - 10) / (DIM.R - 10), 0, 1);
-        const ux = (e.x1 - e.x0) / (L || 1), uy = (e.y1 - e.y0) / (L || 1), nx = -uy, ny = ux, n = 30;
-        const pts = [];
-        for (let k = 0; k <= n; k++) {
-            const q = k / n * reach, j = Math.sin(d.seed + k * 1.9) * 0.5 + 0.5;
-            // a thin jagged scratch, rounding out into a ragged circle as it tears open
-            const shape = Math.pow(Math.sin(Math.PI * (reach > 0 ? q / reach : 0)), 0.5 + wide * 0.1);
-            const w = W * shape * (1 + (j - 0.5) * (0.9 - wide * 0.75));
-            const px = e.x0 + ux * L * q, py = e.y0 + uy * L * q, jog = Math.sin(d.seed * 3 + k * 2.7) * 10 * (1 - wide);
-            pts.push([px + nx * jog, py + ny * jog, Math.max(2, w)]);
-        }
-        const outline = grow => {
-            ctx.beginPath();
-            for (const [x, y, w] of pts) ctx.lineTo(x + nx * (w + grow), y + ny * (w + grow));
-            for (let k = pts.length - 1; k >= 0; k--) { const [x, y, w] = pts[k]; ctx.lineTo(x - nx * (w + grow), y - ny * (w + grow)); }
-            ctx.closePath();
-        };
+        if (!inView((e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2, L / 2 + 80)) continue;
+        // the cut follows you along as you dash, then tears open into an oval
+        const reach = clamp(t / DIM.slash, 0, 1), shut = d.shut ? clamp(1 - (G.time - d.shutAt) / 500, 0, 1) : 1;
+        const W = Math.max(3, dimWidth(d, t) * shut), half = L * reach / 2;
+        if (half < 2) continue;
+        const mx = e.x0 + (e.x1 - e.x0) * reach / 2, my = e.y0 + (e.y1 - e.y0) * reach / 2, b = d.b;
+        const oval = grow => { ctx.beginPath(); ctx.ellipse(mx, my, half + grow, W + grow, b, 0, TAU); };
         ctx.save();
-        ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(63,169,255,0.22)'; outline(24); ctx.fill();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(63,169,255,0.18)'; oval(30); ctx.fill();
+        ctx.fillStyle = 'rgba(63,169,255,0.25)'; oval(12); ctx.fill();
         ctx.globalCompositeOperation = 'source-over';
-        // inside: the dark space between dimensions, with stars
-        ctx.fillStyle = '#04061a'; outline(0); ctx.fill();
-        ctx.save(); outline(0); ctx.clip();
-        const mx = (e.x0 + e.x1) / 2, my = (e.y0 + e.y1) / 2;
-        ctx.fillStyle = 'rgba(63,120,255,0.18)'; ctx.beginPath(); ctx.arc(mx, my, W * 0.8 + 20, 0, TAU); ctx.fill();
+        // inside: dark space with a blue swirl and stars
+        ctx.fillStyle = '#04061a'; oval(0); ctx.fill();
+        ctx.save(); oval(0); ctx.clip();
+        ctx.translate(mx, my); ctx.rotate(b);
+        ctx.fillStyle = 'rgba(63,120,255,0.2)'; ctx.beginPath(); ctx.ellipse(0, 0, half * 0.7, W * 0.7, 0, 0, TAU); ctx.fill();
         for (let k = 0; k < 90; k++) {
-            const q = ((k * 0.618 + d.seed) % 1) * reach, sx = e.x0 + ux * L * q + nx * Math.sin(k * 7.1) * W * 0.9, sy = e.y0 + uy * L * q + ny * Math.sin(k * 7.1) * W * 0.9;
-            ctx.fillStyle = k % 3 ? '#cfe8ff' : '#7fd0ff'; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(G.time / 200 + k); ctx.fillRect(sx, sy, 2.5, 2.5);
+            const sx = Math.sin(k * 12.9898 + d.seed) * half, sy = Math.sin(k * 78.233 + d.seed) * W;
+            ctx.globalAlpha = 0.45 + 0.55 * Math.sin(G.time / 220 + k); ctx.fillStyle = k % 3 ? '#cfe8ff' : '#7fd0ff'; ctx.fillRect(sx, sy, 2.5, 2.5);
         }
         ctx.restore(); ctx.globalAlpha = 1;
-        // glowing edges
+        // bright glowing rim
         ctx.globalCompositeOperation = 'lighter';
-        ctx.strokeStyle = '#3fa9ff'; ctx.lineWidth = 6; outline(2); ctx.stroke();
-        ctx.strokeStyle = '#e4f6ff'; ctx.lineWidth = 2; outline(0); ctx.stroke();
-        // little floating squares of broken world drifting off the edges
-        for (let k = 0; k < 24; k++) {
-            const q = ((k * 0.377 + d.seed * 0.1) % 1) * reach, i = Math.round(q / (reach || 1) * n), w = pts[Math.min(n, i)][2], side = k % 2 ? 1 : -1, rise = ((G.time / 900 + k * 0.31) % 1);
-            const sx = e.x0 + ux * L * q + nx * side * (w + 10 + rise * 50), sy = e.y0 + uy * L * q + ny * side * (w + 10 + rise * 50);
-            ctx.fillStyle = `rgba(${k % 3 ? '127,208,255' : '200,240,255'},${(1 - rise) * 0.9})`; ctx.fillRect(sx - 4, sy - 4, 8, 8);
-        }
+        ctx.strokeStyle = '#3fa9ff'; ctx.lineWidth = 7; oval(2); ctx.stroke();
+        ctx.strokeStyle = '#e4f6ff'; ctx.lineWidth = 2.5; oval(0); ctx.stroke();
         ctx.restore();
     }
 }
@@ -13012,18 +12980,21 @@ function drawBlueDragon(tr, x, y, a, sc, alpha, knife) {
     ctx.restore();
 }
 function drawGlitchDragon(g) { drawBlueDragon(g.trail, g.x, g.y, g.a, 1.25, 1, false); }
-// the giant blue dragon: flies round its caster with the knife, dives out along the scratch, then bursts into pixels
+// your knife while you make the cut: a long rippling blue blade held out in front of you
 function drawDimDragons() {
     for (const d of G.wiz.dims) {
-        const t = G.time - d.born;
-        if (d.gx == null || t > DIM.slash + 700 || !inView(d.gx, d.gy, 400)) continue;
-        if (t > DIM.slash) {
-            const k = (t - DIM.slash) / 700;
-            ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 1 - k;
-            for (let i = 0; i < 70; i++) { const a = i * 2.4, r = (i % 10) * 12 + k * 260; ctx.fillStyle = i % 2 ? '#3fa9ff' : '#bfe6ff'; ctx.fillRect(d.gx + Math.cos(a) * r - 5, d.gy + Math.sin(a) * r - 5, 10, 10); }
-            ctx.restore(); continue;
-        }
-        drawBlueDragon(d.trail || [], d.gx, d.gy, d.ga || 0, 2.2, Math.min(1, t / 400), true);
+        const t = G.time - d.born, o = d.owner;
+        if (t > DIM.slash + 150 || o.dead || !inView(o.x, o.y, 150)) continue;
+        const len = 90;
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.translate(o.x, o.y - o.r * 0.3); ctx.rotate(d.b); ctx.translate(o.r + 4, 0);
+        ctx.fillStyle = 'rgba(63,169,255,0.4)'; ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(len + 16, 0); ctx.lineTo(0, 12); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#9fdcff'; ctx.beginPath(); ctx.moveTo(0, -5);
+        for (let k = 0; k <= 10; k++) ctx.lineTo(k / 10 * len, -5 * (1 - k / 10) + Math.sin(G.time / 50 + k) * 1.5);
+        for (let k = 10; k >= 0; k--) ctx.lineTo(k / 10 * len, 5 * (1 - k / 10) + Math.sin(G.time / 50 + k + 2) * 1.5);
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.5;
+        for (let k = 0; k < 3; k++) { const rx = (G.time / 3 + k * 30) % len; ctx.beginPath(); ctx.moveTo(rx, -4 * (1 - rx / len)); ctx.lineTo(rx + 5, 4 * (1 - rx / len)); ctx.stroke(); }
+        ctx.restore();
     }
 }
 // Shadow Step's strike: come out of the shadows and go for whoever's nearest where you're aiming
@@ -13295,11 +13266,15 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             break;
         }
         case 'glitch': {
-            // A giant glowing blue dragon appears, pulls out a rippling blue knife and cuts the battlefield open
-            const b = Math.atan2(aim.y - f.y, aim.x - f.x);
-            Z.dims.push({ owner: f, x: f.x, y: f.y, b, born: G.time, dmg, bite: S.bite * pw, n: S.n, len: S.len, seed: Math.random() * 1000, spawned: 0, cut: false, shut: false });
-            if (me || inView(f.x, f.y, 300)) Z.glitch = G.time + 500;
-            if (me) showBanner('🐉 DIMENSION GLITCH', true, 'The blue dragon is circling...');
+            // You dash out with a rippling blue knife and cut the battlefield open
+            const b = Math.atan2(aim.y - f.y, aim.x - f.x), d = { owner: f, x: f.x, y: f.y, b, born: G.time, dmg, bite: S.bite * pw, n: S.n, len: S.len, seed: Math.random() * 1000, spawned: 0, cut: false, shut: false };
+            Z.dims.push(d);
+            const e = dimEnds(d);
+            let ex = f.x, ey = f.y;
+            for (let k = 1; k >= 0; k -= 0.04) { const nx = e.x0 + (e.x1 - e.x0) * k, ny = e.y0 + (e.y1 - e.y0) * k; if (!blockedAt(G.world.grid, nx, ny, f.r + 2)) { ex = nx; ey = ny; break; } }
+            f.path = null; f.angle = b;
+            (Z.dashes || (Z.dashes = [])).push({ f, x0: f.x, y0: f.y, x1: ex, y1: ey, t0: G.time, dur: DIM.slash });
+            if (me) showBanner('🐉 DIMENSION GLITCH', true, 'Cut it open!');
             Sound.tone(90, 1.2, 'sawtooth', 0.09 * vol, 40);
             break;
         }
