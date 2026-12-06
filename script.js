@@ -12266,7 +12266,6 @@ const SPELLS = [
     { id: 'dragon', name: 'Dragon Spirit', icon: '🐉', at: 1200000, mana: 80, cd: 25000, dmg: 30000, col: '#5cffb0', rgb: '80,255,170' },
     { id: 'star', name: 'Starfall', icon: '🌟', at: 1600000, mana: 100, cd: 45000, dmg: 25000, n: 100, col: '#ffe27a', rgb: '255,225,120' },
     // ----- after Starfall: the big ones (tgt: needs someone to cast it on) -----
-    { id: 'cloner', name: 'Cloner Wall', icon: '🧱', at: 2000000, mana: 60, cd: 30000, dur: 10000, self: true, col: '#7dffe0', rgb: '125,255,224' },
     { id: 'wish', name: 'Wish', icon: '🪄', at: 2200000, mana: 100, cd: 90000, col: '#ffe9a8', rgb: '255,233,168' },
     { id: 'tsunami', name: 'Tsunami Wall', icon: '🌊', at: 3700000, mana: 140, cd: 60000, dmg: 700000, col: '#4fb8ff', rgb: '80,184,255' },
     { id: 'prison', name: 'Time Prison', icon: '⌛', at: 6000000, mana: 160, cd: 65000, dmg: 2000000, dur: 4000, tgt: true, col: '#ffcf7a', rgb: '255,207,122' },
@@ -12288,7 +12287,6 @@ const SPELLS = [
     { id: 'breach', name: 'Core Breach', icon: '🌋', at: 21700000, mana: 320, cd: 130000, dmg: 600000, n: 40, col: '#ff5a1f', rgb: '255,90,31' },
     { id: 'sing', name: 'Singularity Bomb', icon: '🎱', at: 0, mana: 260, cd: 90000, dmg: 4000000, R: 350, col: '#b26bff', rgb: '178,107,255' },
     { id: 'fusion', name: 'Fusion Core', icon: '🟠', at: 0, mana: 300, cd: 110000, dmg: 3000000, burn: 600000, col: '#ff9a3d', rgb: '255,154,61' },
-    { id: 'spot', name: 'Spotlight', icon: '🔦', at: 26500000, mana: 300, cd: 120000, dur: 6000, tgt: true, col: '#fff6b0', rgb: '255,246,176' },
     { id: 'sun', name: 'Second Sun', icon: '☀️', at: 28300000, mana: 350, cd: 150000, dmg: 500000, dur: 6000, col: '#ffd84a', rgb: '255,216,74' },
     { id: 'arrows', name: 'Energy Arrows', icon: '🏹', at: 29000000, mana: 260, cd: 100000, dmg: 2000000, n: 100, col: '#7dfbff', rgb: '125,251,255' },
     { id: 'mcloner', name: 'Missile Cloner', icon: '🚀', at: 0, mana: 300, cd: 90000, dmg: 200000, n: 50, clones: 300, R: 650, col: '#ff8a3d', rgb: '255,138,61' },
@@ -12299,13 +12297,10 @@ const SPELLS = [
     { id: 'nuke', name: 'Nuclear Briefcase', icon: '💼', at: 0, mana: 400, cd: 150000, dmg: 8000000, R: 950, col: '#ffcc33', rgb: '255,204,51' },
     { id: 'shadow', name: 'Shadow Step', icon: '🗡️', at: 0, mana: 150, cd: 30000, dmg: 5000000, every: 500000000, hide: 6000, col: '#3fd0ff', rgb: '63,208,255' },
     { id: 'gwbow', name: 'Gravity Well Bow', icon: '🕳️', at: 0, mana: 200, cd: 40000, dmg: 3000000, R: 400, dur: 4000, col: '#9b6bff', rgb: '155,107,255' },
-    { id: 'mirror', name: 'Mirror Maze', icon: '🪞', at: 0, mana: 220, cd: 60000, dur: 5000, tgt: true, col: '#d8f4ff', rgb: '216,244,255' },
     { id: 'hammer', name: 'Thunder Hammer', icon: '🔨', at: 0, mana: 180, cd: 35000, dmg: 1500000, col: '#ffe95c', rgb: '255,233,92' },
     { id: 'phantoms', name: 'Phantom Army', icon: '👥', at: 0, mana: 250, cd: 60000, dmg: 50000, n: 10, dur: 8000, col: '#b9c8ff', rgb: '185,200,255' },
     { id: 'meteor', name: 'Meteor Tail', icon: '☄️', at: 0, mana: 200, cd: 40000, dmg: 500000, len: 900, col: '#ff7a2b', rgb: '255,122,43' },
-    { id: 'iceage', name: 'Ice Age', icon: '🧊', at: 0, mana: 260, cd: 70000, dur: 3000, R: 1100, col: '#bff4ff', rgb: '191,244,255' },
     { id: 'laserweb', name: 'Laser Web', icon: '🕸️', at: 0, mana: 240, cd: 50000, dmg: 400000, n: 12, len: 700, dur: 4000, col: '#ff3b6b', rgb: '255,59,107' },
-    { id: 'soulswap', name: 'Soul Swap', icon: '💞', at: 0, mana: 300, cd: 90000, dur: 10000, tgt: true, col: '#ff7ae0', rgb: '255,122,224' },
     { id: 'skylasers', name: 'Sky Lasers', icon: '🔆', at: 0, mana: 280, cd: 60000, dmg: 600000, n: 6, dur: 4000, col: '#ff4f4f', rgb: '255,79,79' },
     { id: 'spikes', name: 'Spike Trap Field', icon: '📍', at: 0, mana: 200, cd: 45000, dmg: 800000, n: 40, R: 500, col: '#c9c9c9', rgb: '201,201,201' },
     { id: 'nova', name: 'Supernova Core', icon: '☀️', at: 0, mana: 350, cd: 90000, dmg: 12000000, outer: 4000000, col: '#fff6d6', rgb: '255,246,214' },
@@ -12313,7 +12308,6 @@ const SPELLS = [
     { id: 'blackice', name: 'Black Ice Mirror', icon: '🪨', at: 0, mana: 200, cd: 45000, dmg: 300000, R: 400, dur: 6000, col: '#7f8fb0', rgb: '127,143,176' },
     { id: 'orbit', name: 'Orbit Blades', icon: '🌀', at: 0, mana: 200, cd: 40000, dmg: 200000, n: 8, dur: 10000, col: '#9ff2ff', rgb: '159,242,255' },
     { id: 'rod', name: 'Lightning Rod', icon: '⚡', at: 0, mana: 220, cd: 45000, dmg: 400000, dur: 8000, col: '#fff27a', rgb: '255,242,122' },
-    { id: 'windwall', name: 'Wind Wall', icon: '🌪️', at: 0, mana: 180, cd: 40000, dur: 6000, len: 380, col: '#d6fff0', rgb: '214,255,240' },
     { id: 'timebomb', name: 'Time Bomb Curse', icon: '⏰', at: 0, mana: 200, cd: 50000, dmg: 5000000, big: 10000000, dur: 8000, tgt: true, col: '#ff9d5c', rgb: '255,157,92' },
     { id: 'zigzag', name: 'Shockwave Dash', icon: '〰️', at: 0, mana: 200, cd: 35000, dmg: 1500000, col: '#7ff0ff', rgb: '127,240,255' },
     { id: 'prism', name: 'Prism Beam', icon: '🌈', at: 0, mana: 240, cd: 45000, dmg: 700000, len: 1100, col: '#ffffff', rgb: '255,255,255' },
@@ -12330,31 +12324,25 @@ const SPELLS = [
     { id: 'g8', name: 'Sun Beam Lens', icon: '🔍', mana: 260, cd: 55000, tgt: true, fx: [{ o: 'zone', at: 'tgt', follow: true, R: 60, dps: 500000, dpsEnd: 3500000, dur: 4000, look: 'sun', col: '#fff27a' }] },
     { id: 'g9', name: 'Frozen Spears', icon: '🧊', mana: 200, cd: 40000, hit: { slow: 2000 }, fx: [{ o: 'shots', k: 'arrow', n: 20, pattern: 'fan', spread: 1.0, sp: 1300, life: 0.8, d: 400000, col: '#bff4ff', rgb: '191,244,255', len: 40, w: 3 }] },
     { id: 'g10', name: 'Tidal Wave', icon: '🌊', mana: 280, cd: 60000, fx: [{ o: 'mover', look: 'wave', steer: 'straight', sp: 700, R: 230, hit: 3000000, hitCd: 99999, push: 1400, dur: 2200, col: '#3fa9ff', ghost: true }] },
-    { id: 'g11', name: 'Ice Statue Trap', icon: '🗿', mana: 220, cd: 50000, tgt: true, fx: [{ o: 'debuff', at: 'tgt', freeze: 3000, vuln: 3000, mark: '🧊', col: '#bff4ff' }] },
     { id: 'g12', name: 'Blizzard', icon: '❄️', mana: 240, cd: 55000, fx: [{ o: 'zone', at: 'aim', R: 450, dps: 200000, slow: 0.5, dur: 8000, look: 'snow', col: '#e6f7ff' }] },
     { id: 'g13', name: 'Whirlpool', icon: '🌀', mana: 240, cd: 55000, fx: [{ o: 'zone', at: 'aim', R: 300, dps: 400000, swirl: 900, dur: 5000, look: 'water', col: '#2b8cff' }] },
     { id: 'g14', name: 'Hail Storm', icon: '🌨️', mana: 220, cd: 50000, fx: [{ o: 'rain', n: 150, at: 'aim', area: 500, onFoes: 0.7, d: 100000, R: 50, over: 4000, look: 'hail', col: '#e6f7ff', size: 6 }] },
     { id: 'g15', name: 'Frost Breath', icon: '🥶', mana: 240, cd: 50000, hit: { slow: 800 }, fx: [{ o: 'beam', dur: 3000, len: 450, w: 70, dps: 600000, look: 'frost', col: '#bff4ff' }, { o: 'debuff', at: 'front', R: 450, freeze: 1500, delay: 3000, col: '#bff4ff' }] },
     { id: 'g16', name: 'Ice Slide', icon: '🛷', mana: 180, cd: 35000, hit: { stun: 800 }, fx: [{ o: 'dash', n: 1, len: 600, d: 1000000, w: 60, trail: '#dff6ff' }] },
     { id: 'g17', name: 'Thunder Cage', icon: '🔒', mana: 240, cd: 50000, tgt: true, fx: [{ o: 'zone', at: 'tgt', follow: true, R: 70, dps: 500000, stun: true, dur: 4000, look: 'cage', col: '#fff27a' }] },
-    { id: 'g18', name: 'Static Field', icon: '🔋', mana: 200, cd: 45000, fx: [{ o: 'debuff', at: 'self', R: 500, stat: 8000, mark: '🔋', col: '#fff27a' }] },
     { id: 'g19', name: 'Lightning Whip', icon: '🪢', mana: 200, cd: 35000, fx: [{ o: 'sweep', R: 420, arc: 2.4, d: 2000000, col: '#fff27a', look: 'zap' }] },
     { id: 'g20', name: 'Storm Crown', icon: '👑', mana: 240, cd: 55000, fx: [{ o: 'strike', center: 'self', n: 1, every: 500, dur: 10000, d: 300000, R: 600, col: '#fff27a', crown: true }] },
     { id: 'g21', name: 'Plasma Ball', icon: '🔮', mana: 240, cd: 50000, fx: [{ o: 'mover', look: 'plasma', steer: 'straight', sp: 170, R: 200, dps: 700000, dur: 7000, bounce: true, col: '#c77dff' }] },
-    { id: 'g22', name: 'Thunderclap', icon: '👏', mana: 200, cd: 45000, fx: [{ o: 'debuff', at: 'self', R: 600, stun: 1500, col: '#fff27a', flash: true }, { o: 'knock', at: 'self', R: 600, force: 700, d: 0 }] },
     { id: 'g23', name: 'Lightning Rain', icon: '⛈️', mana: 240, cd: 50000, fx: [{ o: 'rain', n: 40, at: 'aim', area: 600, onFoes: 0.8, d: 600000, R: 70, over: 3000, look: 'bolt', col: '#fff27a' }] },
     { id: 'g24', name: 'Volt Dash', icon: '⚡', mana: 240, cd: 45000, fx: [{ o: 'chaindash', n: 5, R: 900, d: 1500000, col: '#fff27a' }] },
     { id: 'g25', name: 'Comet Shower', icon: '🌠', mana: 240, cd: 50000, fx: [{ o: 'rain', n: 30, at: 'aim', area: 700, onFoes: 0.6, d: 500000, R: 90, over: 2500, look: 'comet', col: '#9fdcff', size: 12 }] },
     { id: 'g26', name: 'Moon Drop', icon: '🌕', mana: 320, cd: 90000, fx: [{ o: 'rain', n: 1, at: 'aim', area: 0, d: 15000000, R: 300, over: 0, delay: 1800, fall: 1800, look: 'moon', col: '#f2f2e6', size: 110 }] },
     { id: 'g27', name: 'Galaxy Spiral', icon: '🌌', mana: 240, cd: 50000, fx: [{ o: 'shots', k: 'bolt', n: 60, pattern: 'spiral', sp: 520, life: 2, d: 250000, every: 25, col: '#d7b4ff', rgb: '215,180,255' }] },
-    { id: 'g28', name: 'Wormhole Pair', icon: '🕳️', mana: 220, cd: 50000, fx: [{ o: 'portals', dur: 8000, col: '#7a5cff' }] },
     { id: 'g29', name: 'Star Sword', icon: '🗡️', mana: 280, cd: 60000, fx: [{ o: 'sweep', R: 900, arc: 3.0, d: 5000000, col: '#fff6cc', look: 'blade' }] },
     { id: 'g30', name: 'Asteroid Belt', icon: '🪨', mana: 240, cd: 55000, fx: [{ o: 'orbit', n: 12, R: 200, dur: 10000, d: 400000, col: '#a08a70', size: 14, look: 'rock' }] },
     { id: 'g31', name: 'Gravity Flip', icon: '🙃', mana: 240, cd: 50000, fx: [{ o: 'debuff', at: 'self', R: 500, float: 1200, d: 3000000, mark: '🙃', col: '#9b6bff' }] },
-    { id: 'g32', name: 'Black Star', icon: '⚫', mana: 220, cd: 45000, fx: [{ o: 'zone', at: 'aim', R: 350, eat: true, dur: 5000, look: 'blackstar', col: '#2a1a40' }] },
     { id: 'g33', name: 'Constellation Trap', icon: '✨', mana: 240, cd: 50000, fx: [{ o: 'constellation', n: 6, R: 650, dur: 6000, d: 2000000, col: '#fff6cc' }] },
     { id: 'g34', name: 'Big Bang', icon: '💥', mana: 400, cd: 120000, fx: [{ o: 'blast', at: 'self', R: 1000, d: 6000000, delay: 900, col: '#ffffff', big: true, flash: true }, { o: 'blast', at: 'self', R: 350, d: 14000000, delay: 900, col: '#fff6cc' }] },
-    { id: 'g35', name: 'Rock Wall Maze', icon: '🧱', mana: 220, cd: 50000, fx: [{ o: 'debuff', at: 'aim', R: 450, n: 5, stun: 3000, walls: true, col: '#8a7a64' }] },
     { id: 'g36', name: 'Earthquake', icon: '🫨', mana: 280, cd: 60000, fx: [{ o: 'zone', at: 'self', follow: true, R: 1300, dps: 1000000, dur: 4000, quake: true, look: 'quake', col: '#8a6a44' }] },
     { id: 'g37', name: 'Vine Grab', icon: '🌿', mana: 220, cd: 50000, fx: [{ o: 'debuff', at: 'aim', R: 500, n: 5, stun: 3000, dps: 500000, mark: '🌿', col: '#4caf50', vines: true }] },
     { id: 'g38', name: 'Boulder Roll', icon: '🪨', mana: 220, cd: 45000, fx: [{ o: 'mover', look: 'boulder', steer: 'straight', sp: 650, R: 60, hit: 4000000, hitCd: 800, dur: 5000, bounce: true, push: 900, col: '#8a8070' }] },
@@ -12365,18 +12353,11 @@ const SPELLS = [
     { id: 'g43', name: 'Lava Crack', icon: '🌋', mana: 240, cd: 50000, fx: [{ o: 'zone', at: 'line', len: 800, R: 40, dps: 600000, dur: 6000, look: 'lava', col: '#ff5a1f' }] },
     { id: 'g44', name: 'Mountain Slam', icon: '⛰️', mana: 240, cd: 50000, tgt: true, hit: { stun: 1500 }, fx: [{ o: 'blast', at: 'tgt', R: 90, d: 5000000, col: '#a08a70', pillar: true }] },
     { id: 'g45', name: 'Holy Beam', icon: '✝️', mana: 260, cd: 55000, tgt: true, fx: [{ o: 'zone', at: 'tgt', follow: true, R: 55, dps: 1000000, dur: 5000, look: 'pillar', col: '#fff6cc' }] },
-    { id: 'g46', name: 'Shadow Clone Swap', icon: '👤', mana: 120, cd: 1500, fx: [{ o: 'shadowclone', dur: 12000 }] },
-    { id: 'g47', name: 'Eclipse', icon: '🌑', mana: 280, cd: 60000, fx: [{ o: 'invis', dur: 5000 }, { o: 'debuff', at: 'self', R: 1300, blind: 5000, dark: 5000, col: '#20202a' }] },
-    { id: 'g48', name: 'Light Prism Cage', icon: '🔺', mana: 240, cd: 55000, fx: [{ o: 'debuff', at: 'self', R: 600, n: 3, mirror: 5000, mark: '🔺', col: '#fff6cc' }] },
     { id: 'g49', name: 'Dark Hands', icon: '🖐️', mana: 240, cd: 50000, fx: [{ o: 'debuff', at: 'self', R: 700, n: 6, stun: 1500, d: 1500000, mark: '🖐️', col: '#3a2050', hands: true }] },
     { id: 'g50', name: 'Halo Disc', icon: '💿', mana: 180, cd: 30000, fx: [{ o: 'mover', look: 'halo', steer: 'boomerang', sp: 900, R: 40, hit: 1000000, hitCd: 450, dur: 2400, range: 650, col: '#fff6cc', ghost: true }] },
-    { id: 'g51', name: 'Curse of Weakness', icon: '🥀', mana: 200, cd: 45000, tgt: true, fx: [{ o: 'debuff', at: 'tgt', weak: 10000, mark: '🥀', col: '#8a4a8a' }] },
     { id: 'g52', name: 'Blessing', icon: '😇', mana: 260, cd: 60000, fx: [{ o: 'buff', dmg2: 6000, heal: 200000, healDur: 6000, col: '#fff6cc' }] },
-    { id: 'g53', name: 'Night Terror', icon: '😱', mana: 240, cd: 55000, fx: [{ o: 'debuff', at: 'self', R: 900, confuse: 5000, mark: '😱', col: '#5a3a7a' }, { o: 'decoys', n: 6, R: 350, dur: 5000 }] },
     { id: 'g54', name: 'Judgement', icon: '⚔️', mana: 320, cd: 80000, fx: [{ o: 'rain', n: 1, at: 'strongest', area: 0, onFoes: 1, d: 10000000, R: 150, over: 0, delay: 500, fall: 900, look: 'sword', col: '#fff6cc', size: 60 }] },
-    { id: 'g55', name: 'Decoy', icon: '🎭', mana: 150, cd: 35000, fx: [{ o: 'decoys', n: 1, R: 0, dur: 6000 }, { o: 'invis', dur: 3000 }] },
     { id: 'g63', name: 'Magnet Mines', icon: '🧲', mana: 220, cd: 45000, fx: [{ o: 'mover', n: 10, look: 'mine', steer: 'seek', sp: 230, R: 30, boom: { R: 120, d: 1000000 }, dur: 10000, col: '#ff4f4f', spread: true }] },
-    { id: 'g64', name: 'Copy Ninja', icon: '🥷', mana: 260, cd: 60000, fx: [{ o: 'buff', copy: 10000, col: '#7a7a9a' }] },
     { id: 'g66', name: 'Trapdoor', icon: '🚪', mana: 180, cd: 40000, fx: [{ o: 'pads', kind: 'trapdoor', n: 1, at: 'aimexact', R: 0, dur: 30000, d: 3000000, col: '#6b4a2b' }] },
     { id: 'g67', name: 'Spinning Axes', icon: '🪓', mana: 220, cd: 45000, fx: [{ o: 'mover', n: 6, look: 'axe', steer: 'boomerang', sp: 750, R: 34, hit: 600000, hitCd: 400, dur: 2600, range: 550, col: '#c0c4cc', spread: true, ghost: true }] },
     { id: 'g68', name: 'Laser Sword', icon: '🔦', mana: 240, cd: 50000, fx: [{ o: 'sweeps', every: 400, dur: 6000, R: 170, arc: 2.0, d: 1500000, col: '#ff3b6b' }] },
@@ -12385,24 +12366,19 @@ const SPELLS = [
     { id: 'g71', name: 'Shuriken Storm', icon: '⭐', mana: 220, cd: 45000, fx: [{ o: 'shots', k: 'bolt', n: 100, pattern: 'ring', sp: 1100, life: 0.9, d: 100000, r: 5, col: '#dfe8f0', rgb: '223,232,240' }] },
     { id: 'g72', name: 'Flamethrower Wand', icon: '🧯', mana: 240, cd: 50000, fx: [{ o: 'beam', dur: 5000, len: 380, w: 50, dps: 800000, look: 'fire', col: '#ff7a2b' }] },
     { id: 'g73', name: 'Gatling Wand', icon: '🔫', mana: 220, cd: 45000, fx: [{ o: 'gatling', dur: 6000, every: 30, d: 30000, col: '#e2ccff', rgb: '200,160,255' }] },
-    { id: 'g74', name: 'Sniper Owl Eye', icon: '🦉', mana: 200, cd: 45000, fx: [{ o: 'buff', owl: 8000, owlD: 500000, col: '#ffe27a' }] },
     { id: 'g75', name: 'Harpoon', icon: '🔱', mana: 200, cd: 40000, fx: [{ o: 'harpoon', len: 900, d: 2000000, pin: 3000, col: '#c9d6e3' }] },
     { id: 'g76', name: 'Cannon Blast', icon: '💣', mana: 220, cd: 45000, fx: [{ o: 'mover', look: 'cannonball', steer: 'straight', sp: 950, R: 50, hit: 3000000, hitCd: 99999, push: 2600, dur: 1500, col: '#3a3a44' }] },
     { id: 'g77', name: 'World Split', icon: '🌍', mana: 420, cd: 120000, fx: [{ o: 'split', len: 2600, w: 60, d: 15000000, delay: 1200, col: '#ff5a1f' }] },
     { id: 'g78', name: 'Rainbow Meteor', icon: '🌈', mana: 420, cd: 120000, fx: [{ o: 'rain', n: 1, at: 'aim', area: 0, d: 25000000, R: 260, over: 0, delay: 1600, fall: 1600, look: 'rainbow', col: '#ff7ae0', size: 100 }] },
     { id: 'g79', name: 'Dragon Storm', icon: '🐲', mana: 380, cd: 100000, fx: [{ o: 'dragons', n: 8, d: 2000000, bites: 3, dur: 10000 }] },
-    { id: 'g80', name: 'Time Stop', icon: '⏱️', mana: 400, cd: 120000, fx: [{ o: 'debuff', at: 'self', R: 1500, freeze: 4000, col: '#c8d0e0', flash: true }] },
     { id: 'g81', name: 'Final Countdown', icon: '🔟', mana: 380, cd: 120000, fx: [{ o: 'countdown', dur: 10000, R: 1300, d: 8000000 }] },
     { id: 'g82', name: 'Sky Fortress', icon: '🏰', mana: 380, cd: 100000, fx: [{ o: 'fortress', dur: 10000 }, { o: 'rain', n: 40, at: 'selfwide', area: 900, onFoes: 1, d: 500000, R: 80, over: 10000, look: 'cannonball', col: '#3a3a44', size: 10 }] },
     { id: 'g83', name: 'Infinity Beam', icon: '♾️', mana: 400, cd: 110000, fx: [{ o: 'beam', dur: 6000, len: 1200, w: 20, wEnd: 80, dps: 500000, dpsEnd: 5000000, look: 'rainbow', col: '#ffffff' }] },
     { id: 'g84', name: 'Planet Crush', icon: '🪐', mana: 450, cd: 130000, fx: [{ o: 'planets', R: 350, d: 30000000, time: 1600 }] },
-    { id: 'g85', name: 'Mana Fountain', icon: '⛲', mana: 0, cd: 60000, fx: [{ o: 'zone', at: 'self', friendly: true, R: 200, mana: 60, dur: 15000, look: 'fountain', col: '#4fa8ff' }] },
     { id: 'g86', name: 'Healing Rain', icon: '🌧️', mana: 200, cd: 50000, fx: [{ o: 'zone', at: 'self', follow: true, friendly: true, R: 150, heal: 500000, dur: 8000, look: 'rain', col: '#5cffb0' }] },
-    { id: 'g87', name: 'Speed Boots', icon: '👟', mana: 150, cd: 40000, fx: [{ o: 'buff', speed: 8000, col: '#7dfbff' }] },
-    { id: 'g88', name: 'Cooldown Reset', icon: '🔁', mana: 300, cd: 120000, fx: [{ o: 'cdreset' }] },
     { id: 'g89', name: 'Bubble Shield', icon: '🫧', mana: 220, cd: 50000, fx: [{ o: 'buff', immune: 3000, col: '#9fe8ff' }, { o: 'blast', at: 'self', R: 250, d: 2000000, delay: 3000, col: '#9fe8ff' }] },
     { id: 'g90', name: 'Second Wind', icon: '💨', mana: 260, cd: 90000, fx: [{ o: 'buff', wind: 20000, col: '#dfffe8' }] },
-    { id: 'g91', name: 'Spell Echo', icon: '🔊', mana: 260, cd: 70000, fx: [{ o: 'buff', echo: 3, col: '#c9a8ff' }] },
+    { id: 'curse', name: 'Curse', icon: '💀', mana: 350, cd: 120000, tgt: true, fx: [{ o: 'curse', n: 5, col: '#9b3dd1' }] },
     { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
     { id: 'glitch', name: 'Dimension Glitch', icon: '🐉', at: 0, mana: 450, cd: 180000, dmg: 8000000, bite: 250000, n: 20, len: 700, col: '#3fa9ff', rgb: '63,169,255' },
     { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' }
@@ -12540,6 +12516,7 @@ function castSpell0(f, i, opt) {
     const W = f.wiz, S = SPELLS[i], free = opt && opt.free;
     if (!W || !S || f.dead || f.gone || G.frozen || stunned(f) || f.car) return false;
     const say = (t, c) => { if (f === G.player && !free && G.time > (W.saidAt || 0)) { W.saidAt = G.time + 700; addFloat(f.x, f.y - 40, t, c); Sound.empty(); } };
+    if (f.gCurse && f.gCurse.locked.has(i)) { say(`💀 ${S.name} is cursed`, '#c07ae0'); return false; }
     if (!free) {
         if (i >= W.unlocked) { say(`${S.name} unlocks at ${fmtBig(S.at)} damage`, '#b8b0d0'); return false; }
         if (G.time < (W.cd[i] || 0)) return false;
@@ -14038,6 +14015,19 @@ function genOne(f, S, e, a, ax, ay, tgt, pw, vol, me, told) {
             }
             break;
         }
+        case 'curse': {
+            // for the rest of the game: 5 of their spells locked, they do a third of the damage and take three times as much
+            if (!tgt) break;
+            const C = tgt.gCurse || (tgt.gCurse = { by: f, locked: new Set() }), W = tgt.wiz;
+            const pool = []; for (let i = 1; i < SPELLS.length; i++) if (!C.locked.has(i) && (!W || i < W.unlocked)) pool.push(i);
+            if (pool.length < e.n) for (let i = 1; i < SPELLS.length; i++) if (!C.locked.has(i) && !pool.includes(i)) pool.push(i);
+            for (let k = 0; k < e.n && pool.length; k++) C.locked.add(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
+            if (W && C.locked.has(W.sel)) W.sel = 0;
+            if (inView(tgt.x, tgt.y, 100)) { burst(tgt.x, tgt.y, 40, e.col, 320, 'glow'); G.particles.push({ type: 'ring', x: tgt.x, y: tgt.y, vx: 0, vy: 0, life: 0.6, max: 0.6, size: 120, color: e.col }); }
+            told(tgt, `${f.name} cursed you for the rest of the game: 5 spells locked, 1/3 damage, 3x damage taken`);
+            Sound.tone(110, 1.2, 'sawtooth', 0.08 * vol, 55);
+            break;
+        }
         case 'vanish':
             if (!tgt) break;
             told(tgt, 'You were deleted from the game...');
@@ -14293,6 +14283,8 @@ function genOrbitPts(o) {
 function genDamageMods(t, dmg, attacker, weapon) {
     const now = G.time, B = t.gdeb, F = t.gbuff, A = attacker && attacker !== t ? attacker : null;
     if (F && now < (F.immune || 0)) return 0;
+    if (t.gCurse) dmg *= 3;
+    if (A && A.gCurse) dmg /= 3;
     if (A) {
         const AB = A.gdeb, AF = A.gbuff;
         if (AB && now < (AB.weak || 0)) dmg *= 0.5;
@@ -14576,6 +14568,7 @@ function drawGenAir() {
     for (const t of G.fighters) {
         if (t.dead || t.gone || !inView(t.x, t.y, 80)) continue;
         const B = t.gdeb, F = t.gbuff;
+        if (t.gCurse && !(G.time < (t.shadowUntil || 0))) { ctx.save(); ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.globalAlpha = 0.8 + 0.2 * Math.sin(now / 200); ctx.fillText('💀', t.x + t.r + 10, t.y - t.r * 2.2); ctx.restore(); }
         if (B && now < (B.paint || 0)) { ctx.save(); ctx.strokeStyle = 'rgba(255,79,216,0.8)'; ctx.lineWidth = 3; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.arc(t.x, t.y - 8, t.r + 14, 0, TAU); ctx.stroke(); ctx.restore(); }
         if (B && now < (B.stat || 0) && Math.random() < 0.3) Z.zaps.push({ pts: [[t.x + rand(-15, 15), t.y - 30], [t.x + rand(-15, 15), t.y - 5]], until: now + 60, col: '#fff27a' });
         if (F && now < (F.immune || 0)) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = 'rgba(180,240,255,0.8)'; ctx.fillStyle = 'rgba(160,230,255,0.15)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(t.x, t.y - 10, t.r + 26, 0, TAU); ctx.fill(); ctx.stroke(); ctx.restore(); }
@@ -15572,10 +15565,11 @@ function wizHotbar(p) {
     let html = '';
     for (let i = 0; i < SPELLS.length; i++) {
         const S = SPELLS[i], open = i < W.unlocked, left = Math.max(0, (W.cd[i] || 0) - G.time), poor = open && W.mana < S.mana;
-        const sub = !open ? `🔒 ${fmtBig(S.at)}` : left > 0 ? `${(left / 1000).toFixed(left < 10000 ? 1 : 0)}s` : poor ? 'mana' : S.mana ? `${S.mana} mana` : 'free';
+        const cursed = p.gCurse && p.gCurse.locked.has(i);
+        const sub = cursed ? '💀 cursed' : !open ? `🔒 ${fmtBig(S.at)}` : left > 0 ? `${(left / 1000).toFixed(left < 10000 ? 1 : 0)}s` : poor ? 'mana' : S.mana ? `${S.mana} mana` : 'free';
         const key = TOUCH.enabled ? '' : i === 0 ? '0' : i <= 9 ? String(i) : '';
         const cdk = open && left > 0 ? clamp(left / S.cd, 0, 1) : 0;
-        html += `<div class="slot spell${i === (W.sel || 0) ? ' sel' : ''}${open ? '' : ' locked'}${open && !left && !poor ? ' ready' : ''}" style="--c:${S.col};--cd:${cdk}"><span class="key">${key}</span><span class="icon">${S.icon}</span><span class="name">${S.name}</span><span class="sub">${sub}</span></div>`;
+        html += `<div class="slot spell${i === (W.sel || 0) ? ' sel' : ''}${open && !cursed ? '' : ' locked'}${open && !cursed && !left && !poor ? ' ready' : ''}" style="--c:${S.col};--cd:${cdk}"><span class="key">${key}</span><span class="icon">${S.icon}</span><span class="name">${S.name}</span><span class="sub">${sub}</span></div>`;
     }
     return html;
 }
