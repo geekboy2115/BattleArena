@@ -19426,7 +19426,7 @@ const MODES = [
     { id: 'zombies', name: 'ZOMBIES', desc: 'Pitch dark: all you have is your flashlight, and the zombies\' glowing eyes. Pick how many survivors and zombies. Anyone the horde takes down turns into a zombie. Zombies that die stay dead.' },
     { id: 'war', name: 'TEAMS', desc: 'Teams battle it out. Arm your squad from big supply crates and wipe out the other teams.' },
     { id: 'ffa', name: 'FREE FOR ALL', desc: 'Every player for themselves. Last one standing wins.' },
-    { id: 'wand', name: 'WAND WARS', desc: 'A magic free for all. Everyone starts with 15,000,000 health and a wand. Every hit unlocks bigger spells: missile swarms, fireballs, black holes, a dragon spirit and Starfall. No respawns: last wizard standing wins, or the most damage after 15 minutes.' },
+    { id: 'wand', secret: true, name: 'WAND WARS', desc: 'A magic free for all. Everyone starts with 15,000,000 health and a wand. Every hit unlocks bigger spells: missile swarms, fireballs, black holes, a dragon spirit and Starfall. No respawns: last wizard standing wins, or the most damage after 15 minutes.' },
     { id: 'survival', name: 'SURVIVAL', desc: 'Hunt deer, rabbits and boars to stay fed, and hunt everyone else too. Day turns to night, and wolves come out in the dark. Last one alive wins.' },
     { id: 'ghost', name: 'GHOST', desc: 'Pitch dark. One invisible ghost hunts the hunters. It only shows when it shoots, but it leaves glowing footprints. Play as a hunter or the ghost.' },
     { id: 'navy', name: 'BATTLESHIPS', desc: 'Two fleets at sea. Giant ships with turning cannons, deck guns, torpedoes and helicopters, up to 100 people on each. Take the wheel, man the guns, fly, or board the enemy and capture their ship.' }
@@ -19448,11 +19448,23 @@ let lastWarfare = 'normal';
 let menuMode = 0;
 let warTeams = 2;
 
+// Wand Wars is top secret: its card says UNKNOWN and pressing it does nothing... unless you press it 10 times and
+// type the password. (It stays open until the page is reloaded.)
+const SECRET = { open: false, taps: 0, word: 'letmeinrightnow' };
+const secretLocked = m => m.secret && !SECRET.open;
+function secretTap() {
+    if (++SECRET.taps < 10) return false;
+    SECRET.taps = 0;
+    const w = window.prompt('');
+    if (w && w.trim().toLowerCase() === SECRET.word) { SECRET.open = true; setMenuMode(menuMode); return true; }
+    return false;
+}
 function setMenuMode(i, dir) {
+    if (menuMode !== (i + MODES.length) % MODES.length) SECRET.taps = 0;
     menuMode = (i + MODES.length) % MODES.length;
-    const m = MODES[menuMode];
-    $('mode-name').textContent = m.name;
-    $('mode-desc').textContent = m.desc;
+    const m = MODES[menuMode], locked = secretLocked(m);
+    $('mode-name').textContent = locked ? 'UNKNOWN' : m.name;
+    $('mode-desc').textContent = locked ? '' : m.desc;
     $('settings-navy').classList.toggle('hidden', m.id !== 'navy');
     $('solo-friends').classList.toggle('hidden', !soloMap(m.id));
     $('settings-ffa').classList.toggle('hidden', m.id === 'navy' || m.id === 'duel' || m.id === 'war' || m.id === 'hightech' || m.id === 'zombies' || m.id === 'revolution');
@@ -19469,7 +19481,9 @@ function setMenuMode(i, dir) {
     card.classList.remove('slide-left', 'slide-right');
     if (dir) { void card.offsetWidth; card.classList.add(dir > 0 ? 'slide-left' : 'slide-right'); }
     // The battle behind the menu switches to show what this mode looks like
-    $('mode-preview').src = `img/mode-${MODES[menuMode].id}.jpg?v=3`;
+    $('mode-preview').src = `img/mode-${locked ? 'secret' : MODES[menuMode].id}.jpg?v=3`;
+    // (nothing to set up on a locked card)
+    for (const id of ['settings-ffa', 'settings-navy', 'settings-zombies', 'settings-ghost', 'settings-war', 'solo-friends']) if (locked) $(id).classList.add('hidden');
 }
 
 // Players per team: left half of the slider covers 1–50, right half 50 up to the max for this many teams
@@ -19585,6 +19599,8 @@ function fitSliders(moved) {
 $('surv-slider').addEventListener('input', () => fitSliders('surv'));
 $('zomb-slider').addEventListener('input', () => fitSliders('zomb'));
 $('start-btn').addEventListener('click', openDescription);
+// (pressing the top secret card itself counts too)
+document.querySelector('.mode-card').addEventListener('click', () => { if (secretLocked(MODES[menuMode])) secretTap(); });
 // Battleships: how many a side, and how many people aboard each (the whole game holds 800)
 let navyFleet = 'big';
 const NAVY_MINI = { max: 30, crew: 12 };
@@ -19638,7 +19654,7 @@ function menuStep(step) {
     if (step === 'setup') $('setup-mode').textContent = MODES[menuMode].name;
     if (typeof fitMenus === 'function') fitMenus();
 }
-$('mode-go').addEventListener('click', () => menuStep('setup'));
+$('mode-go').addEventListener('click', () => { if (secretLocked(MODES[menuMode]) && !secretTap()) return; menuStep('setup'); });
 $('setup-back').addEventListener('click', () => menuStep('mode'));
 $('typesel-back').addEventListener('click', () => { screens.typesel.classList.add('hidden'); screens.menu.classList.remove('hidden'); });
 for (const card of document.querySelectorAll('.type-card')) card.addEventListener('click', () => { lastWarfare = card.dataset.type; screens.typesel.classList.add('hidden'); openMapSelect(); });
@@ -19709,6 +19725,7 @@ function showBrief(title, tags, lines, back, go) {
 }
 function openDescription() {
     const m = MODES[menuMode];
+    if (secretLocked(m) && !secretTap()) return;
     BRIEF_STAGE.stage = 'desc';
     screens.menu.classList.add('hidden');
     showBrief(m.name, [m.id === 'ghost' ? `You: ${ghostRolePick === 'ghost' ? 'Ghost' : 'Hunter'}` : m.id === 'navy' ? `You: ${{ captain: 'Pilot at the wheel', gunner: 'Gunner', pilot: 'Helicopter pilot', marine: 'Marine' }[navyRolePick]}` : ''], BRIEF[m.id] || BRIEF.ffa, 'BACK', 'NEXT');
