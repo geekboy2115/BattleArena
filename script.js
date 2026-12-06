@@ -14022,7 +14022,7 @@ function genOne(f, S, e, a, ax, ay, tgt, pw, vol, me, told) {
         case 'nano': {
             // Nanoswarm: hundreds of neon cubes pour out of you and build 56 little attackers that fight for you
             X.nano = X.nano.filter(c => c.owner !== f);
-            const types = ['cannon', 'missiles', 'rocket', 'knives', 'archer'], rings = [[12, 140], [18, 230], [26, 320]];
+            const types = ['cannon', 'sword', 'missiles', 'rocket', 'sword', 'knives', 'archer'], rings = [[12, 140], [18, 230], [26, 320]];
             let k = 0;
             for (const [n, R] of rings) for (let j = 0; j < n; j++, k++) {
                 const type = types[k % types.length], b = (j / n) * TAU + R * 0.01;
@@ -14615,14 +14615,16 @@ const NANO_SHAPES = {
     missiles: [[-0.5, -0.5, 0], [0.5, -0.5, 0], [-0.5, 0.5, 0], [0.5, 0.5, 0], [-0.5, -0.5, 1], [0.5, -0.5, 1], [-0.5, 0.5, 1], [0.5, 0.5, 1], [-0.5, -0.5, 2], [0.5, -0.5, 2], [-0.5, 0.5, 2], [0.5, 0.5, 2]],
     rocket: [[-1, -1, 0], [1, -1, 0], [-1, 1, 0], [1, 1, 0], [0, 0, 0], [0, 0, 1], [0, 0, 2], [0, 0, 3], [0, 0, 4], [-1, 0, 1], [1, 0, 1]],
     knives: [[0, 0, 0], [0, 0, 1], ...Array.from({ length: 8 }, (_, k) => [Math.cos(k / 8 * TAU) * 1.7, Math.sin(k / 8 * TAU) * 1.7, 1.2])],
+    sword: [[0, -0.6, 0], [0, 0.6, 0], [0, 0, 1], [0, 0, 2], [0, -1, 2.2], [0, 1, 2.2], [0, 0, 3.2], [0.6, 1.2, 2.6], [1.4, 1.2, 2.9], [2.2, 1.2, 3.2], [3, 1.2, 3.5], [3.8, 1.2, 3.8]],
     archer: [[0, -0.6, 0], [0, 0.6, 0], [0, 0, 1], [0, 0, 2], [0, -1, 2.2], [0, 1, 2.2], [0, 0, 3.2], [1.2, -1.4, 2.4], [1.6, -0.5, 2.4], [1.6, 0.5, 2.4], [1.2, 1.4, 2.4]]
 };
-const NANO = { step: 9, size: 4.2,
+const NANO = { step: 9, size: 4.2, sword: 250000,
     gun: { cannon: { every: 1600, d: 300000, n: 1, k: 'missile', r: 9 }, missiles: { every: 2400, d: 80000, n: 4, k: 'missile', r: 5 }, rocket: { every: 2500, d: 500000, n: 1, k: 'missile', r: 11 },
         knives: { every: 700, d: 100000, n: 3, k: 'arrow' }, archer: { every: 450, d: 80000, n: 1, k: 'arrow' } } };
 // where one of a machine's cubes is in the world
 function nanoCube(c, q) {
-    const ca = Math.cos(c.aim), sa = Math.sin(c.aim), st = NANO.step;
+    const sw = c.type === 'sword' && q[0] > 0.3 && G.time - (c.swing || -1e9) < 250 ? Math.sin((G.time - c.swing) / 250 * Math.PI) * 2.2 - 1.1 : 0;
+    const ca = Math.cos(c.aim + sw), sa = Math.sin(c.aim + sw), st = NANO.step;
     let x = q[0], y = q[1];
     if (c.type === 'knives') { const b = Math.atan2(y, x) + G.time / 300, r = Math.hypot(x, y); x = Math.cos(b) * r; y = Math.sin(b) * r; return [c.x + x * st, c.y + y * st * 0.7, q[2] * st]; }
     return [c.x + (x * ca - y * sa) * st, c.y + (x * sa + y * ca) * st * 0.7, q[2] * st];
@@ -14664,6 +14666,20 @@ function updateNano(dt) {
         if (f.dead || now > c.until) { c.dead = true; nanoBreak(c, f.dead); continue; }
         // hover in rings round you
         const b = c.slot + now / (c.ring * 9), tx = f.x + Math.cos(b) * c.ring, ty = f.y + Math.sin(b) * c.ring * 0.8;
+        if (c.type === 'sword' && now >= c.ready) {
+            // the sword knights fly out at enemies and cut them, then come back to their place
+            if (!c.foe || c.foe.dead || c.foe.gone || Math.hypot(c.foe.x - f.x, c.foe.y - f.y) > 750) c.foe = wizFoeNear(f, c.x, c.y, 650);
+            const T = c.foe, gx = T ? T.x - Math.cos(c.aim) * (T.r + 18) : tx, gy = T ? T.y - Math.sin(c.aim) * (T.r + 18) : ty, d = Math.hypot(gx - c.x, gy - c.y), sp = T ? 520 : 400;
+            if (d > 4) { const m = Math.min(d, sp * dt); c.x += (gx - c.x) / d * m; c.y += (gy - c.y) / d * m; }
+            c.aim += angleDiff(c.aim, T ? Math.atan2(T.y - c.y, T.x - c.x) : f.angle) * Math.min(1, dt * 10);
+            if (T && Math.hypot(T.x - c.x, T.y - c.y) < T.r + 36 && now >= c.next) {
+                c.next = now + 550; c.swing = now;
+                damage(T, NANO.sword * c.pw, f, 'Nanoswarm');
+                if (inView(T.x, T.y, 60)) { burst(T.x, T.y - 10, 8, '#fff03c', 220, 'glow'); burst(T.x, T.y - 10, 6, '#1ec8ff', 200, 'glow'); }
+                if (inView(c.x, c.y, 40) && Math.random() < 0.4) Sound.tone(1400, 0.05, 'sawtooth', 0.02 * Sound.volAt(c.x, c.y), 500);
+            }
+            continue;
+        }
         const k = Math.min(1, dt * 5); c.x += (tx - c.x) * k; c.y += (ty - c.y) * k;
         if (now < c.ready) continue;
         const t = wizFoeNear(f, c.x, c.y, 900);
@@ -14674,7 +14690,7 @@ function updateNano(dt) {
         c.next = now + g.every * rand(0.85, 1.15);
         for (let j = 0; j < g.n; j++) {
             const a = c.aim + (g.n > 1 ? (j / (g.n - 1) - 0.5) * (c.type === 'knives' ? 0.5 : 1.4) : 0), [ox, oy, oz] = nanoCube(c, NANO_SHAPES[c.type][c.type === 'cannon' ? 10 : 0]);
-            const sh = { k: g.k, x: ox, y: oy - oz, owner: f, name: 'Nanoswarm', dmg: g.d * c.pw, trail: [], r: g.r || 5, delay: j * 70 };
+            const sh = { k: g.k, x: ox, y: oy - oz, owner: f, name: 'Nanoswarm', dmg: g.d * c.pw, trail: [], r: g.r || 5, delay: j * 70, pixel: c.type };
             if (g.k === 'missile') Object.assign(sh, { vx: Math.cos(a) * 380, vy: Math.sin(a) * 380, life: 2.6, col: c.type === 'rocket' ? '#ff9d2b' : '#1ec8ff', rgb: c.type === 'rocket' ? '255,157,43' : '30,200,255', aimAt: { x: t.x, y: t.y }, target: t });
             else Object.assign(sh, { vx: Math.cos(a) * 1300, vy: Math.sin(a) * 1300, life: 0.75, col: c.type === 'knives' ? '#e8ecf4' : '#fff03c', rgb: c.type === 'knives' ? '232,236,244' : '255,240,60', len: c.type === 'knives' ? 18 : 30, w: c.type === 'knives' ? 4 : 2 });
             Z.shots.push(sh);
@@ -14682,6 +14698,26 @@ function updateNano(dt) {
         if (inView(c.x, c.y, 40) && Math.random() < 0.3) Sound.tone(c.type === 'archer' ? 900 : 300, 0.05, 'square', 0.015 * Sound.volAt(c.x, c.y), 600);
     }
     X.nano = X.nano.filter(c => !c.dead);
+}
+// Nanoswarm's projectiles: built out of the same neon cubes (missiles and rockets are a little row of cubes with a cube trail,
+// arrows and knives a thin line of tiny cubes)
+const PIXEL_CUBE = { x: 0, y: 0, z: 0, ax: 0.62, ay: 0.78, az: 0, size: 3, fade: 0, color: '#1ec8ff' };
+function drawPixelShot(s) {
+    const sp = Math.hypot(s.vx, s.vy) || 1, dx = s.vx / sp, dy = s.vy / sp, P = PIXEL_CUBE, t = s.pixel;
+    const missile = s.k === 'missile', big = t === 'rocket' ? 1.5 : t === 'cannon' ? 1.25 : 1;
+    const n = missile ? 4 : t === 'knives' ? 3 : 5, gap = missile ? 6 * big : 5;
+    P.az = Math.atan2(dy, dx); P.z = 0;
+    // a short trail of fading cubes behind it
+    if (s.trail && s.trail.length >= 6) for (let k = 0; k < s.trail.length - 2; k += 4) {
+        P.x = s.trail[k]; P.y = s.trail[k + 1]; P.size = (missile ? 1.6 : 1) * (k / s.trail.length) * big; P.color = k % 8 ? '#1ec8ff' : '#fff03c'; if (P.size > 0.5) drawCube(P);
+    }
+    for (let k = n - 1; k >= 0; k--) {
+        P.x = s.x - dx * k * gap; P.y = s.y - dy * k * gap;
+        P.size = (missile ? (k === 0 ? 3.6 : 3) : t === 'knives' ? 2.4 : 1.8) * big;
+        P.color = missile ? (k === 0 ? (t === 'rocket' ? '#ff9d2b' : '#fff03c') : '#1ec8ff') : t === 'knives' ? (k === 0 ? '#ffffff' : '#9fb4c8') : (k === 0 ? '#fff03c' : '#1ec8ff');
+        drawCube(P);
+    }
+    if (missile && Math.random() < 0.5) G.particles.push({ type: 'glow', x: s.x - dx * n * gap, y: s.y - dy * n * gap, vx: -dx * 60 + rand(-20, 20), vy: -dy * 60 + rand(-20, 20), life: 0.25, max: 0.25, size: 3, color: Math.random() < 0.5 ? '#1ec8ff' : '#fff03c' });
 }
 function drawNano() {
     const X = G.wiz.gen; if (!X || !X.nano.length) return;
@@ -15571,6 +15607,7 @@ function drawWandSpells(now) {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const s of Z.shots) {
         if (s.delay > 0 || !inView(s.x, s.y, 120)) continue;
+        if (s.pixel) { drawPixelShot(s); continue; }
         if (s.k === 'arrow' || s.k === 'split' || s.k === 'marrow' || s.look) {
             // a glowing arrow (or bolt of light): a bright shaft along its flight and, for arrows, a pointed head
             const sp = Math.hypot(s.vx, s.vy) || 1, dx = s.vx / sp, dy = s.vy / sp, big = s.k === 'split' ? 1.8 - s.gen * 0.16 : s.k === 'marrow' ? 2 : 1;
