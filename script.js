@@ -4678,7 +4678,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], scrapes: [], dims: [], bows: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], scrapes: [], dims: [], bows: [], mups: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -12293,7 +12293,8 @@ const SPELLS = [
     { id: 'spot', name: 'Spotlight', icon: '🔦', at: 26500000, mana: 300, cd: 120000, dur: 6000, tgt: true, col: '#fff6b0', rgb: '255,246,176' },
     { id: 'sun', name: 'Second Sun', icon: '☀️', at: 28300000, mana: 350, cd: 150000, dmg: 500000, dur: 6000, col: '#ffd84a', rgb: '255,216,74' },
     { id: 'arrows', name: 'Energy Arrows', icon: '🏹', at: 29000000, mana: 260, cd: 100000, dmg: 2000000, n: 100, col: '#7dfbff', rgb: '125,251,255' },
-    { id: 'bowgun', name: 'Arrow Minigun', icon: '🎯', at: 0, mana: 200, cd: 45000, dmg: 10000, dur: 6000, every: 22, col: '#7dfbff', rgb: '125,251,255' },
+    { id: 'mcloner', name: 'Missile Cloner', icon: '🚀', at: 0, mana: 300, cd: 90000, dmg: 200000, n: 50, clones: 300, R: 650, col: '#ff8a3d', rgb: '255,138,61' },
+    { id: 'bowgun', name: 'Arrow Minigun', icon: '🎯', at: 0, mana: 200, cd: 45000, dmg: 20000, dur: 6000, every: 22, col: '#7dfbff', rgb: '125,251,255' },
     { id: 'leak', name: 'Antimatter Leak', icon: '☢️', at: 29500000, mana: 300, cd: 110000, dmg: 3000000, near: 5000000, R: 620, Rn: 200, col: '#3d8bff', rgb: '61,139,255' },
     { id: 'arain', name: 'Antimatter Rain', icon: '🌧️', at: 0, mana: 300, cd: 110000, dmg: 1500000, n: 15, R: 200, col: '#3d8bff', rgb: '61,139,255' },
     { id: 'collider', name: 'Supercollider', icon: '💥', at: 0, mana: 320, cd: 120000, dmg: 6000000, ring: 2000000, col: '#ff7af0', rgb: '255,122,240' },
@@ -12742,7 +12743,8 @@ function updateWand(dt) {
             continue;
         }
         wizBlast(s.x, s.y, s.R || 110, s.dmg, s.owner, s.name || 'Starfall'); wizDetonate(s.x, s.y, s.R || 110, s.owner);
-        if (s.kind === 'geyser') { if (inView(s.x, s.y, 150)) { burst(s.x, s.y, 18, s.col, 380, 'glow'); burst(s.x, s.y, 8, '#ffe27a', 240, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.35, max: 0.35, size: s.R, color: s.col }); G.shake = Math.max(G.shake, 4); } }
+        if (s.kind === 'mcl') { if (inView(s.x, s.y, 120)) { burst(s.x, s.y, 10, '#ff8a3d', 240, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.25, max: 0.25, size: s.R, color: '#ffd166' }); G.shake = Math.max(G.shake, 2); } }
+        else if (s.kind === 'geyser') { if (inView(s.x, s.y, 150)) { burst(s.x, s.y, 18, s.col, 380, 'glow'); burst(s.x, s.y, 8, '#ffe27a', 240, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.35, max: 0.35, size: s.R, color: s.col }); G.shake = Math.max(G.shake, 4); } }
         else if (inView(s.x, s.y, 150)) { burst(s.x, s.y, 12, '#ffe27a', 260, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.3, max: 0.3, size: 110, color: '#fff2b0' }); G.shake = Math.max(G.shake, 4); }
     }
     Z.stars = Z.stars.filter(s => !s.done);
@@ -13001,6 +13003,42 @@ function drawDimDragons() {
         ctx.restore();
     }
 }
+// Missile Cloner: missiles climbing into the sky and splitting into copies, then copies falling straight down onto the ground
+function drawMissile(x, y, up, sc) {
+    ctx.save(); ctx.translate(x, y); ctx.scale(sc, up ? sc : -sc);
+    ctx.fillStyle = 'rgba(255,160,60,0.45)'; ctx.beginPath(); ctx.moveTo(-4, 10); ctx.lineTo(0, 30 + Math.random() * 10); ctx.lineTo(4, 10); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.moveTo(-2.5, 10); ctx.lineTo(0, 20); ctx.lineTo(2.5, 10); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#e8e8ee'; ctx.fillRect(-3.5, -8, 7, 18);
+    ctx.fillStyle = '#ff5d3d'; ctx.beginPath(); ctx.moveTo(-3.5, -8); ctx.lineTo(0, -15); ctx.lineTo(3.5, -8); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#9aa0ad'; ctx.beginPath(); ctx.moveTo(-3.5, 6); ctx.lineTo(-7, 11); ctx.lineTo(-3.5, 10); ctx.moveTo(3.5, 6); ctx.lineTo(7, 11); ctx.lineTo(3.5, 10); ctx.fill();
+    ctx.restore();
+}
+function drawMissileCloner() {
+    const Z = G.wiz;
+    ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+    Z.mups = Z.mups.filter(m => G.time - m.born < 1100);
+    for (const m of Z.mups) {
+        const t = (G.time - m.born) / 1000; if (t < 0) continue;
+        const h = 1300 * t * t + 250 * t, x = m.x + m.dx * t, y = m.y - h;
+        if (!inView(x, y, 200)) continue;
+        // up there they clone: one, then two, then four of them spreading apart
+        const copies = t < 0.35 ? 1 : t < 0.65 ? 2 : 4, spread = (t - 0.3) * 60;
+        for (let c = 0; c < copies; c++) {
+            const off = copies === 1 ? 0 : (c - (copies - 1) / 2) * spread;
+            drawMissile(x + off, y, true, 1.8 - t * 0.6);
+            if ((t > 0.35 && t < 0.4) || (t > 0.65 && t < 0.7)) { ctx.fillStyle = 'rgba(255,230,150,0.7)'; ctx.beginPath(); ctx.arc(x + off, y, 10, 0, TAU); ctx.fill(); }
+        }
+    }
+    for (const s of Z.stars) {
+        if (s.kind !== 'mcl') continue;
+        const left = s.at - G.time; if (left > 700 || left < 0 || !inView(s.x, s.y, 800)) continue;
+        // a red target ring on the ground, and the missile coming straight down at it
+        const k = 1 - left / 700;
+        ctx.strokeStyle = `rgba(255,90,60,${0.15 + k * 0.35})`; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(s.x, s.y, s.R * (1.2 - k * 0.4), 0, TAU); ctx.stroke();
+        drawMissile(s.x, s.y - 800 * (left / 700), false, 1.7);
+    }
+    ctx.restore();
+}
 // Shadow Step's strike: come out of the shadows and go for whoever's nearest where you're aiming
 function shadowStrike(f) {
     const c = f.shadowCast;
@@ -13142,6 +13180,19 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
         case 'sun': {
             const q = toward(700);
             Z.suns.push({ x: q.x, y: q.y, born: G.time, until: G.time + S.dur, dur: S.dur, owner: f, dmg, tick: 0, R: 200 });
+            break;
+        }
+        case 'mcloner': {
+            // 50 missiles shoot up into the sky, clone themselves over and over up there, and 300 come raining back down
+            // around where you aimed, 200,000 each
+            for (let k = 0; k < S.n; k++) Z.mups.push({ x: f.x + rand(-14, 14), y: f.y - f.r * 0.5, born: G.time + k * 12, dx: rand(-260, 260) });
+            const n = S.clones * (twin ? 2 : 1), cx = clamp(aim.x, 60, CONFIG.WORLD_SIZE - 60), cy = clamp(aim.y, 60, CONFIG.WORLD_SIZE - 60);
+            for (let k = 0; k < n; k++) {
+                const a = rand(0, TAU), r = S.R * Math.sqrt(Math.random());
+                Z.stars.push({ kind: 'mcl', x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, at: G.time + 1300 + rand(0, 2200), owner: f, dmg, R: 70, name: S.name });
+            }
+            if (me) showBanner('🚀 MISSILE CLONER', false, `${S.n} missiles up... ${n} coming down`);
+            Sound.tone(220, 0.6, 'sawtooth', 0.08 * vol, 1200);
             break;
         }
         case 'bowgun': {
@@ -13841,6 +13892,7 @@ function drawWandWorld(L, T, R, B, now) {
 }
 // Spells in the air, the dragons, lightning and falling stars (over the people)
 function drawWandSpells(now) {
+    if (G.wiz.mups.length || G.wiz.stars.length) drawMissileCloner();
     if (G.wiz.bows.length) for (const w of G.wiz.bows) {
         // the glowing bow held out in front, string snapping back and forth as it fires
         const f = w.owner; if (!inView(f.x, f.y, 80) || w.a == null) continue;
