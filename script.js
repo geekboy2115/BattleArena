@@ -7861,7 +7861,10 @@ function tryAttack(f) {
     if (w.wand) { wandAttack(f); return; }
     const semi = G.disaster && PISTOLS[name] && isHuman(f);
     if (semi) { if (!f.triggerReady || G.time - f.lastShot < 40) return; f.triggerReady = false; }
-    else if (G.time - f.lastShot < w.rate) return;
+    else {
+        if (G.time - f.lastShot < w.rate) return;
+        f.triggerReady = false;  // (a click only counts for one shot: holding the mouse down is what keeps a gun firing)
+    }
     if (f.healing) cancelHeal(f);
 
     if (w.melee) {
@@ -19369,9 +19372,10 @@ const MODES = [
     { id: 'wand', name: 'WAND WARS', desc: 'A magic free for all. Everyone starts with 15,000,000 health and a wand. Every hit unlocks bigger spells: missile swarms, fireballs, black holes, a dragon spirit and Starfall. No respawns: last wizard standing wins, or the most damage after 15 minutes.' },
     { id: 'survival', name: 'SURVIVAL', desc: 'Hunt deer, rabbits and boars to stay fed, and hunt everyone else too. Day turns to night, and wolves come out in the dark. Last one alive wins.' },
     { id: 'ghost', name: 'GHOST', desc: 'Pitch dark. One invisible ghost hunts the hunters. It only shows when it shoots, but it leaves glowing footprints. Play as a hunter or the ghost.' },
-    { id: 'duel', name: 'SNIPER DUEL', desc: 'You against one enemy sniper. One hit kills, first to 3 rounds. Listen for footsteps, watch for the glint of a scope, and never stay where you just fired from.' },
     { id: 'navy', name: 'BATTLESHIPS', desc: 'Two fleets at sea. Giant ships with turning cannons, deck guns, torpedoes and helicopters, up to 100 people on each. Take the wheel, man the guns, fly, or board the enemy and capture their ship.' }
 ];
+// Sniper Duel is switched off too (its code is all still here). To bring it back, put this line back into MODES:
+// { id: 'duel', name: 'SNIPER DUEL', desc: 'You against one enemy sniper. One hit kills, first to 3 rounds. Listen for footsteps, watch for the glint of a scope, and never stay where you just fired from.' },
 // Disaster (the Parasite outbreak) is switched off for now: its code is all still here. To bring it back, put this
 // line back into MODES above:
 // { id: 'disaster', name: 'DISASTER', desc: 'Everyone is one team against a disaster in a very futuristic city. First up: a parasite outbreak. An alert sounds, a swarm of 150 fast, deadly parasites pours out of the giant Helix Tower, and they grow every time they eat someone. Kill them all. Mostly pistols.' },
