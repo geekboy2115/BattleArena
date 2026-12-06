@@ -12371,14 +12371,12 @@ const SPELLS = [
     { id: 'g78', name: 'Rainbow Meteor', icon: '🌈', mana: 420, cd: 120000, fx: [{ o: 'rain', n: 1, at: 'aim', area: 0, d: 25000000, R: 260, over: 0, delay: 1600, fall: 1600, look: 'rainbow', col: '#ff7ae0', size: 100 }] },
     { id: 'g79', name: 'Dragon Storm', icon: '🐲', mana: 380, cd: 100000, fx: [{ o: 'dragons', n: 8, d: 2000000, bites: 3, dur: 10000 }] },
     { id: 'g81', name: 'Final Countdown', icon: '🔟', mana: 380, cd: 120000, fx: [{ o: 'countdown', dur: 10000, R: 1300, d: 8000000 }] },
-    { id: 'g82', name: 'Sky Fortress', icon: '🏰', mana: 380, cd: 100000, fx: [{ o: 'fortress', dur: 10000 }, { o: 'rain', n: 40, at: 'selfwide', area: 900, onFoes: 1, d: 500000, R: 80, over: 10000, look: 'cannonball', col: '#3a3a44', size: 10 }] },
     { id: 'g83', name: 'Infinity Beam', icon: '♾️', mana: 400, cd: 110000, fx: [{ o: 'beam', dur: 6000, len: 1200, w: 20, wEnd: 80, dps: 500000, dpsEnd: 5000000, look: 'rainbow', col: '#ffffff' }] },
     { id: 'g84', name: 'Planet Crush', icon: '🪐', mana: 450, cd: 130000, fx: [{ o: 'planets', R: 350, d: 30000000, time: 1600 }] },
     { id: 'g86', name: 'Healing Rain', icon: '🌧️', mana: 200, cd: 50000, fx: [{ o: 'zone', at: 'self', follow: true, friendly: true, R: 150, heal: 500000, dur: 8000, look: 'rain', col: '#5cffb0' }] },
     { id: 'g89', name: 'Bubble Shield', icon: '🫧', mana: 220, cd: 50000, fx: [{ o: 'buff', immune: 3000, col: '#9fe8ff' }, { o: 'blast', at: 'self', R: 250, d: 2000000, delay: 3000, col: '#9fe8ff' }] },
     { id: 'g90', name: 'Second Wind', icon: '💨', mana: 260, cd: 90000, fx: [{ o: 'buff', wind: 20000, col: '#dfffe8' }] },
     { id: 'curse', name: 'Curse', icon: '💀', mana: 350, cd: 120000, tgt: true, fx: [{ o: 'curse', n: 5, col: '#9b3dd1' }] },
-    { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
     { id: 'glitch', name: 'Dimension Glitch', icon: '🐉', at: 0, mana: 450, cd: 180000, dmg: 8000000, bite: 250000, n: 20, len: 700, col: '#3fa9ff', rgb: '63,169,255' },
     { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' },
     { id: 'cbomb', name: 'Cube Bomb', icon: '💣', mana: 380, cd: 70000, fx: [{ o: 'cube', form: 'bomb', n: 300, d: 45000000, col: '#1ec8ff' }] },
@@ -12503,7 +12501,7 @@ function wandAttack(f) {
     }
     castSpell(f, 0);
 }
-// (opt.free: cast by Grand Finale or a Wish, so no unlock, cooldown or mana needed; opt.pow: extra power)
+// (opt.free: cast by a Wish, so no unlock, cooldown or mana needed; opt.pow: extra power)
 // The secret: every spell at once
 function wizUnlockAll(f) {
     const W = f.wiz;
@@ -13975,9 +13973,6 @@ function genOne(f, S, e, a, ax, ay, tgt, pw, vol, me, told) {
             X.objs.push({ kind: 'countdown', owner: f, S, e, born: G.time, until: G.time + e.dur, d });
             for (const t of genFoes(f, f.x, f.y, e.R)) told(t, `${f.name} started the Final Countdown!`);
             break;
-        case 'fortress':
-            genFx({ type: 'fortress', f, until: G.time + e.dur, born: G.time });
-            break;
         case 'planets':
             X.objs.push({ kind: 'planets', owner: f, S, e, x: ax, y: ay, born: G.time, until: G.time + e.time, d });
             break;
@@ -14356,7 +14351,7 @@ function genAfterCast(f, i, opt) {
     if (F && F.echo > 0 && SPELLS[i].id !== 'g91') { F.echo--; wizLater(250, () => { if (!f.dead) castSpell(f, i, { free: true }); }); }
     for (const c of G.fighters) {
         if (c === f || c.dead || c.gone || !c.wiz || !c.gbuff || G.time >= (c.gbuff.copy || 0) || !foe(c, f) || Math.hypot(c.x - f.x, c.y - f.y) > 800) continue;
-        const S = SPELLS[i]; if (S.id === 'g64' || S.id === 'finale') continue;
+        const S = SPELLS[i]; if (S.id === 'g64') continue;
         wizLater(200, () => { if (!c.dead && !c.gone) { castSpell(c, i, { free: true }); if (c === G.player) addFloat(c.x, c.y - 56, `🥷 copied ${S.name}`, '#c9c9e0'); } });
     }
 }
@@ -14598,7 +14593,6 @@ function drawGenAir() {
         if (q.type === 'pillar' && inView(q.x, q.y, 120)) { const h = 140 * Math.min(1, (800 - left) / 120), fade = Math.min(1, left / 300); ctx.save(); ctx.globalAlpha = fade; ctx.fillStyle = '#7a7062'; ctx.fillRect(q.x - 40, q.y - h, 80, h); ctx.fillStyle = '#9a9080'; ctx.fillRect(q.x - 40, q.y - h, 80, 12); ctx.restore(); }
         if (q.type === 'charge') { const x = q.f ? q.f.x : q.x, y = q.f ? q.f.y : q.y; if (!inView(x, y, q.R)) continue; ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = q.col; ctx.globalAlpha = 0.6; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x, y, Math.max(10, q.R * (left / 900)), 0, TAU); ctx.stroke(); ctx.restore(); }
         if (q.type === 'bang') { if (!inView(q.x, q.y, q.R)) continue; const k = 1 - left / 900; ctx.save(); ctx.globalCompositeOperation = 'lighter'; const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, q.R * k + 1); g.addColorStop(0, `rgba(255,255,255,${1 - k})`); g.addColorStop(0.5, `rgba(255,220,140,${0.6 * (1 - k)})`); g.addColorStop(1, 'rgba(255,120,60,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q.x, q.y, q.R * k + 1, 0, TAU); ctx.fill(); ctx.restore(); }
-        if (q.type === 'fortress') { const f = q.f; if (f.dead || !inView(f.x, f.y - 300, 300)) continue; const x = f.x, y = f.y - 330 + Math.sin(now / 500) * 8, fade = Math.min(1, (now - q.born) / 500, left / 500); ctx.save(); ctx.globalAlpha = fade * 0.92; ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.ellipse(f.x, f.y + 10, 160, 40, 0, 0, TAU); ctx.fill(); ctx.fillStyle = '#7a7f8a'; ctx.beginPath(); ctx.moveTo(x - 150, y + 40); ctx.lineTo(x + 150, y + 40); ctx.lineTo(x + 60, y + 110); ctx.lineTo(x - 60, y + 110); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#b8bcc8'; ctx.fillRect(x - 130, y - 30, 260, 70); for (const tx of [-130, -20, 90]) { ctx.fillRect(x + tx, y - 90, 40, 60); ctx.fillStyle = '#c0392b'; ctx.beginPath(); ctx.moveTo(x + tx - 4, y - 90); ctx.lineTo(x + tx + 20, y - 125); ctx.lineTo(x + tx + 44, y - 90); ctx.closePath(); ctx.fill(); ctx.fillStyle = '#b8bcc8'; } ctx.fillStyle = '#3a3a44'; for (let j = -2; j <= 2; j++) ctx.fillRect(x + j * 50 - 8, y + 10, 16, 16); ctx.restore(); }
         if ((q.type === 'walls' || q.type === 'vines' || q.type === 'hands' || q.type === 'bubble' || q.type === 'splat') && q.t && !q.t.dead && !q.t.gone) {
             const t = q.t; if (!inView(t.x, t.y, 80)) continue;
             ctx.save();
@@ -15403,12 +15397,6 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
         case 'gwbow': case 'mirror': case 'hammer': case 'phantoms': case 'meteor': case 'iceage': case 'laserweb': case 'juggler': case 'soulswap': case 'skylasers': case 'spikes': case 'nova':
             castMore(f, S, aim, tgt, dmg, pw, vol, me, twin);
             break;
-        case 'finale': {
-            const skip = new Set(['finale', 'wish', 'blink', 'phoenix', 'cuts', 'mines', 'cloner', 'nuke', 'shadow', 'meteor', 'soulswap', 'zigzag']);
-            for (let j = 1; j < f.wiz.unlocked; j++) if (!skip.has(SPELLS[j].id)) castSpell(f, j, { free: true });
-            if (me || inView(f.x, f.y, 300)) { G.flash = Math.max(G.flash, 0.4); G.flashColor = S.rgb; }
-            break;
-        }
         case 'glitch': {
             // You dash out with a rippling blue knife and cut the battlefield open
             const b = Math.atan2(aim.y - f.y, aim.x - f.x), d = { owner: f, x: f.x, y: f.y, b, born: G.time, dmg, bite: S.bite * pw, n: S.n, len: S.len, seed: Math.random() * 1000, spawned: 0, cut: false, shut: false };
@@ -15432,7 +15420,7 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             break;
         }
         case 'wish': {
-            const pool = SPELLS.map((q, j) => j).filter(j => j > 0 && !['wish', 'finale', 'nuke'].includes(SPELLS[j].id));
+            const pool = SPELLS.map((q, j) => j).filter(j => j > 0 && !['wish', 'nuke'].includes(SPELLS[j].id));
             for (let k = 0; k < 10; k++) {
                 const j = pick(pool);
                 if (castSpell(f, j, { free: true, pow: 3 })) { if (me) showBanner(`🪄 WISH: ${SPELLS[j].icon} ${SPELLS[j].name.toUpperCase()}`, false, 'At triple power!'); break; }
