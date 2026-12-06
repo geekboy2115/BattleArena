@@ -12949,8 +12949,9 @@ function wizDamageMods(t, dmg, attacker, weapon) {
 // ----- Dimension Glitch -----
 // You dash out with a rippling blue knife and cut the battlefield open (8,000,000 along the cut). The cut tears open into a
 // big glowing oval full of stars (1,000,000 a second to anyone in it), and 20 blue dragons come out of it. They fly at the
-// normal dragon speed, each after its own enemy, biting for 250,000 a hit for 12 seconds. Then the oval snaps shut (2,000,000)
-const DIM = { slash: 350, open: 700, pour: 2200, every: 120, life: 12000, R: 190 };
+// dragon speed (a bit slower), each after its own enemy, biting for 250,000 a hit for 12 seconds. Then every Nanoswarm cube
+// attack pours out of it too, one after another, at the enemies round it. Then the oval snaps shut (2,000,000)
+const DIM = { slash: 350, open: 700, pour: 2200, every: 120, life: 12000, R: 190, cubesAt: 3200, cubeEvery: 650, cubeN: 300 };
 function dimEnds(d) {
     const W = CONFIG.WORLD_SIZE, ca = Math.cos(d.b), sa = Math.sin(d.b);
     return { x0: d.x, y0: d.y, x1: clamp(d.x + ca * d.len, 40, W - 40), y1: clamp(d.y + sa * d.len, 40, W - 40) };
@@ -12966,7 +12967,7 @@ function segFoes(o, x0, y0, x1, y1, w, fn) {
 }
 // half the width of the hole: a thin scratch, tearing open until it's almost round
 const dimWidth = (d, t) => t < DIM.open ? 8 : t < DIM.pour ? 8 + (DIM.R - 8) * Math.pow((t - DIM.open) / (DIM.pour - DIM.open), 0.7) : DIM.R;
-// the blue dragons: as fast as a Dragon Spirit, through walls, each after its own enemy, biting for 12 seconds, then back into the oval
+// the blue dragons: a bit slower than a Dragon Spirit, through walls, each after its own enemy, biting for 12 seconds, then back into the oval
 function updateGlitchDragon(g, dt) {
     const o = g.owner, Z = G.wiz;
     const home = g.dim && Z.dims.includes(g.dim) ? (() => { const e = dimEnds(g.dim); return { x: (e.x0 + e.x1) / 2, y: (e.y0 + e.y1) / 2 }; })() : null;
@@ -12987,11 +12988,11 @@ function updateGlitchDragon(g, dt) {
     if (!t && !back) { g.bites = 0; return; }  // (nobody left to hunt: head back into the hole)
     const gx = t ? t.x : home ? home.x : o.x, gy = t ? t.y - t.r * 0.4 : home ? home.y : o.y;
     // (it turns much harder once it's close, so it never just circles round its prey)
-    const near = Math.hypot(gx - g.x, gy - g.y), turn = near < 250 ? 20 : 7;
+    const near = Math.hypot(gx - g.x, gy - g.y), turn = near < 250 ? 14 : 5;
     g.a += clamp(angleDiff(g.a, Math.atan2(gy - g.y, gx - g.x)), -turn * dt, turn * dt);
-    const sp = t ? (near < 250 ? 650 : 900) : 650;
+    const sp = t ? (near < 250 ? 400 : 560) : 420;  // (a bit slower than a Dragon Spirit)
     g.x += Math.cos(g.a) * sp * dt; g.y += Math.sin(g.a) * sp * dt;
-    g.trail.unshift(g.x, g.y); if (g.trail.length > 40) g.trail.length = 40;
+    g.trail.unshift(g.x, g.y); if (g.trail.length > 64) g.trail.length = 64;
     if (t && G.time > g.nextBite && Math.hypot(t.x - g.x, t.y - g.y) < t.r + 50) {
         g.nextBite = G.time + 500;
         damage(t, g.dmg, o, 'Dimension Glitch');
@@ -13025,8 +13026,10 @@ function updateDims(dt) {
             d.spawned++;
             if (d.spawned === 1) { if (me) showBanner('🐉 THE DRAGONS ARE COMING', false, `${d.n} blue dragons come out of the cut`); Sound.tone(70, 0.8, 'sawtooth', 0.08, 300); }
         }
+        // then every cube attack comes out of the oval, one after another
+        while (!d.shut && t >= DIM.cubesAt + (d.cubes || 0) * DIM.cubeEvery && (d.cubes || 0) < NANO_FORMS.length) { dimCubeAttack(d, NANO_FORMS[d.cubes || 0], e); d.cubes = (d.cubes || 0) + 1; }
         // once every dragon is back (or after 12 seconds) the oval snaps shut with one last blast
-        if (d.spawned >= d.n && !d.shut && (t > DIM.pour + DIM.life + 1500 || !Z.dragons.some(g => g.dim === d))) {
+        if (d.spawned >= d.n && (d.cubes || 0) >= NANO_FORMS.length && !d.shut && (t > DIM.pour + DIM.life + 1500 || !Z.dragons.some(g => g.dim === d))) {
             d.shut = true; d.shutAt = G.time;
             segFoes(o, e.x0, e.y0, e.x1, e.y1, DIM.R + 40, q => damage(q, 2000000, o, 'Dimension Glitch'));
             if (me || inView(e.x0, e.y0, d.len)) { G.flash = Math.max(G.flash, 0.3); G.flashColor = '63,169,255'; G.shake = Math.max(G.shake || 0, 8); }
@@ -13034,6 +13037,23 @@ function updateDims(dt) {
         if (d.shut && G.time - d.shutAt > 500) d.done = true;
     }
     Z.dims = Z.dims.filter(d => !d.done);
+}
+function dimCubeAttack(d, F, e) {
+    const o = d.owner, mx = (e.x0 + e.x1) / 2, my = (e.y0 + e.y1) / 2, foes = wizFoesNear(o, mx, my, 1500);
+    const t = foes.length ? foes[(Math.random() * foes.length) | 0] : wizFoeNear(o, o.x, o.y, 2000), pw = d.pw || 1;
+    if (o.dead || (!t && F.id !== 'tower' && F.id !== 'clone' && F.id !== 'tornado')) return;
+    const at = t ? { x: t.x, y: t.y } : { x: o.x, y: o.y }, L = Math.hypot(e.x1 - e.x0, e.y1 - e.y0) / 2, ca = Math.cos(d.b), sa = Math.sin(d.b);
+    const from = () => { const u = rand(-0.8, 0.8) * L, v = rand(-0.6, 0.6) * DIM.R; return { x: mx + u * ca - v * sa, y: my + u * sa + v * ca }; };
+    if (F.id === 'rain') {
+        for (let j = 0; j < F.n; j++) { const p = from(), b = -Math.PI / 2 + rand(-0.3, 0.3);
+            G.wiz.shots.push({ k: 'missile', x: p.x, y: p.y, vx: Math.cos(b) * 520, vy: Math.sin(b) * 520, life: 3, r: 6, owner: o, name: 'Dimension Glitch', col: '#1ec8ff', rgb: '30,200,255', dmg: F.d * pw, trail: [], delay: j * 25, aimAt: at, target: t }); }
+    } else {
+        const n = F.n || DIM.cubeN, fl = [];
+        for (let j = 0; j < n; j++) { const p = from(); fl.push({ sx: p.x, sy: p.y, go: G.time + j * 0.5 }); }
+        nanoMake(o, F, at, fl, pw);
+    }
+    if (inView(mx, my, L + 100)) { burst(mx, my, 20, '#1ec8ff', 320, 'glow'); burst(mx, my, 14, '#fff03c', 280, 'glow'); }
+    if (o === G.player) addFloat(mx, my - 40, `${F.icon} ${F.name}`, '#bff4ff');
 }
 function drawDimCracks() {
     for (const d of G.wiz.dims) {
@@ -13068,24 +13088,69 @@ function drawDimCracks() {
         ctx.restore();
     }
 }
-// a glowing blue dragon: a serpent body along its trail, two flapping wings, horned head, electric eyes; sc = size
+// a glowing blue dragon: a scaly serpent body along its trail with spikes down its back and a fin on its tail, two big
+// boned wings that flap, a long head with horns, a jaw that snaps, whiskers and electric eyes; sc = size
 function drawBlueDragon(tr, x, y, a, sc, alpha, knife) {
-    ctx.save(); ctx.globalAlpha = alpha; ctx.globalCompositeOperation = 'lighter';
-    const step = Math.max(2, Math.round(4 / sc) * 2);
-    for (let i = tr.length - 2; i >= 0; i -= step) {
-        const k = 1 - i / tr.length, r = (3 + k * 11) * sc;
-        ctx.fillStyle = `rgba(63,169,255,${0.16 + k * 0.3})`; ctx.beginPath(); ctx.arc(tr[i], tr[i + 1], r * 1.6, 0, TAU); ctx.fill();
-        ctx.fillStyle = `rgba(170,222,255,${0.4 + k * 0.4})`; ctx.beginPath(); ctx.arc(tr[i], tr[i + 1], r * 0.75, 0, TAU); ctx.fill();
+    ctx.save(); ctx.globalAlpha = alpha;
+    const T = G.time, n = tr.length;
+    // the body, from the tail up: a soft glow, dark blue scales with a pale belly stripe, and a spike every other plate
+    const step = Math.max(2, Math.round(3 / sc) * 2);
+    for (let i = n - 2; i >= 0; i -= step) {
+        const k = 1 - i / n, r = (3 + k * 11) * sc, px = tr[i], py = tr[i + 1];
+        const j = Math.max(0, i - 2), dx = tr[j] - px || Math.cos(a), dy = tr[j + 1] - py || Math.sin(a), d = Math.hypot(dx, dy) || 1, nx = -dy / d, ny = dx / d;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = `rgba(63,169,255,${0.1 + k * 0.18})`; ctx.beginPath(); ctx.arc(px, py, r * 1.7, 0, TAU); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        ctx.fillStyle = `rgba(22,70,150,${0.7 + k * 0.3})`; ctx.beginPath(); ctx.arc(px, py, r, 0, TAU); ctx.fill();
+        ctx.fillStyle = `rgba(90,180,255,${0.6 + k * 0.3})`; ctx.beginPath(); ctx.arc(px - nx * r * 0.25, py - ny * r * 0.25, r * 0.72, 0, TAU); ctx.fill();
+        ctx.fillStyle = `rgba(215,240,255,${0.5 + k * 0.4})`; ctx.beginPath(); ctx.ellipse(px + nx * r * 0.35, py + ny * r * 0.35, r * 0.45, r * 0.22, Math.atan2(dy, dx), 0, TAU); ctx.fill();
+        if ((i / step) % 2 < 1 && k > 0.12) {
+            ctx.fillStyle = '#e8f7ff'; ctx.beginPath(); ctx.moveTo(px - nx * r * 0.7 - dx / d * r * 0.4, py - ny * r * 0.7 - dy / d * r * 0.4);
+            ctx.lineTo(px - nx * r * 1.6, py - ny * r * 1.6); ctx.lineTo(px - nx * r * 0.7 + dx / d * r * 0.4, py - ny * r * 0.7 + dy / d * r * 0.4); ctx.closePath(); ctx.fill();
+        }
+    }
+    // the tail fin
+    if (n >= 6) {
+        const tx = tr[n - 2], ty = tr[n - 1], dx = tx - tr[n - 4], dy = ty - tr[n - 3], ta = Math.atan2(dy, dx), w = Math.sin(T / 120) * 0.4;
+        ctx.save(); ctx.translate(tx, ty); ctx.rotate(ta + w); ctx.scale(sc, sc);
+        ctx.fillStyle = 'rgba(120,200,255,0.85)'; ctx.beginPath(); ctx.moveTo(-2, 0); ctx.lineTo(14, -12); ctx.lineTo(9, 0); ctx.lineTo(14, 12); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#e8f7ff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(13, -10); ctx.moveTo(0, 0); ctx.lineTo(13, 10); ctx.stroke();
+        ctx.restore();
     }
     ctx.translate(x, y); ctx.rotate(a); ctx.scale(sc, sc);
-    const flap = Math.sin(G.time / 90 + x * 0.01) * 0.5;
-    ctx.fillStyle = 'rgba(63,169,255,0.45)';
-    for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(-4, s * 6); ctx.lineTo(-30, s * (44 + flap * 18)); ctx.lineTo(-18, s * 18); ctx.lineTo(-46, s * (30 + flap * 12)); ctx.lineTo(-14, s * 6); ctx.closePath(); ctx.fill(); }
-    ctx.fillStyle = 'rgba(63,169,255,0.55)'; ctx.beginPath(); ctx.ellipse(4, 0, 30, 20, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#cfeeff'; ctx.beginPath(); ctx.moveTo(28, 0); ctx.lineTo(4, -12); ctx.lineTo(-10, -8); ctx.lineTo(-10, 8); ctx.lineTo(4, 12); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-6, -8); ctx.lineTo(-22, -20); ctx.moveTo(-6, 8); ctx.lineTo(-22, 20); ctx.stroke();
-    ctx.fillStyle = '#00e5ff'; ctx.beginPath(); ctx.arc(7, -5, 3.2, 0, TAU); ctx.arc(7, 5, 3.2, 0, TAU); ctx.fill();
-    ctx.fillStyle = 'rgba(0,229,255,0.35)'; ctx.beginPath(); ctx.arc(7, -5, 7, 0, TAU); ctx.arc(7, 5, 7, 0, TAU); ctx.fill();
+    // the wings: a see-through membrane between three long finger bones, with a scalloped edge
+    const flap = Math.sin(T / 140 + x * 0.01) * 0.5;
+    for (const s of [-1, 1]) {
+        const tips = [[-20, s * (52 + flap * 20)], [-40, s * (44 + flap * 16)], [-54, s * (26 + flap * 10)]];
+        ctx.fillStyle = 'rgba(63,169,255,0.38)'; ctx.beginPath(); ctx.moveTo(-2, s * 8);
+        ctx.lineTo(tips[0][0], tips[0][1]); ctx.quadraticCurveTo(-28, s * (34 + flap * 12), tips[1][0], tips[1][1]); ctx.quadraticCurveTo(-42, s * (24 + flap * 8), tips[2][0], tips[2][1]); ctx.quadraticCurveTo(-34, s * 12, -16, s * 6); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#cfeeff'; ctx.lineWidth = 1.8; ctx.beginPath(); for (const [bx, by] of tips) { ctx.moveTo(-4, s * 8); ctx.lineTo(bx, by); } ctx.stroke();
+        ctx.fillStyle = '#ffffff'; for (const [bx, by] of tips) { ctx.beginPath(); ctx.arc(bx, by, 1.8, 0, TAU); ctx.fill(); }
+    }
+    // neck and chest
+    ctx.fillStyle = '#1b4f9e'; ctx.beginPath(); ctx.ellipse(2, 0, 26, 17, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#5ab4ff'; ctx.beginPath(); ctx.ellipse(4, 0, 22, 13, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(20,60,130,0.6)'; ctx.lineWidth = 1; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.arc(k * 6, 0, 9, -0.9, 0.9); ctx.stroke(); }
+    // the head: a long snout, an upper jaw and a lower jaw that snaps, horns sweeping back, whiskers
+    const bite = Math.max(0, Math.sin(T / 110 + x * 0.02)) * 0.35;
+    ctx.fillStyle = '#9fdcff';
+    ctx.beginPath(); ctx.moveTo(36, -2); ctx.lineTo(16, -11); ctx.lineTo(2, -10); ctx.lineTo(2, -1); ctx.closePath(); ctx.fill();
+    ctx.save(); ctx.translate(6, 1); ctx.rotate(bite); ctx.fillStyle = '#7cc8ff'; ctx.beginPath(); ctx.moveTo(26, 1); ctx.lineTo(0, 0); ctx.lineTo(0, 8); ctx.lineTo(14, 7); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff'; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(6 + k * 5, 1); ctx.lineTo(8 + k * 5, -2); ctx.lineTo(10 + k * 5, 1); ctx.fill(); } ctx.restore();
+    ctx.fillStyle = '#e8f7ff'; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(10 + k * 5, -1); ctx.lineTo(12 + k * 5, 2); ctx.lineTo(14 + k * 5, -1); ctx.fill(); }
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, -8); ctx.quadraticCurveTo(-12, -14, -24, -24); ctx.moveTo(0, 6); ctx.quadraticCurveTo(-12, 12, -24, 22); ctx.stroke();
+    ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(-6, -10); ctx.lineTo(-14, -16); ctx.moveTo(-6, 8); ctx.lineTo(-14, 14); ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,240,255,0.8)'; ctx.lineWidth = 1.2; ctx.beginPath();
+    for (const s of [-1, 1]) { ctx.moveTo(30, s * 3); for (let k = 1; k <= 6; k++) ctx.lineTo(30 - k * 5, s * (6 + k * 3) + Math.sin(T / 90 + k + s) * 2.5); }
+    ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.fillStyle = '#00e5ff'; ctx.beginPath(); ctx.arc(34, -3, 1.4, 0, TAU); ctx.fill();
+    // electric eyes
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(0,229,255,0.4)'; ctx.beginPath(); ctx.arc(10, -7, 6.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#00e5ff'; ctx.beginPath(); ctx.ellipse(10, -7, 3.6, 2.2, -0.3, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(11, -7.5, 1, 0, TAU); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
     if (knife) {
         // the knife in its claws: a long rippling blue blade pointing ahead
         ctx.translate(18, 16); const len = 70;
@@ -14727,15 +14792,20 @@ function nanoUse(f, at, formId) {
         if (f === G.player) Sound.tone(500, 0.3, 'sawtooth', 0.05, 1400);
         return;
     }
-    const fl = nanoTake(w, F.n || left, at), o = { kind: F.id, F, owner: f, pw: w.pw, tx: at.x, ty: at.y, fl, n: fl.length, t0: now, a: Math.atan2(at.y - f.y, at.x - f.x) };
+    nanoMake(f, F, at, nanoTake(w, F.n || left, at), w.pw);
+    if (f === G.player) { addFloat(at.x, at.y - 30, `${F.icon} ${F.name}`, '#bff4ff'); Sound.tone(300, 0.5, 'sawtooth', 0.05, 1500); }
+    if (F.id === 'bomb' || F.id === 'hole') nanoEnd(w);  // (all of them went into it)
+}
+// build one of the cube forms out of flying cubes (fl: where each one starts from and when it goes)
+function nanoMake(f, F, at, fl, pw) {
+    const now = G.time, o = { kind: F.id, F, owner: f, pw, tx: at.x, ty: at.y, fl, n: fl.length, t0: now, a: Math.atan2(at.y - f.y, at.x - f.x) };
     o.formAt = now + fl.length * 0.5 + NANO.fly;
     if (F.id === 'bomb' || F.id === 'split' || F.id === 'hole') o.Rb = 6 + 2.4 * Math.sqrt(Math.min(o.n, NANO.ball)), o.R = NANO.R0 + NANO.Rk * o.n;
     if (F.id === 'sword') o.len = clamp(Math.hypot(at.x - f.x, at.y - f.y) + 40, 280, 650);  // (it reaches out to where you tapped)
     if (F.id === 'cage') { o.t = wizFoeNear(f, at.x, at.y, 350); if (o.t) { o.tx = o.t.x; o.ty = o.t.y; } }
     if (F.id === 'golem' || F.id === 'clone' || F.id === 'dragon') { o.x = F.id === 'golem' ? at.x : f.x + 70; o.y = F.id === 'golem' ? at.y : f.y; o.hx = [], o.next = 0; }
-    X.nfx.push(o);
-    if (f === G.player) { addFloat(at.x, at.y - 30, `${F.icon} ${F.name}`, '#bff4ff'); Sound.tone(300, 0.5, 'sawtooth', 0.05, 1500); }
-    if (F.id === 'bomb' || F.id === 'hole') nanoEnd(w);  // (all of them went into it)
+    genZ().nfx.push(o);
+    return o;
 }
 function nanoEnd(w) {
     w.done = true; if (w.owner.nanoGuard === w) w.owner.nanoGuard = null;
@@ -15328,7 +15398,7 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
         }
         case 'glitch': {
             // You dash out with a rippling blue knife and cut the battlefield open
-            const b = Math.atan2(aim.y - f.y, aim.x - f.x), d = { owner: f, x: f.x, y: f.y, b, born: G.time, dmg, bite: S.bite * pw, n: S.n, len: S.len, seed: Math.random() * 1000, spawned: 0, cut: false, shut: false };
+            const b = Math.atan2(aim.y - f.y, aim.x - f.x), d = { owner: f, x: f.x, y: f.y, b, born: G.time, dmg, pw, bite: S.bite * pw, n: S.n, len: S.len, seed: Math.random() * 1000, spawned: 0, cut: false, shut: false };
             Z.dims.push(d);
             const e = dimEnds(d);
             let ex = f.x, ey = f.y;
