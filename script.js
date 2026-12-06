@@ -4678,7 +4678,7 @@ function newState(mode, setup) {
         epic: setup.type === 'epic' || (heavy && !war && !zombies), supplies: !!war || setup.type === 'epic' || heavy, hightech, heavy, early, warfare: setup.warfare || 'normal', ai: aiSkill(setup.ai || 5),
         teamAlive: war ? new Array(war.teams).fill(0) : null,
         // Zombies and Virus have no zone: the game ends when one side is gone
-        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], scrapes: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
+        zombies, escape: false, survival, disaster: disaster ? { kind: setup.disaster || 'parasite' } : null, wiz: wand ? { shots: [], burns: [], holes: [], dragons: [], stars: [], zaps: [], orbs: [], nextOrb: 0, night: 0, later: [], marks: [], waves: [], seqs: [], dots: [], lines: [], suns: [], mines: [], leaks: [], scrapes: [], dims: [], mineGrid: new Map() } : null, animals: [], agrid: new Grid(128, 0), nextAnimal: 0, noZone: zombies || disaster, ghostMode, duel: null, navy: null, ghostSteps: [], sides: { a: 0, b: 0 }, prey: [], nextPrey: 0, escaped: 0,
         // Survival: day turns to night (and back) while you play
         dayCycle: mode === 'playing' && setup.type === 'survival', dayPhase: rand(0.02, 0.25),
         // Escape: every floor you've visited is kept as its own layer; only the one you're on is simulated
@@ -12296,6 +12296,7 @@ const SPELLS = [
     { id: 'nuke', name: 'Nuclear Briefcase', icon: '💼', at: 0, mana: 400, cd: 150000, dmg: 8000000, R: 950, col: '#ffcc33', rgb: '255,204,51' },
     { id: 'shadow', name: 'Shadow Step', icon: '🗡️', at: 0, mana: 150, cd: 30000, dmg: 5000000, every: 500000000, hide: 6000, col: '#3fd0ff', rgb: '63,208,255' },
     { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
+    { id: 'glitch', name: 'Dimension Glitch', icon: '🐉', at: 0, mana: 450, cd: 180000, dmg: 8000000, bite: 3000000, n: 20, len: 2000, col: '#3fa9ff', rgb: '63,169,255' },
     { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' }
 ];
 // The spells after Starfall unlock further and further apart (2M up to 500M), because big spells deal damage faster and faster
@@ -12711,6 +12712,7 @@ function updateWand(dt) {
     // dragon spirits: circle their caster, then dive at the nearest enemy and bite
     for (const g of Z.dragons) {
         const o = g.owner;
+        if (g.glitch) { updateGlitchDragon(g, dt); continue; }
         if (o.dead || G.time > g.until) { g.done = true; if (inView(g.x, g.y, 100)) burst(g.x, g.y, 24, '#5cffb0', 260, 'glow'); continue; }
         if (G.time > g.retarget) { g.target = wizFoeNear(o, o.x, o.y, 700); g.retarget = G.time + 400; }
         const t = g.target && !g.target.dead ? g.target : null;
@@ -12822,6 +12824,204 @@ function wizDamageMods(t, dmg, attacker, weapon) {
     if (G.time < (t.spotUntil || 0)) dmg *= 1.5;
     if (t.statue) t.statue.acc += dmg;
     return dmg;
+}
+// ----- Dimension Glitch -----
+// 0-1.5s the blue dragon appears and draws its knife; 1.5s it slashes the battlefield open (8,000,000 along the cut) and
+// breaks apart into pixels; 3-5s the crack tears wider (1,000,000 a second to anyone on it); from 5s twenty upgraded glitch
+// dragons pour out of it, each hunting its own enemy (3 bites of 3,000,000); when they're all back the crack snaps shut (2,000,000)
+const DIM = { slash: 1500, open: 3000, pour: 5000, every: 100, life: 12000 };
+function dimEnds(d) {
+    const W = CONFIG.WORLD_SIZE, ca = Math.cos(d.b), sa = Math.sin(d.b);
+    return { x0: d.x, y0: d.y, x1: clamp(d.x + ca * d.len, 40, W - 40), y1: clamp(d.y + sa * d.len, 40, W - 40) };
+}
+function segFoes(o, x0, y0, x1, y1, w, fn) {
+    const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, R = Math.hypot(x1 - x0, y1 - y0) / 2 + w + 40;
+    const L2 = (x1 - x0) ** 2 + (y1 - y0) ** 2 || 1;
+    G.fgrid.query(mx, my, R, t => {
+        if (t.dead || t.gone || t === o || !foe(o, t)) return;
+        const q = clamp(((t.x - x0) * (x1 - x0) + (t.y - y0) * (y1 - y0)) / L2, 0, 1);
+        if (Math.hypot(t.x - (x0 + (x1 - x0) * q), t.y - (y0 + (y1 - y0) * q)) < w + t.r) fn(t);
+    });
+}
+const dimWidth = (d, t) => t < DIM.open ? 8 : t < DIM.pour ? 8 + 52 * ((t - DIM.open) / (DIM.pour - DIM.open)) : 60;
+// a glitch dragon: twice as fast as a Dragon Spirit, through walls, each after its own enemy; 3 bites, then back into the crack
+function updateGlitchDragon(g, dt) {
+    const o = g.owner, Z = G.wiz;
+    const home = g.dim && Z.dims.includes(g.dim) ? (() => { const e = dimEnds(g.dim); return { x: (e.x0 + e.x1) / 2, y: (e.y0 + e.y1) / 2 }; })() : null;
+    const back = g.bites <= 0 || G.time > g.until || o.dead;
+    if (back && (!home || Math.hypot(home.x - g.x, home.y - g.y) < 80)) { g.done = true; if (inView(g.x, g.y, 100)) burst(g.x, g.y, 14, '#7fd0ff', 240, 'glow'); return; }
+    if (!back && (G.time > g.retarget || !g.target || g.target.dead || g.target.gone)) {
+        // spread out: prefer an enemy no other glitch dragon is chasing
+        const taken = new Set(Z.dragons.filter(q => q.glitch && q !== g && q.target).map(q => q.target));
+        let best = null, bd = 1e9;
+        for (const t of G.fighters) {
+            if (t.dead || t.gone || t === o || !foe(o, t) || G.time < (t.shadowUntil || 0)) continue;
+            const dd = Math.hypot(t.x - g.x, t.y - g.y) + (taken.has(t) ? 1500 : 0);
+            if (dd < bd) { bd = dd; best = t; }
+        }
+        g.target = best; g.retarget = G.time + 900;
+    }
+    const t = !back && g.target && !g.target.dead ? g.target : null;
+    if (!t && !back) { g.bites = 0; return; }  // (nobody left to hunt: head back into the crack)
+    const gx = t ? t.x : home ? home.x : o.x, gy = t ? t.y - t.r * 0.4 : home ? home.y : o.y;
+    // (it turns much harder once it's close, so it never just circles round its prey)
+    const near = Math.hypot(gx - g.x, gy - g.y), turn = near < 350 ? 30 : 9;
+    g.a += clamp(angleDiff(g.a, Math.atan2(gy - g.y, gx - g.x)), -turn * dt, turn * dt);
+    const sp = t ? (near < 350 ? 1200 : 1800) : 1300;
+    g.x += Math.cos(g.a) * sp * dt; g.y += Math.sin(g.a) * sp * dt;
+    g.trail.unshift(g.x, g.y); if (g.trail.length > 36) g.trail.length = 36;
+    if (t && G.time > g.nextBite && Math.hypot(t.x - g.x, t.y - g.y) < t.r + 50) {
+        g.nextBite = G.time + 700; g.bites--;
+        damage(t, g.dmg, o, 'Dimension Glitch');
+        // the bite glitches them: frozen for a second, flickering
+        t.stunUntil = Math.max(t.stunUntil || 0, G.time + 1000); t.glitchUntil = G.time + 1000;
+        if (inView(g.x, g.y, 80)) { burst(g.x, g.y, 14, '#7fd0ff', 260, 'glow'); for (let k = 0; k < 6; k++) G.particles.push({ type: 'glow', x: t.x + rand(-20, 20), y: t.y + rand(-30, 10), vx: rand(-80, 80), vy: rand(-80, 80), life: 0.4, max: 0.4, size: 5, color: '#bfe6ff' }); }
+        if (t === G.player) Z.glitch = G.time + 300;
+    }
+}
+function updateDims(dt) {
+    const Z = G.wiz;
+    for (const d of Z.dims) {
+        const t = G.time - d.born, o = d.owner, e = dimEnds(d), me = o === G.player;
+        if (!d.cut && t >= DIM.slash) {
+            d.cut = true;
+            segFoes(o, e.x0, e.y0, e.x1, e.y1, 50, q => { damage(q, d.dmg, o, 'Dimension Glitch'); if (q === G.player) showBanner('🐉 DIMENSION GLITCH', true, 'Cut by the blue dragon'); });
+            if (me || inView(e.x0, e.y0, d.len)) { Z.glitch = G.time + 400; G.shake = Math.max(G.shake || 0, me ? 14 : 6); G.flash = Math.max(G.flash, 0.35); G.flashColor = '63,169,255'; }
+            Sound.tone(1600, 0.5, 'sawtooth', 0.09, 120);
+        }
+        if (t >= DIM.open && t < DIM.pour) {
+            // the crack tears wider: it burns anyone standing on it
+            const w = dimWidth(d, t);
+            segFoes(o, e.x0, e.y0, e.x1, e.y1, w, q => damage(q, 1000000 * dt, o, 'Dimension Glitch'));
+            if (Math.random() < dt * 8 && (me || inView(e.x0, e.y0, d.len))) G.shake = Math.max(G.shake || 0, 4);
+        }
+        // twenty glitch dragons pour out of the crack
+        while (t >= DIM.pour + d.spawned * DIM.every && d.spawned < d.n) {
+            const q = Math.random(), x = e.x0 + (e.x1 - e.x0) * q, y = e.y0 + (e.y1 - e.y0) * q;
+            Z.dragons.push({ owner: o, glitch: true, dim: d, until: G.time + DIM.life, x, y, a: d.b + (Math.random() < 0.5 ? -1 : 1) * Math.PI / 2, sp: 1500, trail: [], nextBite: 0, bites: 3, target: null, retarget: 0, dmg: d.bite, seed: Math.random() * 1000 });
+            if (inView(x, y, 100)) burst(x, y, 18, '#7fd0ff', 300, 'glow');
+            d.spawned++;
+            if (d.spawned === 1) { if (me) showBanner('🐉 THE CRACK IS OPEN', false, `${d.n} glitch dragons pour out`); Sound.tone(70, 0.8, 'sawtooth', 0.08, 300); }
+        }
+        // once every dragon is back (or after 12 seconds) the crack snaps shut with one last blast
+        if (d.spawned >= d.n && !d.shut && (t > DIM.pour + DIM.life + 1000 || !Z.dragons.some(g => g.dim === d))) {
+            d.shut = true; d.shutAt = G.time;
+            segFoes(o, e.x0, e.y0, e.x1, e.y1, 90, q => damage(q, 2000000, o, 'Dimension Glitch'));
+            if (me || inView(e.x0, e.y0, d.len)) { G.flash = Math.max(G.flash, 0.3); G.flashColor = '63,169,255'; G.shake = Math.max(G.shake || 0, 8); }
+        }
+        if (d.shut && G.time - d.shutAt > 400) d.done = true;
+        if (o.dead && !d.cut) d.done = true;
+    }
+    Z.dims = Z.dims.filter(d => !d.done);
+}
+function drawDimCracks() {
+    for (const d of G.wiz.dims) {
+        const t = G.time - d.born; if (t < DIM.slash) continue;
+        const e = dimEnds(d), L = Math.hypot(e.x1 - e.x0, e.y1 - e.y0);
+        if (!inView((e.x0 + e.x1) / 2, (e.y0 + e.y1) / 2, L / 2 + 100)) continue;
+        // how far the cut has got along (the knife sweeps it in), and how wide it is
+        const reach = clamp((t - DIM.slash) / 250, 0, 1), shut = d.shut ? clamp(1 - (G.time - d.shutAt) / 400, 0, 1) : 1;
+        const W = dimWidth(d, t) * shut, ux = (e.x1 - e.x0) / (L || 1), uy = (e.y1 - e.y0) / (L || 1), nx = -uy, ny = ux, n = 26;
+        const pts = [];
+        for (let k = 0; k <= n; k++) {
+            const q = k / n * reach, j = Math.sin(d.seed + k * 1.9) * 0.5 + 0.5, w = W * (0.35 + 0.65 * Math.sin(Math.PI * Math.min(1, q / reach || 0)) ** 0.5) * (0.6 + j * 0.7);
+            const px = e.x0 + ux * L * q, py = e.y0 + uy * L * q, jog = (Math.sin(d.seed * 3 + k * 2.7) * 10) * (W > 12 ? 1 : 0.4);
+            pts.push([px + nx * jog, py + ny * jog, Math.max(2, w)]);
+        }
+        const outline = grow => {
+            ctx.beginPath();
+            for (const [x, y, w] of pts) ctx.lineTo(x + nx * (w + grow), y + ny * (w + grow));
+            for (let k = pts.length - 1; k >= 0; k--) { const [x, y, w] = pts[k]; ctx.lineTo(x - nx * (w + grow), y - ny * (w + grow)); }
+            ctx.closePath();
+        };
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(63,169,255,0.22)'; outline(22); ctx.fill();
+        ctx.globalCompositeOperation = 'source-over';
+        // inside: the dark space between dimensions, with stars
+        ctx.fillStyle = '#04061a'; outline(0); ctx.fill();
+        ctx.save(); outline(0); ctx.clip();
+        for (let k = 0; k < 40; k++) {
+            const q = ((k * 0.618 + d.seed) % 1) * reach, sx = e.x0 + ux * L * q + nx * Math.sin(k * 7.1) * W * 0.8, sy = e.y0 + uy * L * q + ny * Math.sin(k * 7.1) * W * 0.8;
+            ctx.fillStyle = k % 3 ? '#cfe8ff' : '#7fd0ff'; ctx.globalAlpha = 0.5 + 0.5 * Math.sin(G.time / 200 + k); ctx.fillRect(sx, sy, 2.5, 2.5);
+        }
+        ctx.restore(); ctx.globalAlpha = 1;
+        // glowing glitchy edges
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = '#3fa9ff'; ctx.lineWidth = 6; outline(2); ctx.stroke();
+        ctx.strokeStyle = '#e4f6ff'; ctx.lineWidth = 2; outline(0); ctx.stroke();
+        // little floating squares of broken world
+        for (let k = 0; k < 18; k++) {
+            const q = ((k * 0.377 + d.seed * 0.1) % 1) * reach, side = k % 2 ? 1 : -1, rise = ((G.time / 900 + k * 0.31) % 1);
+            const sx = e.x0 + ux * L * q + nx * side * (W + 10 + rise * 50), sy = e.y0 + uy * L * q + ny * side * (W + 10 + rise * 50);
+            ctx.fillStyle = `rgba(${k % 3 ? '127,208,255' : '200,240,255'},${(1 - rise) * 0.9})`; ctx.fillRect(sx - 4, sy - 4, 8, 8);
+        }
+        ctx.restore();
+    }
+}
+function drawGlitchDragon(g) {
+    const tr = g.trail, jit = Math.sin(G.time / 37 + g.seed) > 0.85;  // every now and then it glitches sideways
+    ctx.save();
+    if (jit) ctx.translate(Math.sin(g.seed + G.time) * 10, Math.cos(g.seed * 2 + G.time) * 6);
+    for (let i = tr.length - 2; i >= 0; i -= 4) {
+        const k = 1 - i / tr.length, r = 3 + k * 10;
+        ctx.fillStyle = `rgba(63,169,255,${0.18 + k * 0.3})`; ctx.beginPath(); ctx.arc(tr[i], tr[i + 1], r * 1.6, 0, TAU); ctx.fill();
+        // glitchy square scales
+        ctx.fillStyle = `rgba(190,232,255,${0.5 + k * 0.4})`; ctx.fillRect(tr[i] - r * 0.7, tr[i + 1] - r * 0.7, r * 1.4, r * 1.4);
+    }
+    ctx.translate(g.x, g.y); ctx.rotate(g.a); ctx.scale(0.85, 0.85);
+    ctx.fillStyle = 'rgba(63,169,255,0.55)'; ctx.beginPath(); ctx.ellipse(4, 0, 30, 20, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#cfeeff'; ctx.beginPath(); ctx.moveTo(28, 0); ctx.lineTo(4, -12); ctx.lineTo(-10, -8); ctx.lineTo(-10, 8); ctx.lineTo(4, 12); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(-6, -8); ctx.lineTo(-22, -20); ctx.moveTo(-6, 8); ctx.lineTo(-22, 20); ctx.stroke();
+    // electric blue eyes
+    ctx.fillStyle = '#00e5ff'; ctx.beginPath(); ctx.arc(7, -5, 3.2, 0, TAU); ctx.arc(7, 5, 3.2, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(0,229,255,0.35)'; ctx.beginPath(); ctx.arc(7, -5, 7, 0, TAU); ctx.arc(7, 5, 7, 0, TAU); ctx.fill();
+    ctx.restore();
+}
+// the giant blue dragon over its caster: fades in, draws a rippling knife, slashes, then breaks into pixels
+function drawDimDragons() {
+    for (const d of G.wiz.dims) {
+        const t = G.time - d.born; if (t > DIM.slash + 900) continue;
+        const o = d.owner, x = d.x, y = d.y - 190;
+        if (!inView(x, y, 500)) continue;
+        const fade = t < 600 ? t / 600 : t > DIM.slash + 300 ? 1 - (t - DIM.slash - 300) / 600 : 1;
+        const pix = t > DIM.slash + 300;
+        ctx.save(); ctx.translate(x, y); ctx.globalAlpha = Math.max(0, fade);
+        ctx.globalCompositeOperation = 'lighter';
+        const flap = Math.sin(G.time / 160) * 0.25, face = Math.cos(d.b) < 0 ? -1 : 1;
+        if (pix) {
+            // breaking apart into blue pixels
+            for (let k = 0; k < 70; k++) { const a = k * 2.4, r = (k % 10) * 14 + (t - DIM.slash - 300) * 0.25; ctx.fillStyle = k % 2 ? '#3fa9ff' : '#bfe6ff'; ctx.fillRect(Math.cos(a) * r - 5, Math.sin(a) * r * 0.7 - 5, 10, 10); }
+            ctx.restore(); continue;
+        }
+        ctx.scale(face * 1.7, 1.7);
+        // wings
+        ctx.fillStyle = 'rgba(63,169,255,0.35)';
+        for (const s of [-1, 1]) { ctx.beginPath(); ctx.moveTo(-10, 0); ctx.lineTo(-90, s * (110 + flap * 60)); ctx.lineTo(-40, s * 40); ctx.lineTo(-130, s * (70 + flap * 40)); ctx.lineTo(-30, s * 10); ctx.closePath(); ctx.fill(); }
+        // body and tail
+        for (let k = 0; k < 10; k++) { const bx = -20 - k * 16, by = Math.sin(G.time / 220 + k * 0.7) * 10, r = 26 - k * 2; ctx.fillStyle = `rgba(63,169,255,${0.5 - k * 0.03})`; ctx.beginPath(); ctx.arc(bx, by, r, 0, TAU); ctx.fill(); }
+        // head
+        ctx.fillStyle = 'rgba(120,200,255,0.8)'; ctx.beginPath(); ctx.ellipse(18, -6, 40, 26, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#dff3ff'; ctx.beginPath(); ctx.moveTo(62, -2); ctx.lineTo(24, -22); ctx.lineTo(-4, -16); ctx.lineTo(-4, 8); ctx.lineTo(24, 12); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = '#e8f7ff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(-26, -44); ctx.moveTo(10, -20); ctx.lineTo(-6, -50); ctx.stroke();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(28, -10, 4, 0, TAU); ctx.fill();
+        ctx.restore();
+        // the knife: a long rippling blue blade, raised, then swung down along the cut
+        if (t > 500) {
+            const swing = t < DIM.slash ? -1.4 * Math.min(1, (t - 500) / 400) : -1.4 + Math.min(1, (t - DIM.slash) / 150) * 1.4;
+            const kb = d.b + swing, kx = x + Math.cos(d.b) * 40, ky = y + 40, len = 170;
+            ctx.save(); ctx.globalAlpha = Math.max(0, fade); ctx.globalCompositeOperation = 'lighter'; ctx.translate(kx, ky); ctx.rotate(kb);
+            ctx.fillStyle = 'rgba(63,169,255,0.35)'; ctx.beginPath(); ctx.moveTo(0, -18); ctx.lineTo(len + 20, 0); ctx.lineTo(0, 18); ctx.closePath(); ctx.fill();
+            ctx.fillStyle = '#9fdcff'; ctx.beginPath(); ctx.moveTo(0, -8);
+            for (let k = 0; k <= 12; k++) ctx.lineTo(k / 12 * len, -8 * (1 - k / 12) + Math.sin(G.time / 60 + k) * 2);
+            for (let k = 12; k >= 0; k--) ctx.lineTo(k / 12 * len, 8 * (1 - k / 12) + Math.sin(G.time / 60 + k + 2) * 2);
+            ctx.fill();
+            // ripples running along the blade
+            ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2;
+            for (let k = 0; k < 3; k++) { const rx = ((G.time / 4 + k * 60) % len); ctx.globalAlpha = Math.max(0, fade) * (1 - rx / len); ctx.beginPath(); ctx.moveTo(rx, -6 * (1 - rx / len)); ctx.lineTo(rx + 6, 6 * (1 - rx / len)); ctx.stroke(); }
+            ctx.globalAlpha = Math.max(0, fade); ctx.fillStyle = '#1b3b66'; ctx.fillRect(-34, -5, 34, 10);
+            ctx.restore();
+        }
+    }
 }
 // Shadow Step's strike: come out of the shadows and go for whoever's nearest where you're aiming
 function shadowStrike(f) {
@@ -13091,6 +13291,15 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             if (me || inView(f.x, f.y, 300)) { G.flash = Math.max(G.flash, 0.4); G.flashColor = S.rgb; }
             break;
         }
+        case 'glitch': {
+            // A giant glowing blue dragon appears, pulls out a rippling blue knife and cuts the battlefield open
+            const b = Math.atan2(aim.y - f.y, aim.x - f.x);
+            Z.dims.push({ owner: f, x: f.x, y: f.y, b, born: G.time, dmg, bite: S.bite * pw, n: S.n, len: S.len, seed: Math.random() * 1000, spawned: 0, cut: false, shut: false });
+            if (me || inView(f.x, f.y, 300)) Z.glitch = G.time + 500;
+            if (me) showBanner('🐉 DIMENSION GLITCH', true, 'The dragon is drawing its knife...');
+            Sound.tone(90, 1.2, 'sawtooth', 0.09 * vol, 40);
+            break;
+        }
         case 'e500': {
             const list = wizFoesNear(f, f.x, f.y, 1300);
             for (const t of list) {
@@ -13118,6 +13327,7 @@ function updateBigSpells(dt) {
     }
     Z.marks = Z.marks.filter(m => G.time < m.until && !(m.t && m.t.dead));
     if (Z.scrapes.length) Z.scrapes = Z.scrapes.filter(c => G.time < c.until);
+    if (Z.dims.length) updateDims(dt);
     if (Z.dashes && Z.dashes.length) {
         for (const d of Z.dashes) {
             const q = Math.min(1, (G.time - d.t0) / d.dur), f = d.f;
@@ -13254,6 +13464,7 @@ function wizDetonate(x, y, R, owner) {
 // Big-spell things on the floor: mines, Sky Crack warnings, the sun's glow
 function drawBigSpellsGround(now) {
     const Z = G.wiz;
+    if (Z.dims.length) drawDimCracks();
     // Shadow Step scrapes: a long bright blue gash in the floor that seals itself up from both ends over 5 seconds
     for (const c of Z.scrapes) {
         const mx = (c.x0 + c.x1) / 2, my = (c.y0 + c.y1) / 2, half = Math.hypot(c.x1 - c.x0, c.y1 - c.y0) / 2;
@@ -13444,6 +13655,7 @@ function drawLeaks(Z) {
     }
 }
 function drawBigSpellsAir(now) {
+    if (G.wiz.dims.length) drawDimDragons();
     const Z = G.wiz;
     if (Z.leaks.length) drawLeaks(Z);
     ctx.save();
@@ -13668,6 +13880,7 @@ function drawWandSpells(now) {
     for (const g of Z.dragons) {
         const tr = g.trail;
         if (tr.length < 4 || !inView(g.x, g.y, 300)) continue;
+        if (g.glitch) { drawGlitchDragon(g); continue; }
         // a glowing serpent: body segments shrinking toward the tail, then the head with horns and eyes
         for (let i = tr.length - 2; i >= 0; i -= 4) {
             const k = 1 - i / tr.length, r = 4 + k * 13;
