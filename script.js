@@ -12390,6 +12390,7 @@ const SPELLS = [
     { id: 'cfist', name: 'Cube Fist', icon: '👊', mana: 300, cd: 40000, fx: [{ o: 'cube', form: 'fist', d: 20000000, col: '#1ec8ff' }] },
     { id: 'cgolem', name: 'Cube Golem', icon: '🗿', mana: 420, cd: 90000, fx: [{ o: 'cube', form: 'golem', d: 8000000, col: '#1ec8ff' }] },
     { id: 'ccage', name: 'Cube Cage', icon: '⛓️', mana: 360, cd: 60000, fx: [{ o: 'cube', form: 'cage', d: 30000000, col: '#e8ecf4' }] },
+    { id: 'cminigun', name: 'Cube Minigun', icon: '🔫', mana: 320, cd: 45000, fx: [{ o: 'cube', form: 'minigun', d: 200000, dur: 10000, every: 40, col: '#1ec8ff' }] },
     { id: 'nano', name: 'Nanoswarm', icon: '🧊', at: 1000000000, mana: 600, cd: 200000, col: '#1ec8ff', rgb: '30,200,255', fx: [{ o: 'nano', dur: 60000, col: '#1ec8ff' }] },
 ];
 // The spells after Starfall unlock further and further apart (2M up to 500M), because big spells deal damage faster and faster
@@ -14031,7 +14032,7 @@ function genOne(f, S, e, a, ax, ay, tgt, pw, vol, me, told) {
         }
         case 'cube': {
             // a cube spell: neon cubes pour out of you and build it (the same things Nanoswarm's missiles can make)
-            const F = NANO_FORM[e.form], at = tgt ? { x: tgt.x, y: tgt.y } : { x: ax, y: ay }, name = S.name;
+            const F = e.form === 'minigun' ? { id: 'minigun', d: e.d, dur: e.dur, every: e.every } : NANO_FORM[e.form], at = tgt ? { x: tgt.x, y: tgt.y } : { x: ax, y: ay }, name = S.name;
             const fl = n => Array.from({ length: n }, (_, j) => ({ sx: f.x + rand(-40, 40), sy: f.y + rand(-30, 30), go: G.time + j * 1.2 }));
             if (F.id === 'rain') {
                 const t = wizFoeNear(f, at.x, at.y, 450);
@@ -14040,7 +14041,8 @@ function genOne(f, S, e, a, ax, ay, tgt, pw, vol, me, told) {
             } else if (F.id === 'split') {
                 // five smaller bombs, round the spot
                 for (let j = 0; j < e.n; j++) { const b = j / e.n * TAU, r = j ? 170 : 0; nanoMake(f, F, { x: at.x + Math.cos(b) * r, y: at.y + Math.sin(b) * r * 0.8 }, fl(60), pw, name); }
-            } else nanoMake(f, F, at, fl(e.n || F.n), pw, name);
+            } else if (F.id === 'minigun') { const o = nanoMake(f, F, at, [], pw, name); o.formAt = G.time + 250; o.next = 0; }
+            else nanoMake(f, F, at, fl(e.n || F.n), pw, name);
             if (F.id === 'cage') { const o = genZ().nfx[genZ().nfx.length - 1], t = o.t || wizFoeNear(f, at.x, at.y, 700); if (t) { o.t = t; o.tx = t.x; o.ty = t.y; } }  // (the enemy nearest where you aimed)
             Sound.tone(300, 0.5, 'sawtooth', 0.05 * vol, 1500);
             break;
@@ -14823,7 +14825,7 @@ function updateNano(dt) {
 }
 function nanoFxUpdate(o, dt, now) {
     const f = o.owner, F = o.F, pw = o.pw;
-    const anchored = o.kind === 'sword' || o.kind === 'fist' || o.kind === 'tornado' || o.kind === 'tower' || o.kind === 'clone' || o.kind === 'dragon';
+    const anchored = o.kind === 'minigun' || o.kind === 'sword' || o.kind === 'fist' || o.kind === 'tornado' || o.kind === 'tower' || o.kind === 'clone' || o.kind === 'dragon';
     if (anchored && (f.dead || f.gone)) { o.done = true; nanoScatter(o.x || f.x, o.y || f.y, 30, 40, 400); return; }
     if (now < o.formAt) return;
     const age = now - o.formAt;
@@ -14856,6 +14858,18 @@ function nanoFxUpdate(o, dt, now) {
                 const d = Math.hypot(t.x - f.x, t.y - f.y); if (d > len + t.r) return;
                 if (Math.abs(angleDiff(o.ang, Math.atan2(t.y - f.y, t.x - f.x))) < 0.35 && nanoHitOnce(o, t, F.d * pw)) { t.kx += Math.cos(o.ang) * 400; t.ky += Math.sin(o.ang) * 400; if (inView(t.x, t.y, 60)) burst(t.x, t.y - 10, 10, '#ffffff', 260, 'glow'); }
             });
+            break;
+        }
+        case 'minigun': {
+            // a cube minigun in your hands: a nonstop stream of cube bullets wherever you aim, for 10 seconds
+            if (age > F.dur) { o.done = true; nanoScatter(f.x, f.y, 20, 20, 300); break; }
+            const aim = wizAim(f); o.a = Math.atan2(aim.y - f.y, aim.x - f.x); o.spin = (o.spin || 0) + dt * 30;
+            while (o.next <= age) {
+                o.next += F.every;
+                const b = o.a + rand(-0.07, 0.07), mx = f.x + Math.cos(o.a) * 46, my = f.y - 14 + Math.sin(o.a) * 46;
+                G.wiz.shots.push({ k: 'bolt', x: mx, y: my, vx: Math.cos(b) * 1500, vy: Math.sin(b) * 1500, life: 0.7, r: 6, owner: f, name: o.name, col: '#1ec8ff', rgb: '30,200,255', dmg: F.d * pw, trail: [], pixel: 'bullet' });
+            }
+            if (inView(f.x, f.y, 100) && Math.random() < dt * 25) Sound.tone(rand(180, 260), 0.03, 'square', 0.02 * Sound.volAt(f.x, f.y), 120);
             break;
         }
         case 'hammer': {
@@ -14987,7 +15001,7 @@ const PIXEL_CUBE = { x: 0, y: 0, z: 0, ax: 0.62, ay: 0.78, az: 0, size: 3, fade:
 function drawPixelShot(s) {
     const sp = Math.hypot(s.vx, s.vy) || 1, dx = s.vx / sp, dy = s.vy / sp, P = PIXEL_CUBE, t = s.pixel;
     const missile = s.k === 'missile', big = t === 'rocket' ? 1.5 : t === 'cannon' ? 1.25 : 1;
-    const n = missile ? 4 : t === 'knives' ? 3 : 5, gap = missile ? 6 * big : 5;
+    const n = missile ? 4 : t === 'knives' || t === 'bullet' ? 3 : 5, gap = missile ? 6 * big : t === 'bullet' ? 6 : 5;
     P.az = Math.atan2(dy, dx); P.z = 0;
     // a short trail of fading cubes behind it
     if (s.trail && s.trail.length >= 6) for (let k = 0; k < s.trail.length - 2; k += 4) {
@@ -14995,7 +15009,7 @@ function drawPixelShot(s) {
     }
     for (let k = n - 1; k >= 0; k--) {
         P.x = s.x - dx * k * gap; P.y = s.y - dy * k * gap;
-        P.size = (missile ? (k === 0 ? 3.6 : 3) : t === 'knives' ? 2.4 : 1.8) * big;
+        P.size = (missile ? (k === 0 ? 3.6 : 3) : t === 'bullet' ? (k === 0 ? 3.4 : 2.8) : t === 'knives' ? 2.4 : 1.8) * big;
         P.color = missile ? (k === 0 ? (t === 'rocket' ? '#ff9d2b' : '#fff03c') : '#1ec8ff') : t === 'knives' ? (k === 0 ? '#ffffff' : '#9fb4c8') : (k === 0 ? '#fff03c' : '#1ec8ff');
         drawCube(P);
     }
@@ -15063,6 +15077,15 @@ function nanoFxDraw(o, now, P, SP) {
     const built = now >= o.formAt, age = now - o.formAt;
     switch (o.kind) {
         case 'sword': nanoDrawShape(NANO_SHAPE.sword, f.x, f.y, 34, built && o.ang !== undefined ? o.ang : o.a - 1.4, o.len / 19, Math.max(6, o.len / 40), vis); break;
+        case 'minigun': {
+            // the gun: a dark cube body, six spinning steel barrels and a muzzle flash
+            const ca = Math.cos(o.a), sa = Math.sin(o.a), ox = f.x, oy = f.y - 6;
+            for (let k = 0; k < 3; k++) { P.x = ox + ca * (10 + k * 7); P.y = oy + sa * (10 + k * 7) * 0.7; P.z = 14; P.size = 5; P.cols = NANO_COL[k ? 'd' : 'g']; drawCube(P); }
+            for (let j = 0; j < 6; j++) { const r = (o.spin || 0) + j * TAU / 6, py = Math.cos(r) * 4, pz = Math.sin(r) * 4;
+                for (let k = 0; k < 4; k++) { P.x = ox + ca * (32 + k * 5) - sa * py; P.y = oy + (sa * (32 + k * 5) + ca * py) * 0.7; P.z = 14 + pz; P.size = 2.4; P.cols = NANO_COL[j % 2 ? 's' : 'w']; drawCube(P); } }
+            if (built && Math.random() < 0.7) { ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,240,60,0.8)' : 'rgba(30,200,255,0.8)'; ctx.beginPath(); ctx.arc(ox + ca * 56, oy - 14 + sa * 56 * 0.7, rand(5, 10), 0, TAU); ctx.fill(); ctx.restore(); }
+            break;
+        }
         case 'hammer': {
             const z = built ? 300 * (1 - Math.min(1, age / 350) ** 2) : 300;
             if (built) { ctx.strokeStyle = `rgba(255,80,50,${0.5 + 0.4 * Math.sin(now / 40)})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(o.tx, o.ty, F.R, 0, TAU); ctx.stroke(); }
