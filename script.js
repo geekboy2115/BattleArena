@@ -12294,7 +12294,7 @@ const SPELLS = [
     { id: 'arain', name: 'Antimatter Rain', icon: '🌧️', at: 0, mana: 300, cd: 110000, dmg: 1500000, n: 15, R: 200, col: '#3d8bff', rgb: '61,139,255' },
     { id: 'collider', name: 'Supercollider', icon: '💥', at: 0, mana: 320, cd: 120000, dmg: 6000000, ring: 2000000, col: '#ff7af0', rgb: '255,122,240' },
     { id: 'nuke', name: 'Nuclear Briefcase', icon: '💼', at: 0, mana: 400, cd: 150000, dmg: 8000000, R: 950, col: '#ffcc33', rgb: '255,204,51' },
-    { id: 'shadow', name: 'Shadow Step', icon: '🗡️', at: 0, mana: 150, cd: 30000, dmg: 10000000, every: 500000000, hide: 1200, tgt: true, col: '#3fd0ff', rgb: '63,208,255' },
+    { id: 'shadow', name: 'Shadow Step', icon: '🗡️', at: 0, mana: 150, cd: 30000, dmg: 5000000, every: 500000000, hide: 6000, col: '#3fd0ff', rgb: '63,208,255' },
     { id: 'finale', name: 'Grand Finale', icon: '🎇', at: 30200000, mana: 260, cd: 110000, col: '#ff9af0', rgb: '255,154,240' },
     { id: 'e500', name: 'ERROR 500', icon: '🕳️', at: 32200000, mana: 400, cd: 150000, dmg: 3000000, dur: 4000, col: '#39ff88', rgb: '57,255,136' }
 ];
@@ -12386,11 +12386,13 @@ function wandAttack(f) {
     // one click, one cast (a click made just before the spell is ready still goes off when it is)
     if (isHuman(f)) {
         if (!f.triggerReady) return;
+        if (f.shadowCast) { f.triggerReady = false; shadowStrike(f); return; }  // (in Shadow Step: this click is the slice)
         const i = f.wiz.sel || 0, ok = castSpell(f, i), wait = (f.wiz.cd[i] || 0) - G.time;
         if (ok || !(wait > 0 && wait <= 300)) f.triggerReady = false;
         return;
     }
     if (f.target && G.time < (f.target.shadowUntil || 0)) f.target = null;  // (can't shoot at someone in Shadow Step)
+    if (f.shadowCast) return;  // (hiding in Shadow Step: waiting to strike)
     {
         const W = f.wiz, t = f.target, d = t ? dist(f, t) : 9999;
         if (Math.random() < 0.05 * AIK().nades + 0.02) for (let i = W.unlocked - 1; i >= 1; i--) {
@@ -12821,11 +12823,20 @@ function wizDamageMods(t, dmg, attacker, weapon) {
     if (t.statue) t.statue.acc += dmg;
     return dmg;
 }
-// Shadow Step's strike: dash straight through the enemy, slicing them as you pass
+// Shadow Step's strike: come out of the shadows and go for whoever's nearest where you're aiming
+function shadowStrike(f) {
+    const c = f.shadowCast;
+    f.shadowCast = null; f.shadowUntil = 0;
+    if (!c || f.dead || f.gone) return;
+    const tgt = wizTarget(f, wizAim(f));
+    if (!tgt) { if (inView(f.x, f.y, 100)) burst(f.x, f.y, 20, '#3fd0ff', 220, 'glow'); return; }
+    shadowSlice(f, c.S, tgt, c.dmg, c.vol, f === G.player);
+}
+// dash straight through the enemy, slicing them as you pass
 function shadowSlice(f, S, tgt, dmg, vol, me) {
     const Z = G.wiz;
     // Dash straight through the enemy, slicing them as you pass, and leave a long bright blue scrape in the floor.
-    // 10,000,000, doubled for every 500,000,000 damage they have already dealt (but never doubled against you)
+    // 5,000,000, doubled for every 500,000,000 damage they have already dealt (but never doubled against you)
     const x0 = f.x, y0 = f.y, dir = Math.atan2(tgt.y - y0, tgt.x - x0);
     let ex = tgt.x, ey = tgt.y;
     for (let d = 180; d >= 0; d -= 15) {
@@ -13064,17 +13075,14 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             Sound.tone(880, 0.15, 'square', 0.08 * vol, 880);
             break;
         case 'shadow': {
-            // First you melt into the shadows and turn invisible for a second, then you strike
-            f.shadowUntil = G.time + S.hide;
+            // First you melt into the shadows and turn invisible. You strike when you click again (or after 6 seconds);
+            // a bot strikes on its own a moment later
+            const id = (f.shadowId || 0) + 1;
+            f.shadowId = id; f.shadowUntil = G.time + S.hide; f.shadowCast = { S, dmg, vol, id };
             if (inView(f.x, f.y, 100)) { burst(f.x, f.y, 30, '#1a2a3a', 200, 'glow'); G.particles.push({ type: 'ring', x: f.x, y: f.y, vx: 0, vy: 0, life: 0.35, max: 0.35, size: 60, color: '#3fd0ff' }); }
-            if (me) showBanner('🗡️ SHADOW STEP', false, 'You are invisible...');
+            if (me) showBanner('🗡️ SHADOW STEP', false, 'You are invisible. Click on an enemy to slice them');
             Sound.tone(300, 0.4, 'sine', 0.06 * vol, 80);
-            wizLater(S.hide, () => {
-                f.shadowUntil = 0;
-                if (f.dead || f.gone) return;
-                if (tgt.dead || tgt.gone) { tgt = wizFoeNear(f, tgt.x, tgt.y, 600); if (!tgt) return; }
-                shadowSlice(f, S, tgt, dmg, vol, me);
-            });
+            wizLater(isHuman(f) ? S.hide : rand(700, 1600), () => { if (f.shadowId === id && f.shadowCast) shadowStrike(f); });
             break;
         }
         case 'finale': {
