@@ -12351,7 +12351,6 @@ const SPELLS = [
     { id: 'g41', name: 'Crystal Spikes', icon: '💎', mana: 220, cd: 45000, fx: [{ o: 'line', len: 800, n: 10, every: 60, R: 70, d: 2000000, col: '#9fe8ff', shards: 12, shardD: 300000 }] },
     { id: 'g42', name: 'Mud Pit', icon: '🟤', mana: 200, cd: 45000, fx: [{ o: 'zone', at: 'aim', R: 260, dps: 300000, slow: 0.25, dur: 6000, look: 'mud', col: '#6b4a2b' }] },
     { id: 'g43', name: 'Lava Crack', icon: '🌋', mana: 240, cd: 50000, fx: [{ o: 'zone', at: 'line', len: 800, R: 40, dps: 600000, dur: 6000, look: 'lava', col: '#ff5a1f' }] },
-    { id: 'g44', name: 'Mountain Slam', icon: '⛰️', mana: 240, cd: 50000, tgt: true, hit: { stun: 1500 }, fx: [{ o: 'blast', at: 'tgt', R: 90, d: 5000000, col: '#a08a70', pillar: true }] },
     { id: 'g45', name: 'Holy Beam', icon: '✝️', mana: 260, cd: 55000, tgt: true, fx: [{ o: 'zone', at: 'tgt', follow: true, R: 55, dps: 1000000, dur: 5000, look: 'pillar', col: '#fff6cc' }] },
     { id: 'g49', name: 'Dark Hands', icon: '🖐️', mana: 240, cd: 50000, fx: [{ o: 'debuff', at: 'self', R: 700, n: 6, stun: 1500, d: 1500000, mark: '🖐️', col: '#3a2050', hands: true }] },
     { id: 'g50', name: 'Halo Disc', icon: '💿', mana: 180, cd: 30000, fx: [{ o: 'mover', look: 'halo', steer: 'boomerang', sp: 900, R: 40, hit: 1000000, hitCd: 450, dur: 2400, range: 650, col: '#fff6cc', ghost: true }] },
@@ -12389,12 +12388,8 @@ const SPELLS = [
     { id: 'csword', name: 'Cube Sword', icon: '⚔️', mana: 300, cd: 40000, fx: [{ o: 'cube', form: 'sword', d: 15000000, col: '#e8ecf4' }] },
     { id: 'chammer', name: 'Cube Hammer', icon: '🔨', mana: 340, cd: 50000, fx: [{ o: 'cube', form: 'hammer', d: 25000000, col: '#ffd63c' }] },
     { id: 'cfist', name: 'Cube Fist', icon: '👊', mana: 300, cd: 40000, fx: [{ o: 'cube', form: 'fist', d: 20000000, col: '#1ec8ff' }] },
-    { id: 'cdragon', name: 'Cube Dragon', icon: '🐉', mana: 400, cd: 80000, fx: [{ o: 'cube', form: 'dragon', d: 2000000, col: '#fff03c' }] },
     { id: 'cgolem', name: 'Cube Golem', icon: '🗿', mana: 420, cd: 90000, fx: [{ o: 'cube', form: 'golem', d: 8000000, col: '#1ec8ff' }] },
     { id: 'ccage', name: 'Cube Cage', icon: '⛓️', mana: 360, cd: 60000, fx: [{ o: 'cube', form: 'cage', d: 30000000, col: '#e8ecf4' }] },
-    { id: 'cclone', name: 'Cube Clone', icon: '👤', mana: 380, cd: 80000, fx: [{ o: 'cube', form: 'clone', d: 1000000, col: '#1ec8ff' }] },
-    { id: 'ctower', name: 'Cube Tower', icon: '🏰', mana: 300, cd: 60000, fx: [{ o: 'cube', form: 'tower', col: '#ffd63c' }] },
-    { id: 'ctornado', name: 'Cube Tornado', icon: '🌪️', mana: 400, cd: 70000, fx: [{ o: 'cube', form: 'tornado', d: 3000000, col: '#1ec8ff' }] },
     { id: 'nano', name: 'Nanoswarm', icon: '🧊', at: 1000000000, mana: 600, cd: 200000, col: '#1ec8ff', rgb: '30,200,255', fx: [{ o: 'nano', dur: 60000, col: '#1ec8ff' }] },
 ];
 // The spells after Starfall unlock further and further apart (2M up to 500M), because big spells deal damage faster and faster
@@ -12651,6 +12646,7 @@ function castSpell0(f, i, opt) {
 function endShot(s, hit) {
     const Z = G.wiz;
     s.dead = true;
+    if (s.pixel) pixelImpact(s);
     if (Z.ices.length) for (const c of Z.ices) if (G.time - (c.crackAt || 0) > 120 && Math.hypot(s.x - c.x, s.y - c.y) < c.R) {
         // Black Ice Mirror: a spell landing on the ice cracks it, and the shards fly
         c.crackAt = G.time; wizBlast(s.x, s.y, 130, c.dmg, c.owner, 'Black Ice Mirror');
@@ -14040,7 +14036,7 @@ function genOne(f, S, e, a, ax, ay, tgt, pw, vol, me, told) {
             if (F.id === 'rain') {
                 const t = wizFoeNear(f, at.x, at.y, 450);
                 for (let j = 0; j < e.n; j++) { const b = -Math.PI / 2 + rand(-0.4, 0.4);
-                    G.wiz.shots.push({ k: 'missile', x: f.x + rand(-40, 40), y: f.y - 20 + rand(-20, 20), vx: Math.cos(b) * 520, vy: Math.sin(b) * 520, life: 3, r: 6, owner: f, name, col: '#1ec8ff', rgb: '30,200,255', dmg: F.d * pw, trail: [], delay: j * 25, aimAt: at, target: t }); }
+                    G.wiz.shots.push({ k: 'missile', x: f.x + rand(-40, 40), y: f.y - 20 + rand(-20, 20), vx: Math.cos(b) * 520, vy: Math.sin(b) * 520, life: 3, r: 6, owner: f, name, col: '#1ec8ff', rgb: '30,200,255', dmg: F.d * pw, trail: [], delay: j * 25, aimAt: at, target: t, pixel: 'cannon' }); }
             } else if (F.id === 'split') {
                 // five smaller bombs, round the spot
                 for (let j = 0; j < e.n; j++) { const b = j / e.n * TAU, r = j ? 170 : 0; nanoMake(f, F, { x: at.x + Math.cos(b) * r, y: at.y + Math.sin(b) * r * 0.8 }, fl(60), pw, name); }
@@ -14752,7 +14748,7 @@ function nanoUse(f, at, formId) {
         // missile rain: 20 missiles take off straight from the square and home in on whoever's nearest the spot
         const t = wizFoeNear(f, at.x, at.y, 450), ms = w.ms.filter(m => m.alive).sort((a, b) => Math.hypot(a.x - at.x, a.y - at.y) - Math.hypot(b.x - at.x, b.y - at.y)).slice(0, F.n);
         ms.forEach((m, j) => { m.alive = false; m.used = true; const b = -Math.PI / 2 + rand(-0.3, 0.3);
-            Z.shots.push({ k: 'missile', x: m.x, y: m.y - 20, vx: Math.cos(b) * 520, vy: Math.sin(b) * 520, life: 3, r: 6, owner: f, name: 'Nanoswarm', col: '#1ec8ff', rgb: '30,200,255', dmg: F.d * w.pw, trail: [], delay: j * 25, aimAt: { x: at.x, y: at.y }, target: t }); });
+            Z.shots.push({ k: 'missile', x: m.x, y: m.y - 20, vx: Math.cos(b) * 520, vy: Math.sin(b) * 520, life: 3, r: 6, owner: f, name: 'Nanoswarm', col: '#1ec8ff', rgb: '30,200,255', dmg: F.d * w.pw, trail: [], delay: j * 25, aimAt: { x: at.x, y: at.y }, target: t, pixel: 'cannon' }); });
         if (f === G.player) Sound.tone(500, 0.3, 'sawtooth', 0.05, 1400);
         return;
     }
@@ -14974,6 +14970,36 @@ function drawNanoGround() {
         for (let gx = -3; gx <= 3; gx++) for (let gy = -2; gy <= 2; gy++) { P.x = o.tx + gx * 12; P.y = o.ty + 8 + gy * 9; P.z = 0; P.size = 5.4; P.cols = Math.abs(gx) === 3 || Math.abs(gy) === 2 ? NANO_COL.g : (gx + gy) % 2 ? NANO_COL.s : NANO_COL.d; drawCube(P); }
     }
     P.cols = null;
+}
+// a cube shot hitting something knocks a few little cubes loose (chaos everywhere)
+function pixelImpact(s) {
+    if (!inView(s.x, s.y, 60) || G.particles.length > 2200) return;
+    const n = s.k === 'missile' ? (s.pixel === 'rocket' ? 6 : 3) : 1;
+    for (let j = 0; j < n; j++) {
+        const a = rand(0, TAU), sp = rand(80, 220);
+        G.particles.push({ type: 'cube', x: s.x, y: s.y, z: 6, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.7, vz: rand(120, 300), ax: rand(0, TAU), ay: rand(0, TAU), az: rand(0, TAU), wx: rand(-12, 12), wy: rand(-12, 12), wz: rand(-8, 8),
+            size: rand(2, 3), bounced: false, ground: false, rest: -1, fade: 0, seed: rand(0, 1), crackleAt: rand(0.2, 0.5), life: 99, max: 99, color: j % 2 ? '#1ec8ff' : '#fff03c' });
+    }
+    if (s.k === 'missile') { burst(s.x, s.y, 10, s.pixel === 'rocket' ? '#ff9d2b' : '#1ec8ff', 220, 'glow'); G.particles.push({ type: 'ring', x: s.x, y: s.y, vx: 0, vy: 0, life: 0.25, max: 0.25, size: s.pixel === 'rocket' ? 60 : 30, color: '#fff03c' }); }
+}
+// cube missiles (Cube Missile Rain and Nanoswarm's rain): a little row of neon cubes with a cube trail
+const PIXEL_CUBE = { x: 0, y: 0, z: 0, ax: 0.62, ay: 0.78, az: 0, size: 3, fade: 0, color: '#1ec8ff' };
+function drawPixelShot(s) {
+    const sp = Math.hypot(s.vx, s.vy) || 1, dx = s.vx / sp, dy = s.vy / sp, P = PIXEL_CUBE, t = s.pixel;
+    const missile = s.k === 'missile', big = t === 'rocket' ? 1.5 : t === 'cannon' ? 1.25 : 1;
+    const n = missile ? 4 : t === 'knives' ? 3 : 5, gap = missile ? 6 * big : 5;
+    P.az = Math.atan2(dy, dx); P.z = 0;
+    // a short trail of fading cubes behind it
+    if (s.trail && s.trail.length >= 6) for (let k = 0; k < s.trail.length - 2; k += 4) {
+        P.x = s.trail[k]; P.y = s.trail[k + 1]; P.size = (missile ? 1.6 : 1) * (k / s.trail.length) * big; P.color = k % 8 ? '#1ec8ff' : '#fff03c'; if (P.size > 0.5) drawCube(P);
+    }
+    for (let k = n - 1; k >= 0; k--) {
+        P.x = s.x - dx * k * gap; P.y = s.y - dy * k * gap;
+        P.size = (missile ? (k === 0 ? 3.6 : 3) : t === 'knives' ? 2.4 : 1.8) * big;
+        P.color = missile ? (k === 0 ? (t === 'rocket' ? '#ff9d2b' : '#fff03c') : '#1ec8ff') : t === 'knives' ? (k === 0 ? '#ffffff' : '#9fb4c8') : (k === 0 ? '#fff03c' : '#1ec8ff');
+        drawCube(P);
+    }
+    if (missile && Math.random() < 0.5) G.particles.push({ type: 'glow', x: s.x - dx * n * gap, y: s.y - dy * n * gap, vx: -dx * 60 + rand(-20, 20), vy: -dy * 60 + rand(-20, 20), life: 0.25, max: 0.25, size: 3, color: Math.random() < 0.5 ? '#1ec8ff' : '#fff03c' });
 }
 function drawNano() {
     const X = G.wiz.gen; if (!X || (!X.nano.length && !X.nfx.length)) return;
@@ -15946,6 +15972,7 @@ function drawWandSpells(now) {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const s of Z.shots) {
         if (s.delay > 0 || !inView(s.x, s.y, 120)) continue;
+        if (s.pixel) { drawPixelShot(s); continue; }
         if (s.k === 'arrow' || s.k === 'split' || s.k === 'marrow' || s.look) {
             // a glowing arrow (or bolt of light): a bright shaft along its flight and, for arrows, a pointed head
             const sp = Math.hypot(s.vx, s.vy) || 1, dx = s.vx / sp, dy = s.vy / sp, big = s.k === 'split' ? 1.8 - s.gen * 0.16 : s.k === 'marrow' ? 2 : 1;
