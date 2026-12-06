@@ -12732,6 +12732,8 @@ function updateWand(dt) {
         }
     }
     Z.dragons = Z.dragons.filter(g => !g.done);
+    // Missile Cloner: a missile aimed at someone keeps after them until just before it lands
+    for (const s of Z.stars) if (s.follow && s.at - G.time > 250) { const t = s.follow; if (t.dead || t.gone) s.follow = null; else { s.x += (t.x - s.x) * Math.min(1, dt * 8); s.y += (t.y - s.y) * Math.min(1, dt * 8); } }
     // shooting stars landing
     for (const s of Z.stars) if (G.time >= s.at) {
         s.done = true;
@@ -13187,9 +13189,12 @@ function castBigSpell(f, S, i, dmg, aim, tgt, twin, vol, pw) {
             // around where you aimed, 200,000 each
             for (let k = 0; k < S.n; k++) Z.mups.push({ x: f.x + rand(-14, 14), y: f.y - f.r * 0.5, born: G.time + k * 12, dx: rand(-260, 260) });
             const n = S.clones * (twin ? 2 : 1), cx = clamp(aim.x, 60, CONFIG.WORLD_SIZE - 60), cy = clamp(aim.y, 60, CONFIG.WORLD_SIZE - 60);
+            // most of them come down right on top of the enemies near where you aimed (the rest scatter around)
+            const foes = wizFoesNear(f, cx, cy, S.R + 300, 60);
             for (let k = 0; k < n; k++) {
-                const a = rand(0, TAU), r = S.R * Math.sqrt(Math.random());
-                Z.stars.push({ kind: 'mcl', x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r, at: G.time + 1300 + rand(0, 2200), owner: f, dmg, R: 70, name: S.name });
+                const on = foes.length && Math.random() < 0.8 ? foes[k % foes.length] : null, a = rand(0, TAU), r = on ? rand(0, 30) : S.R * Math.sqrt(Math.random());
+                const at = G.time + 1300 + rand(0, 2200);
+                Z.stars.push({ kind: 'mcl', x: (on ? on.x : cx) + Math.cos(a) * r, y: (on ? on.y : cy) + Math.sin(a) * r, follow: on, at, owner: f, dmg, R: 80, name: S.name });
             }
             if (me) showBanner('🚀 MISSILE CLONER', false, `${S.n} missiles up... ${n} coming down`);
             Sound.tone(220, 0.6, 'sawtooth', 0.08 * vol, 1200);
