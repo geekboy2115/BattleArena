@@ -15,7 +15,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Black+Ops+One&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=20261206i">
+    <link rel="stylesheet" href="style.css?v=20261207a">
 </head>
 
 <body>
@@ -131,6 +131,24 @@
             </div>
             <div class="mode-dots" id="mode-dots"></div>
 
+            <!-- Wand Wars home: the spell bar, how many enemies, and play -->
+            <div class="wand-home">
+                <div class="sb-tabs">
+                    <button id="sb-spells" class="sb-tab" type="button">🪄 SPELLS<small id="sb-count">to unlock</small></button>
+                    <button id="sb-upgrades" class="sb-tab up" type="button">⬆️ UPGRADES<small id="up-coins">🪙 0 coins</small></button>
+                </div>
+                <div class="cpu-row"><span>Enemies</span><strong id="wand-foes-value">20</strong></div>
+                <input type="range" id="wand-foes" min="1" max="40" step="1" value="20">
+                <div class="cpu-scale"><span>1</span><span>40</span></div>
+                <button id="wand-play" class="btn primary">PLAY</button>
+                <div class="my-spells">
+                    <div class="my-head"><span>🎒 MY SPELLS</span><strong id="my-count">0 / 20</strong></div>
+                    <div id="my-grid" class="my-grid"></div>
+                    <div id="next-unlock" class="next-unlock"><div class="nu-text"><span id="nu-name"></span><span id="nu-num"></span></div><div class="nu-bar"><div id="nu-fill"></div></div></div>
+                    <div class="my-foot">Total damage <strong id="my-total">0</strong> · tap a slot to change your spells</div>
+                </div>
+            </div>
+
             <!-- Step 2: once the mode is picked, who you're up against and everything else -->
             <div class="setup-head">
                 <div class="setup-step">STEP 2 OF 2 · SET UP</div>
@@ -238,6 +256,39 @@
                 <div><kbd>Esc</kbd> Pause · <kbd>M</kbd> Mute</div>
             </div>
             </details>
+        </div>
+    </div>
+
+    <!-- Wand Wars spell book: every spell and what unlocks it -->
+    <div id="spellbook" class="overlay menu-overlay hidden">
+        <div class="menu-card wide">
+            <div id="sb-detail" class="sb-detail">
+                <div class="sb-pic"><img id="sb-img" alt=""><span id="sb-bigicon"></span></div>
+                <div class="sb-info">
+                    <div class="sb-title"><span id="sb-name"></span><span id="sb-tier" class="sb-tier"></span></div>
+                    <p id="sb-desc"></p>
+                    <div id="sb-stats" class="sb-stats"></div>
+                    <div id="sb-unlock" class="sb-unlock"></div>
+                    <button id="sb-toggle" class="btn primary sb-toggle">ADD TO MY SPELLS</button>
+                </div>
+            </div>
+            <div class="sb-bar"><span>🪄 ALL SPELLS</span><span id="sb-progress"></span></div>
+            <input id="sb-search" class="sb-search" type="search" placeholder="🔍 Search spells (name, what it does, or rarity)" autocomplete="off" spellcheck="false">
+            <div id="sb-none" class="sb-none hidden">No spells match that.</div>
+            <div id="sb-list" class="sb-list"></div>
+            <button id="sb-back" class="btn ghost">BACK</button>
+        </div>
+    </div>
+
+    <div id="upgrades" class="overlay menu-overlay hidden">
+        <div class="menu-card wide">
+            <h2 class="card-title">UPGRADES</h2>
+            <div class="up-coins">🪙 <b id="up-have">0</b> coins<small>You earn 1 coin for every 10,000 damage you deal</small></div>
+            <div id="up-hp" class="up-hp"></div>
+            <div class="sb-bar"><span>🪄 SPELL DAMAGE</span><span>+20% damage a level · up to level 10</span></div>
+            <input id="up-search" class="sb-search" type="search" placeholder="🔍 Search your spells" autocomplete="off" spellcheck="false">
+            <div id="up-list" class="sb-list up-list"></div>
+            <button id="up-back" class="btn ghost">BACK</button>
         </div>
     </div>
 
@@ -387,7 +438,7 @@
         </div>
     </div>
 
-    <script src="script.js?v=20261206i"></script>
+    <script src="script.js?v=20261207a"></script>
 </body>
 
 </html>
