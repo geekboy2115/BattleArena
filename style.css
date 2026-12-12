@@ -1213,3 +1213,12 @@ body.ww-home #menu-card > *:not(.ww-sparkles) { position: relative; z-index: 1; 
 @media (max-width: 760px) { .up-list { grid-template-columns: 1fr; } .up-hp { flex-wrap: wrap; } .up-coins { font-size: 18px; } }
 .up-info span b { font-family: inherit; font-size: inherit; letter-spacing: 0; color: #ffd23d; }
 @media (max-width: 760px) { .up-heart { width: 40px; height: 40px; zoom: 0.77; } .up-info span:last-child { font-size: 12px; } .up-hp .up-buy { padding: 10px; font-size: 13px; } }
+
+/* ---------- Ninja Clash home (same screens as Wand Wars, in red and black) ---------- */
+body.nj-home .sb-tab:not(.up) { color: #ffe9e9; background: linear-gradient(180deg, rgba(200, 40, 50, 0.55), rgba(60, 10, 16, 0.75)); border-color: rgba(255, 90, 90, 0.75); box-shadow: 0 4px 0 #3a0a10, 0 0 18px rgba(255, 70, 70, 0.35); }
+body.nj-home .sb-tab:not(.up) small { color: #ffc4c4; }
+body.nj-home .my-spells { border-color: rgba(255, 90, 90, 0.35); background: rgba(24, 8, 10, 0.6); }
+body.nj-home .my-head { color: #ffd0d0; }
+body.nj-home #nu-fill { background: linear-gradient(90deg, #b3262e, #ff5a5a, #ffb347); box-shadow: 0 0 10px rgba(255, 90, 90, 0.8); }
+body.nj-home .nu-bar { border-color: rgba(255, 90, 90, 0.35); }
+body.nj-home .ww-sparkles i { background: hsl(350, 100%, 75%); box-shadow: 0 0 8px #ff5a5a, 0 0 16px #ff9ad5; }

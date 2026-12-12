@@ -12254,7 +12254,7 @@ function drawNeonLasers(L, T, R, B, now) {
 // pillars, portals that come in matching pairs, bounce runes that fling you across the floor, and potions lying about.
 const WAND = { hp: 15000000, hpEnd: 50000000, length: 15 * 60000, respawn: 5000, protect: 2500, world: 5200, regenAfter: 8000, regen: 20000, mana: 100, manaRegen: 12,
     orbs: 14, orbEvery: 4000, crystalEvery: 120000, portalCd: 1500, padCd: 900, pad: 2600, heal: 500000, power: 10000 };
-const SPELLS = [
+let SPELLS = [
     { id: 'bolt', name: 'Magic Bolt', icon: '✨', at: 0, tier: 'common', mana: 0, cd: 400, dmg: 1000, col: '#e2ccff', rgb: '200,160,255' },
     { id: 'spark', name: 'Spark Shot', icon: '⚡', at: 0, tier: 'common', mana: 10, cd: 1200, fx: [{ o: 'shots', k: 'bolt', n: 3, pattern: 'fan', spread: 0.25, sp: 1200, life: 0.7, d: 2500, col: '#fff27a', rgb: '255,242,122' }] },
     { id: 'darts', name: 'Mana Darts', icon: '🎯', at: 0, tier: 'common', mana: 20, cd: 2500, fx: [{ o: 'shots', k: 'arrow', n: 5, pattern: 'fan', spread: 0.45, sp: 1300, life: 0.7, d: 4000, col: '#9fd0ff', rgb: '159,208,255', len: 24, w: 2 }] },
@@ -12677,13 +12677,20 @@ const SPELLS = [
     { id: 'x300', name: 'Plague Drakes', icon: '☠️', at: 2600000000, tier: 'mythic', mana: 380, cd: 95000, art: 'dragons', el: 'venom', col: '#7dff4a', fx: [{ o: 'dragons', n: 6, d: 5500000, bites: 3, dur: 10000 }] },
 ];
 SPELLS.sort((a, b) => a.at - b.at);  // (the new spells slot in between the old ones by when they unlock)
-const SPELL_IX = Object.fromEntries(SPELLS.map((S, i) => [S.id, i]));
+let SPELL_IX = Object.fromEntries(SPELLS.map((S, i) => [S.id, i]));
 // Your spells (Wand Wars): every point of damage you ever deal adds up (saved on this device) and unlocks spells for good.
 // You start with the first 10. Before a game you pick up to 20 of your unlocked spells: those are your spell bar.
 const WW = { MAX: 20, START: 10, total: 0, bar: null, dirty: false, savedAt: 0, coins: 0, up: {} };
-try { WW.coins = Math.max(0, +localStorage.getItem('ww_coins') || 0); const u = JSON.parse(localStorage.getItem('ww_up') || '{}'); if (u && typeof u === 'object') WW.up = u; } catch (e) {}
-try { WW.total = Math.max(0, +localStorage.getItem('ww_total') || 0); } catch (e) {}
-try { const b = JSON.parse(localStorage.getItem('ww_bar') || 'null'); if (Array.isArray(b)) WW.bar = b; } catch (e) {}
+// Which list is in use: Wand Wars' spells, or Ninja Clash's moves (each has its own save: ww_... or nj_...)
+let BOOK = 'wand', NINJA_ON = false;
+const wwKey = k => (BOOK === 'ninja' ? 'nj_' : 'ww_') + k;
+function wwLoad() {
+    WW.coins = 0; WW.up = {}; WW.total = 0; WW.bar = null; WW.dirty = false;
+    try { WW.coins = Math.max(0, +localStorage.getItem(wwKey('coins')) || 0); const u = JSON.parse(localStorage.getItem(wwKey('up')) || '{}'); if (u && typeof u === 'object') WW.up = u; } catch (e) {}
+    try { WW.total = Math.max(0, +localStorage.getItem(wwKey('total')) || 0); } catch (e) {}
+    try { const b = JSON.parse(localStorage.getItem(wwKey('bar')) || 'null'); if (Array.isArray(b)) WW.bar = b; } catch (e) {}
+}
+wwLoad();
 const wwOpen = i => i < WW.START || WW.total >= SPELLS[i].at;
 const wwOpenCount = () => { let n = 0; while (n < SPELLS.length && wwOpen(n)) n++; return n; };
 // The spells you're bringing (saved by id, so new spells and reordering don't scramble it)
@@ -12693,11 +12700,11 @@ function wwBar() {
     if (!list.length) list.push(0);
     return list.slice(0, WW.MAX);
 }
-function wwSetBar(list) { WW.bar = list.map(i => SPELLS[i].id); try { localStorage.setItem('ww_bar', JSON.stringify(WW.bar)); } catch (e) {} }
+function wwSetBar(list) { WW.bar = list.map(i => SPELLS[i].id); try { localStorage.setItem(wwKey('bar'), JSON.stringify(WW.bar)); } catch (e) {} }
 function wwSave(force) {
     if (!WW.dirty || (!force && Date.now() - WW.savedAt < 2000)) return;
     WW.dirty = false; WW.savedAt = Date.now();
-    try { localStorage.setItem('ww_total', String(Math.round(WW.total))); } catch (e) {}
+    try { localStorage.setItem(wwKey('total'), String(Math.round(WW.total))); } catch (e) {}
     wwSaveUp();
 }
 window.addEventListener('pagehide', () => wwSave(true));
@@ -12716,13 +12723,13 @@ const wwDmgMul = id => 1 + UPG.dmgPer * wwLv(id);
 const wwHpMul = () => 1 + UPG.hpPer * wwLv('_hp');
 const wwSpellCost = S => Math.round(Math.max(20, (S.at || 0) / 20000) * 1.5 ** wwLv(S.id));
 const wwHpCost = () => Math.round(50 * 2 ** wwLv('_hp'));
-function wwSaveUp() { try { localStorage.setItem('ww_coins', String(Math.floor(WW.coins))); localStorage.setItem('ww_up', JSON.stringify(WW.up)); } catch (e) {} }
+function wwSaveUp() { try { localStorage.setItem(wwKey('coins'), String(Math.floor(WW.coins))); localStorage.setItem(wwKey('up'), JSON.stringify(WW.up)); } catch (e) {} }
 function wwBuy(id, cost) {
     if (WW.coins < cost || wwLv(id) >= UPG.max) return false;
     WW.coins -= cost; WW.up[id] = wwLv(id) + 1; wwSaveUp();
     return true;
 }
-const SPELL_BY_NAME = new Map(SPELLS.map(S => [S.name, S]));
+let SPELL_BY_NAME = new Map(SPELLS.map(S => [S.name, S]));
 const wizHas = (W, i) => W.bar ? W.bar.includes(i) : i < W.unlocked;
 const wizSlotSpell = (f, k) => (f.wiz && f.wiz.bar ? f.wiz.bar[k] : k);
 // How each spell works (the spell book shows this)
@@ -13147,6 +13154,165 @@ const SPELL_DESC = {
     x299: 'Launches 30 stone missiles one after another.',
     x300: 'Six spirit dragons fly out and bite your enemies.',
 };
+// Ninja Clash moves: the same engine as the spells, with its own list (and its own save)
+const NINJA = [
+    { id: 'nj0', name: 'Shuriken', icon: '⭐', at: 0, tier: 'common', mana: 0, cd: 400, art: 'volley', el: 'iron', fx: [{ o: 'shots', k: 'arrow', n: 1, pattern: 'fan', spread: 0, sp: 1400, life: 0.7, d: 1000, col: '#e6ecf5', rgb: '230,236,245', len: 12, w: 3 }] },
+    { id: 'nj1', name: 'Triple Shuriken', icon: '⭐', at: 0, tier: 'common', mana: 10, cd: 1200, art: 'volley', el: 'iron', fx: [{ o: 'shots', k: 'arrow', n: 3, pattern: 'fan', spread: 0.25, sp: 1400, life: 0.7, d: 2500, col: '#e6ecf5', rgb: '230,236,245', len: 12, w: 3 }] },
+    { id: 'nj2', name: 'Kunai Fan', icon: '🗡️', at: 0, tier: 'common', mana: 20, cd: 2500, art: 'lances', el: 'iron', fx: [{ o: 'shots', k: 'arrow', n: 5, pattern: 'fan', spread: 0.45, sp: 1500, life: 0.7, d: 4000, col: '#c0c4cc', rgb: '192,196,204', len: 24, w: 3 }] },
+    { id: 'nj3', name: 'Katana Slash', icon: '⚔️', at: 0, tier: 'common', mana: 15, cd: 1800, art: 'sweep', el: 'iron', fx: [{ o: 'sweep', R: 200, arc: 2.0, d: 9000, col: '#e6ecf5', look: 'blade' }] },
+    { id: 'nj4', name: 'Shadow Step', icon: '👣', at: 0, tier: 'common', mana: 20, cd: 3000, art: 'dash', el: 'shadow', fx: [{ o: 'dash', n: 1, len: 420, d: 6000, w: 50, trail: '#9b3dd1' }] },
+    { id: 'nj5', name: 'Smoke Bomb', icon: '💨', at: 0, tier: 'common', mana: 20, cd: 4000, art: 'field', el: 'shadow', fx: [{ o: 'zone', at: 'self', R: 170, dps: 3000, dur: 3000, look: 'blackstar', col: '#8a7aa8' }] },
+    { id: 'nj6', name: 'Caltrops', icon: '📌', at: 0, tier: 'common', mana: 25, cd: 4000, art: 'spikes', el: 'iron', fx: [{ o: 'line', len: 380, n: 5, every: 60, R: 48, d: 8000, col: '#c0c4cc' }] },
+    { id: 'nj7', name: 'Fire Breath', icon: '🔥', at: 0, tier: 'common', mana: 25, cd: 4000, art: 'ray', el: 'fire', fx: [{ o: 'beam', dur: 1500, len: 300, w: 40, dps: 8000, col: '#ff6a2b', look: 'fire' }] },
+    { id: 'nj8', name: 'Wind Palm', icon: '💨', at: 0, tier: 'common', mana: 20, cd: 4000, art: 'wave', el: 'wind', fx: [{ o: 'mover', look: 'wave', steer: 'straight', sp: 800, R: 90, hit: 5000, hitCd: 99999, push: 1100, dur: 700, col: '#dff6ff', ghost: true }] },
+    { id: 'nj9', name: 'Lightning Kick', icon: '⚡', at: 0, tier: 'common', mana: 15, cd: 2000, art: 'snipe', el: 'storm', fx: [{ o: 'snipe', len: 600, d: 9000, col: '#fff27a' }] },
+    { id: 'nj10', name: 'Spinning Blades', icon: '🌀', at: 90000, tier: 'common', mana: 25, cd: 4000, art: 'blades', el: 'iron', fx: [{ o: 'mover', n: 2, look: 'axe', steer: 'boomerang', sp: 750, R: 28, hit: 8000, hitCd: 400, dur: 2000, range: 420, col: '#c0c4cc', spread: true, ghost: true }] },
+    { id: 'nj11', name: 'Paper Bomb', icon: '🧧', at: 110000, tier: 'common', mana: 25, cd: 3500, art: 'bomb', el: 'fire', fx: [{ o: 'blast', at: 'aim', R: 140, d: 15000, delay: 700, col: '#ff6a2b' }] },
+    { id: 'nj12', name: 'Twin Strike', icon: '✖️', at: 140000, tier: 'common', mana: 30, cd: 4500, art: 'chaindash', el: 'shadow', fx: [{ o: 'chaindash', n: 2, R: 600, d: 10000, col: '#9b3dd1' }] },
+    { id: 'nj13', name: 'Star Ring', icon: '💫', at: 170000, tier: 'common', mana: 30, cd: 4000, art: 'nova', el: 'iron', fx: [{ o: 'shots', k: 'bolt', n: 12, pattern: 'ring', sp: 900, life: 0.6, d: 5000, r: 5, col: '#e6ecf5', rgb: '230,236,245' }] },
+    { id: 'nj14', name: 'Water Jet', icon: '💧', at: 220000, tier: 'common', mana: 30, cd: 5000, art: 'ray', el: 'ocean', fx: [{ o: 'beam', dur: 2000, len: 400, w: 45, dps: 14000, col: '#3fa9ff', look: 'frost' }] },
+    { id: 'nj15', name: 'Thunder Clap', icon: '👏', at: 280000, tier: 'common', mana: 30, cd: 4500, art: 'shockwave', el: 'storm', fx: [{ o: 'ring', R: 270, sp: 600, d: 12000, col: '#fff27a' }] },
+    { id: 'nj16', name: 'Thunder Prison', icon: '🥷', at: 470000, tier: 'rare', mana: 200, cd: 44000, tgt: true, art: 'pillar', el: 'storm', col: '#fff27a', fx: [{ o: 'zone', at: 'tgt', follow: true, R: 60, dps: 90000, dur: 4500, look: 'pillar', col: '#fff27a' }] },
+    { id: 'nj17', name: 'Iron Aura', icon: '🥷', at: 530000, tier: 'rare', mana: 180, cd: 44000, art: 'aura', el: 'iron', col: '#c0c4cc', fx: [{ o: 'zone', at: 'self', follow: true, R: 200, dps: 33000, dur: 7000, look: 'sand', col: '#c0c4cc' }] },
+    { id: 'nj18', name: 'Whirlwind Kunai Rain', icon: '🥷', at: 650000, tier: 'rare', mana: 210, cd: 30000, art: 'volley', el: 'wind', col: '#dff6ff', fx: [{ o: 'shots', k: 'arrow', n: 8, pattern: 'fan', spread: 0.6, sp: 1300, life: 0.8, d: 110000, col: '#dff6ff', rgb: '223,246,255', len: 18, w: 3 }] },
+    { id: 'nj19', name: 'Blaze Binding', icon: '🥷', at: 810000, tier: 'rare', mana: 200, cd: 35000, art: 'hex', el: 'fire', col: '#ff6a2b', fx: [{ o: 'debuff', at: 'self', R: 650, n: 5, stun: 1500, d: 230000, mark: '🔒', col: '#ff6a2b' }] },
+    { id: 'nj20', name: 'Blossom Paper Charms', icon: '🥷', at: 1100000, tier: 'rare', mana: 150, cd: 30000, art: 'seekers', el: 'nature', col: '#ff9ad5', fx: [{ o: 'mover', n: 5, look: 'mine', steer: 'seek', sp: 260, R: 28, boom: { R: 110, d: 200000 }, dur: 8000, col: '#ff9ad5', spread: true }] },
+    { id: 'nj21', name: 'Dragonfire Needles', icon: '🥷', at: 1400000, tier: 'rare', mana: 200, cd: 43000, art: 'lances', el: 'fire', col: '#ff6a2b', fx: [{ o: 'shots', k: 'arrow', n: 6, pattern: 'fan', spread: 0.5, sp: 1500, life: 0.8, d: 190000, col: '#ff6a2b', rgb: '255,106,43', len: 32, w: 3 }] },
+    { id: 'nj22', name: 'Spirit Flurry', icon: '🥷', at: 1700000, tier: 'rare', mana: 210, cd: 37000, art: 'chaindash', el: 'spirit', col: '#a8ffef', fx: [{ o: 'chaindash', n: 4, R: 900, d: 290000, col: '#a8ffef' }] },
+    { id: 'nj23', name: 'Tempest Glaives', icon: '🥷', at: 2200000, tier: 'rare', mana: 180, cd: 40000, art: 'blades', el: 'wind', col: '#dff6ff', fx: [{ o: 'mover', n: 3, look: 'axe', steer: 'boomerang', sp: 780, R: 34, hit: 140000, hitCd: 400, dur: 2600, range: 560, col: '#dff6ff', spread: true, ghost: true }] },
+    { id: 'nj24', name: 'Oni Path', icon: '🥷', at: 2600000, tier: 'rare', mana: 190, cd: 35000, art: 'trail', el: 'spirit', col: '#a8ffef', fx: [{ o: 'dropper', every: 140, dur: 8000, R: 55, dps: 97000, life: 3000, look: 'sand', col: '#a8ffef' }] },
+    { id: 'nj25', name: 'Sakura Paper Bomb', icon: '🥷', at: 3200000, tier: 'rare', mana: 200, cd: 40000, art: 'bomb', el: 'nature', col: '#ff9ad5', fx: [{ o: 'blast', at: 'aim', R: 260, d: 470000, delay: 900, col: '#ff9ad5' }] },
+    { id: 'nj26', name: 'Night Ring Blade', icon: '🥷', at: 4300000, tier: 'rare', mana: 170, cd: 35000, art: 'disc', el: 'shadow', col: '#9b3dd1', fx: [{ o: 'mover', look: 'halo', steer: 'boomerang', sp: 900, R: 42, hit: 360000, hitCd: 450, dur: 2400, range: 650, col: '#9b3dd1', ghost: true }] },
+    { id: 'nj27', name: 'Serpent Flash Step', icon: '🥷', at: 5500000, tier: 'rare', mana: 180, cd: 43000, art: 'dash', el: 'venom', col: '#7dff4a', fx: [{ o: 'dash', n: 1, len: 650, d: 810000, w: 60, trail: '#7dff4a' }] },
+    { id: 'nj28', name: 'Gale Slash', icon: '🥷', at: 7300000, tier: 'epic', mana: 180, cd: 49000, art: 'sweep', el: 'wind', col: '#dff6ff', fx: [{ o: 'sweep', R: 420, arc: 2.4, d: 620000, col: '#dff6ff', look: 'blade' }] },
+    { id: 'nj29', name: 'Raijin Shield Stars', icon: '🥷', at: 8600000, tier: 'epic', mana: 210, cd: 43000, art: 'orbit', el: 'storm', col: '#fff27a', fx: [{ o: 'orbit', n: 10, R: 200, dur: 9000, d: 330000, col: '#fff27a', size: 12 }] },
+    { id: 'nj30', name: 'Scarlet Tide', icon: '🥷', at: 11000000, tier: 'epic', mana: 180, cd: 44000, art: 'wave', el: 'blood', col: '#ff3b5c', fx: [{ o: 'mover', look: 'wave', steer: 'straight', sp: 700, R: 200, hit: 560000, hitCd: 99999, push: 1300, dur: 2000, col: '#ff3b5c', ghost: true }] },
+    { id: 'nj31', name: 'Gale Kunai Gatling', icon: '🥷', at: 12000000, tier: 'epic', mana: 240, cd: 44000, art: 'gatling', el: 'wind', col: '#dff6ff', fx: [{ o: 'gatling', dur: 6000, every: 30, d: 31000, col: '#dff6ff', rgb: '223,246,255' }] },
+    { id: 'nj32', name: 'Venom Domain', icon: '🥷', at: 14000000, tier: 'epic', mana: 230, cd: 49000, art: 'field', el: 'venom', col: '#7dff4a', fx: [{ o: 'zone', at: 'aim', R: 290, dps: 170000, dur: 6000, look: 'jelly', col: '#7dff4a' }] },
+    { id: 'nj33', name: 'Phantom Kunai Rain', icon: '🥷', at: 17000000, tier: 'epic', mana: 180, cd: 38000, art: 'volley', el: 'shadow', col: '#9b3dd1', fx: [{ o: 'shots', k: 'arrow', n: 10, pattern: 'fan', spread: 0.6, sp: 1300, life: 0.8, d: 500000, col: '#9b3dd1', rgb: '155,61,209', len: 18, w: 3 }] },
+    { id: 'nj34', name: 'Stone Fissure', icon: '🥷', at: 19000000, tier: 'epic', mana: 240, cd: 43000, art: 'fissure', el: 'earth', col: '#a08a70', fx: [{ o: 'zone', at: 'line', len: 800, R: 45, dps: 280000, dur: 6000, look: 'mud', col: '#a08a70' }] },
+    { id: 'nj35', name: 'Crescent Ring Blade', icon: '🥷', at: 23000000, tier: 'epic', mana: 220, cd: 38000, art: 'disc', el: 'lunar', col: '#e6e6ff', fx: [{ o: 'mover', look: 'halo', steer: 'boomerang', sp: 900, R: 42, hit: 770000, hitCd: 450, dur: 2400, range: 650, col: '#e6e6ff', ghost: true }] },
+    { id: 'nj36', name: 'Oni Mantle', icon: '🥷', at: 30000000, tier: 'epic', mana: 180, cd: 46000, art: 'aura', el: 'spirit', col: '#a8ffef', fx: [{ o: 'zone', at: 'self', follow: true, R: 225, dps: 200000, dur: 7000, look: 'sand', col: '#a8ffef' }] },
+    { id: 'nj37', name: 'Sakura Step', icon: '🥷', at: 34000000, tier: 'epic', mana: 210, cd: 41000, art: 'dash', el: 'nature', col: '#ff9ad5', fx: [{ o: 'dash', n: 1, len: 650, d: 1800000, w: 60, trail: '#ff9ad5' }] },
+    { id: 'nj38', name: 'Venom Smoke Charge', icon: '🥷', at: 42000000, tier: 'epic', mana: 210, cd: 35000, art: 'bomb', el: 'venom', col: '#7dff4a', fx: [{ o: 'blast', at: 'aim', R: 260, d: 1500000, delay: 900, col: '#7dff4a' }] },
+    { id: 'nj39', name: 'Granite Pulse', icon: '🥷', at: 43000000, tier: 'epic', mana: 180, cd: 37000, art: 'shockwave', el: 'earth', col: '#a08a70', fx: [{ o: 'ring', R: 600, sp: 560, d: 820000, col: '#a08a70' }] },
+    { id: 'nj40', name: 'Tide Kunai Gatling', icon: '🥷', at: 64000000, tier: 'legendary', mana: 260, cd: 44000, art: 'gatling', el: 'ocean', col: '#3fa9ff', fx: [{ o: 'gatling', dur: 6000, every: 30, d: 65000, col: '#3fa9ff', rgb: '63,169,255' }] },
+    { id: 'nj41', name: 'Mountain Piercing Shot', icon: '🥷', at: 73000000, tier: 'legendary', mana: 240, cd: 42000, art: 'snipe', el: 'earth', col: '#a08a70', fx: [{ o: 'snipe', len: 2600, d: 6100000, col: '#a08a70' }] },
+    { id: 'nj42', name: 'Silver Moon Needles', icon: '🥷', at: 90000000, tier: 'legendary', mana: 240, cd: 45000, art: 'lances', el: 'lunar', col: '#e6e6ff', fx: [{ o: 'shots', k: 'arrow', n: 10, pattern: 'fan', spread: 0.5, sp: 1500, life: 0.8, d: 1200000, col: '#e6e6ff', rgb: '230,230,255', len: 32, w: 3 }] },
+    { id: 'nj43', name: 'Frost Caltrops', icon: '🥷', at: 100000000, tier: 'legendary', mana: 210, cd: 46000, hit: { slow: 800 }, art: 'spikes', el: 'frost', col: '#bff4ff', fx: [{ o: 'line', len: 800, n: 10, every: 60, R: 70, d: 1600000, col: '#bff4ff' }] },
+    { id: 'nj44', name: 'Mountain Rush', icon: '🥷', at: 120000000, tier: 'legendary', mana: 280, cd: 43000, art: 'dash', el: 'earth', col: '#a08a70', fx: [{ o: 'dash', n: 1, len: 650, d: 3300000, w: 60, trail: '#a08a70' }] },
+    { id: 'nj45', name: 'Oni Lotus', icon: '🥷', at: 140000000, tier: 'legendary', mana: 260, cd: 40000, art: 'nova', el: 'spirit', col: '#a8ffef', fx: [{ o: 'shots', k: 'bolt', n: 40, pattern: 'ring', sp: 950, life: 0.8, d: 810000, r: 6, col: '#a8ffef', rgb: '168,255,239' }] },
+    { id: 'nj46', name: 'Spirit Paper Bomb', icon: '🥷', at: 160000000, tier: 'legendary', mana: 230, cd: 52000, art: 'bomb', el: 'spirit', col: '#a8ffef', fx: [{ o: 'blast', at: 'aim', R: 260, d: 2700000, delay: 900, col: '#a8ffef' }] },
+    { id: 'nj47', name: 'Crescent Star Barrage', icon: '🥷', at: 190000000, tier: 'legendary', mana: 280, cd: 54000, art: 'volley', el: 'lunar', col: '#e6e6ff', fx: [{ o: 'shots', k: 'arrow', n: 12, pattern: 'fan', spread: 0.6, sp: 1300, life: 0.8, d: 1500000, col: '#e6e6ff', rgb: '230,230,255', len: 18, w: 3 }] },
+    { id: 'nj48', name: 'Scarlet Spiral', icon: '🥷', at: 230000000, tier: 'legendary', mana: 210, cd: 46000, art: 'spiral', el: 'blood', col: '#ff3b5c', fx: [{ o: 'shots', k: 'bolt', n: 60, pattern: 'spiral', sp: 560, life: 2, d: 870000, every: 25, col: '#ff3b5c', rgb: '255,59,92' }] },
+    { id: 'nj49', name: 'Crimson Cloak', icon: '🥷', at: 280000000, tier: 'legendary', mana: 220, cd: 40000, art: 'aura', el: 'blood', col: '#ff3b5c', fx: [{ o: 'zone', at: 'self', follow: true, R: 250, dps: 560000, dur: 7000, look: 'sand', col: '#ff3b5c' }] },
+    { id: 'nj50', name: 'Venom Pillar', icon: '🥷', at: 320000000, tier: 'legendary', mana: 220, cd: 46000, tgt: true, art: 'pillar', el: 'venom', col: '#7dff4a', fx: [{ o: 'zone', at: 'tgt', follow: true, R: 60, dps: 1700000, dur: 4500, look: 'pillar', col: '#7dff4a' }] },
+    { id: 'nj51', name: 'Petal Eruption', icon: '🥷', at: 360000000, tier: 'legendary', mana: 210, cd: 46000, art: 'burst', el: 'nature', col: '#ff9ad5', fx: [{ o: 'blast', at: 'self', R: 380, d: 3200000, col: '#ff9ad5' }] },
+    { id: 'nj52', name: 'Blaze Palm Strike', icon: '🥷', at: 530000000, tier: 'mythic', mana: 350, cd: 67000, art: 'shockwave', el: 'fire', col: '#ff6a2b', fx: [{ o: 'ring', R: 800, sp: 560, d: 3600000, col: '#ff6a2b' }] },
+    { id: 'nj53', name: 'Venom Shuriken Bloom', icon: '🥷', at: 590000000, tier: 'mythic', mana: 320, cd: 63000, art: 'nova', el: 'venom', col: '#7dff4a', fx: [{ o: 'shots', k: 'bolt', n: 48, pattern: 'ring', sp: 950, life: 0.8, d: 2200000, r: 6, col: '#7dff4a', rgb: '125,255,74' }] },
+    { id: 'nj54', name: 'Dragonfire Vortex', icon: '🥷', at: 710000000, tier: 'mythic', mana: 290, cd: 85000, art: 'twister', el: 'fire', col: '#ff6a2b', fx: [{ o: 'mover', look: 'tornado', steer: 'aim', sp: 270, R: 110, dps: 2700000, dur: 5000, col: '#ff6a2b' }] },
+    { id: 'nj55', name: 'Blaze Dragons', icon: '🥷', at: 800000000, tier: 'mythic', mana: 340, cd: 68000, art: 'dragons', el: 'fire', col: '#ff6a2b', fx: [{ o: 'dragons', n: 6, d: 3200000, bites: 3, dur: 10000 }] },
+    { id: 'nj56', name: 'Ember Rush', icon: '🥷', at: 880000000, tier: 'mythic', mana: 340, cd: 87000, art: 'dash', el: 'fire', col: '#ff6a2b', fx: [{ o: 'dash', n: 1, len: 650, d: 11000000, w: 60, trail: '#ff6a2b' }] },
+    { id: 'nj57', name: 'Golden Sun Shadow Bind', icon: '🥷', at: 1100000000, tier: 'mythic', mana: 290, cd: 72000, art: 'hex', el: 'solar', col: '#ffd23d', fx: [{ o: 'debuff', at: 'self', R: 650, n: 8, stun: 1500, d: 8200000, mark: '🔒', col: '#ffd23d' }] },
+    { id: 'nj58', name: 'Sun Footsteps', icon: '🥷', at: 1200000000, tier: 'mythic', mana: 340, cd: 83000, art: 'trail', el: 'solar', col: '#ffd23d', fx: [{ o: 'dropper', every: 140, dur: 8000, R: 55, dps: 2100000, life: 3000, look: 'fire', col: '#ffd23d' }] },
+    { id: 'nj59', name: 'Dawn Star Repeater', icon: '🥷', at: 1300000000, tier: 'mythic', mana: 350, cd: 56000, art: 'gatling', el: 'solar', col: '#ffd23d', fx: [{ o: 'gatling', dur: 6000, every: 30, d: 360000, col: '#ffd23d', rgb: '255,210,61' }] },
+    { id: 'nj60', name: 'Torrent War Fan', icon: '🥷', at: 1600000000, tier: 'mythic', mana: 330, cd: 64000, art: 'disc', el: 'ocean', col: '#3fa9ff', fx: [{ o: 'mover', look: 'halo', steer: 'boomerang', sp: 900, R: 42, hit: 7300000, hitCd: 450, dur: 2400, range: 650, col: '#3fa9ff', ghost: true }] },
+    { id: 'nj61', name: 'Sakura Needle', icon: '🥷', at: 1900000000, tier: 'mythic', mana: 390, cd: 64000, art: 'snipe', el: 'nature', col: '#ff9ad5', fx: [{ o: 'snipe', len: 2600, d: 37000000, col: '#ff9ad5' }] },
+    { id: 'nj62', name: 'Blossom Glaives', icon: '🥷', at: 2100000000, tier: 'mythic', mana: 310, cd: 66000, art: 'blades', el: 'nature', col: '#ff9ad5', fx: [{ o: 'mover', n: 6, look: 'axe', steer: 'boomerang', sp: 780, R: 34, hit: 4400000, hitCd: 400, dur: 2600, range: 560, col: '#ff9ad5', spread: true, ghost: true }] },
+    { id: 'nj63', name: 'Razor Tide', icon: '🥷', at: 2200000000, tier: 'mythic', mana: 290, cd: 56000, art: 'wave', el: 'iron', col: '#c0c4cc', fx: [{ o: 'mover', look: 'wave', steer: 'straight', sp: 700, R: 200, hit: 8400000, hitCd: 99999, push: 1300, dur: 2000, col: '#c0c4cc', ghost: true }] },
+];
+Object.assign(SPELL_DESC, {
+    nj0: 'A throwing star. Free: about two and a half a second.',
+    nj1: 'Three throwing stars in a little fan.',
+    nj2: 'Five kunai thrown in a fan.',
+    nj3: 'A quick sword slash at everyone in front of you.',
+    nj4: 'You vanish and reappear a little way ahead, cutting anyone in between.',
+    nj5: 'A cloud of choking smoke around you.',
+    nj6: 'A line of sharp spikes pops up in front of you.',
+    nj7: 'You breathe a short jet of fire.',
+    nj8: 'A push of wind from your palm shoves enemies back.',
+    nj9: 'A kick so fast it sends a crack of lightning forward.',
+    nj10: 'Two big shuriken fly out and come back.',
+    nj11: 'A paper bomb sticks where you aim and blows up.',
+    nj12: 'You zip to two enemies one after the other and cut them.',
+    nj13: 'Twelve stars fly out all around you.',
+    nj14: 'A strong jet of water blasts forward.',
+    nj15: 'You clap and a ring of thunder bursts out.',
+    nj16: 'A pillar of lightning locks onto the enemy you aim at and follows them.',
+    nj17: 'A ring of steel follows you and hurts anyone who gets close.',
+    nj18: 'Throws eight wind throwing knives in a wide fan.',
+    nj19: 'Ties up the five nearest enemies with fire, hurting them and holding them still.',
+    nj20: 'Five cherry blossom charms hunt down enemies and blow up on them.',
+    nj21: 'Throws six long fire kunai in a tight fan.',
+    nj22: 'You zip from enemy to enemy four times, cutting each one with spirit.',
+    nj23: 'Throws three giant spinning wind shuriken that fly out and come back.',
+    nj24: 'You leave a trail of spirit behind you that hurts anyone who steps in it.',
+    nj25: 'A cherry blossom paper bomb sticks where you aim and blows up a second later.',
+    nj26: 'A spinning shadow blade flies out through everyone and comes back to you.',
+    nj27: 'You vanish and reappear further ahead in a streak of poison, cutting everyone you pass.',
+    nj28: 'A huge sweeping sword slash of wind in front of you.',
+    nj29: 'Ten lightning stars spin around you and hit anyone they touch.',
+    nj30: 'A giant wave of blood rolls forward and shoves everyone back.',
+    nj31: 'You throw a nonstop stream of wind stars for 6 seconds.',
+    nj32: 'A big cloud of poison where you aim hurts everyone standing in it.',
+    nj33: 'Throws ten shadow throwing knives in a wide fan.',
+    nj34: 'You slam the ground and it splits open in a long line of stone.',
+    nj35: 'A spinning moonlight blade flies out through everyone and comes back to you.',
+    nj36: 'A ring of spirit follows you and hurts anyone who gets close.',
+    nj37: 'You vanish and reappear further ahead in a streak of cherry blossom, cutting everyone you pass.',
+    nj38: 'A poison paper bomb sticks where you aim and blows up a second later.',
+    nj39: 'You strike the ground and a ring of stone spreads out from you.',
+    nj40: 'You throw a nonstop stream of water stars for 6 seconds.',
+    nj41: 'One very long, very hard stone needle in a straight line.',
+    nj42: 'Throws ten long moonlight kunai in a tight fan.',
+    nj43: 'A row of ice spikes bursts out of the ground in front of you.',
+    nj44: 'You vanish and reappear further ahead in a streak of stone, cutting everyone you pass.',
+    nj45: '40 spirit stars fly out in every direction around you.',
+    nj46: 'A spirit paper bomb sticks where you aim and blows up a second later.',
+    nj47: 'Throws twelve moonlight throwing knives in a wide fan.',
+    nj48: 'You spin and fling a spiral of 60 blood stars all around.',
+    nj49: 'A ring of blood follows you and hurts anyone who gets close.',
+    nj50: 'A pillar of poison locks onto the enemy you aim at and follows them.',
+    nj51: 'You let out a burst of cherry blossom, hitting everyone around you.',
+    nj52: 'You strike the ground and a ring of fire spreads out from you.',
+    nj53: '48 poison stars fly out in every direction around you.',
+    nj54: 'A spinning tornado of fire that follows where you aim.',
+    nj55: 'Six spirit dragons fly out and bite your enemies.',
+    nj56: 'You vanish and reappear further ahead in a streak of fire, cutting everyone you pass.',
+    nj57: 'Ties up the eight nearest enemies with sunfire, hurting them and holding them still.',
+    nj58: 'You leave a trail of sunfire behind you that hurts anyone who steps in it.',
+    nj59: 'You throw a nonstop stream of sunfire stars for 6 seconds.',
+    nj60: 'A spinning water blade flies out through everyone and comes back to you.',
+    nj61: 'One very long, very hard cherry blossom needle in a straight line.',
+    nj62: 'Throws six giant spinning cherry blossom shuriken that fly out and come back.',
+    nj63: 'A giant wave of steel rolls forward and shoves everyone back.',
+});
+const BOOKS = { wand: SPELLS, ninja: NINJA };
+const BOOK_IX = { wand: SPELL_IX, ninja: Object.fromEntries(NINJA.map((S, i) => [S.id, i])) };
+const BOOK_NAME = { wand: SPELL_BY_NAME, ninja: new Map(NINJA.map(S => [S.name, S])) };
+function useBook(k) {
+    if (k === BOOK) return;
+    wwSave(true);
+    BOOK = k; SPELLS = BOOKS[k]; SPELL_IX = BOOK_IX[k]; SPELL_BY_NAME = BOOK_NAME[k];
+    wwLoad();
+}
+// Ninja Clash says moves and chakra where Wand Wars says spells and mana
+const BW_NJ = [[/\bSPELLS\b/g, 'MOVES'], [/\bSpells\b/g, 'Moves'], [/\bspells\b/g, 'moves'], [/\bSPELL\b/g, 'MOVE'], [/\bSpell\b/g, 'Move'], [/\bspell\b/g, 'move'], [/\bMANA\b/g, 'CHAKRA'], [/\bmana\b/g, 'chakra'], [/🪄/g, '🥷'], [/\bwand\b/g, 'hands']];
+const BW_WW = [[/\bMOVES\b/g, 'SPELLS'], [/\bMoves\b/g, 'Spells'], [/\bmoves\b/g, 'spells'], [/\bMOVE\b/g, 'SPELL'], [/\bMove\b/g, 'Spell'], [/\bmove\b/g, 'spell'], [/\bCHAKRA\b/g, 'MANA'], [/\bchakra\b/g, 'mana'], [/🥷/g, '🪄'], [/\bhands\b/g, 'wand']];
+const bwMap = (t, M) => { for (const [a, b] of M) t = t.replace(a, b); return t; };
+const bw = t => BOOK === 'ninja' ? bwMap(t, BW_NJ) : t;
+function wwRelabel() {
+    const M = BOOK === 'ninja' ? BW_NJ : BW_WW;
+    for (const sel of ['.wand-home', '#spellbook', '#upgrades']) {
+        const root = document.querySelector(sel); if (!root) continue;
+        const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            if (n.parentElement && n.parentElement.closest('#sb-desc, .sb-nm, .up-nm, #sb-name')) continue;
+            const t = bwMap(n.nodeValue, M); if (t !== n.nodeValue) n.nodeValue = t;
+        }
+        for (const el of root.querySelectorAll('input[placeholder]')) el.placeholder = bwMap(el.placeholder, M);
+    }
+}
 const SPELL_RARITY = { common: { name: 'Common', col: '#b8c4d6' }, rare: { name: 'Rare', col: '#4fa8ff' }, epic: { name: 'Epic', col: '#c77dff' }, legendary: { name: 'Legendary', col: '#ffc23d' }, mythic: { name: 'Mythic', col: '#ff4f6d' } };
 // ---------- Spell pictures: every spell gets a little painted picture of what it does (no emojis) ----------
 const SpellArt = (() => {
@@ -13582,7 +13748,7 @@ const SpellArt = (() => {
     function install() {
         if (sheet) return;
         const st = document.createElement('style'); document.head.appendChild(st); sheet = st.sheet;
-        for (const S of SPELLS) { try { sheet.insertRule(`.si-${S.id}{background-image:url(${url(S)})}`, sheet.cssRules.length); } catch (e) {} }
+        for (const S of [...BOOKS.wand, ...NINJA]) { try { sheet.insertRule(`.si-${S.id}{background-image:url(${url(S)})}`, sheet.cssRules.length); } catch (e) {} }
     }
     const tag = (S, cls = '') => `<span class="si si-${S.id} ${cls}"></span>`;
     return { paint, url, install, tag };
@@ -13648,7 +13814,7 @@ function wwUnlocked(f, i) {
     const S = SPELLS[i], bar = wwBar();
     if (bar.length < WW.MAX && !bar.includes(i)) { bar.push(i); wwSetBar(bar); }
     if (f !== G.player) return;
-    showBanner(`SPELL UNLOCKED: ${S.name.toUpperCase()}`, false, 'You can use it from your next game');
+    showBanner(bw(`SPELL UNLOCKED: ${S.name.toUpperCase()}`), false, 'You can use it from your next game');
     Sound.tone(660, 0.18, 'sine', 0.12, 1320); Sound.tone(990, 0.3, 'triangle', 0.08, 1980);
     G.flash = Math.max(G.flash, 0.3); G.flashColor = S.rgb || '210,125,255';
     if (inView(f.x, f.y, 100)) burst(f.x, f.y, 20, S.col || '#d27dff', 260, 'glow');
@@ -13660,7 +13826,7 @@ function unlockSpell(f) {
     W.cd[W.unlocked - 1] = 0;
     if (inView(f.x, f.y, 100)) { G.particles.push({ type: 'ring', x: f.x, y: f.y, vx: 0, vy: 0, life: 0.6, max: 0.6, size: 90, color: S.col }); burst(f.x, f.y, 20, S.col, 260, 'glow'); }
     if (f === G.player) {
-        showBanner(`NEW SPELL: ${S.name.toUpperCase()}`, false, TOUCH.enabled ? 'Tap it on your spell bar to pick it' : W.unlocked - 1 <= 9 ? `Press ${W.unlocked - 1} or click it on your spell bar to pick it` : 'Scroll your spell bar and click it to pick it');
+        showBanner(bw(`NEW SPELL: ${S.name.toUpperCase()}`), false, TOUCH.enabled ? 'Tap it on your spell bar to pick it' : W.unlocked - 1 <= 9 ? `Press ${W.unlocked - 1} or click it on your spell bar to pick it` : 'Scroll your spell bar and click it to pick it');
         Sound.tone(660, 0.18, 'sine', 0.12, 1320); Sound.tone(990, 0.3, 'triangle', 0.08, 1980);
         G.flash = Math.max(G.flash, 0.3); G.flashColor = S.rgb;
     }
@@ -13948,7 +14114,7 @@ function updateWand(dt) {
             else if (o.kind === 'power') W.powerUntil = G.time + WAND.power;
             else if (!W.bar && W.unlocked < SPELLS.length) unlockSpell(f); else wizXP(f, 250000);
             burst(o.x, o.y, 16, K.col, 220, 'glow');
-            if (f === G.player) { addFloat(f.x, f.y - 40, o.kind === 'heal' ? `+${fmtBig(WAND.heal * f.maxHp / WAND.hp)}` : o.kind === 'mana' ? 'MANA FULL' : o.kind === 'power' ? 'DOUBLE DAMAGE!' : 'MANA CRYSTAL!', K.col, true); Sound.pickup(); }
+            if (f === G.player) { addFloat(f.x, f.y - 40, o.kind === 'heal' ? `+${fmtBig(WAND.heal * f.maxHp / WAND.hp)}` : o.kind === 'mana' ? bw('MANA FULL') : o.kind === 'power' ? 'DOUBLE DAMAGE!' : bw('MANA CRYSTAL!'), K.col, true); Sound.pickup(); }
             if (o.kind === 'crystal' && G.mode === 'playing') addKillfeed({ name: 'the Mana Crystal' }, f, 'took');
         }
     }
@@ -14973,7 +15139,7 @@ function drawMore2Air() {
 // ===== The recipe spells (the "g" spells): each one is a list of effects (fx) that this little engine knows how to do =====
 const GEN = { byName: new Map() };
 function genInit() {
-    for (const S of SPELLS) if (S.fx) {
+    for (const S of [...SPELLS, ...NINJA]) if (S.fx) {
         S.at = S.at || 0;
         S.col = S.col || S.fx[0].col || '#ffffff';
         if (!S.rgb) { const h = S.col.replace('#', ''); S.rgb = [0, 2, 4].map(k => parseInt(h.substr(k, 2), 16)).join(','); }
@@ -17306,6 +17472,7 @@ function drawWizardArms(f, r) {
 function drawWandStick(f) {
     const L = 30, col = wandTip(f);
     ctx.save();
+    if (NINJA_ON) { drawKunai(f, L, col); ctx.restore(); return; }
     ctx.strokeStyle = '#2a170a'; ctx.lineWidth = 4.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-5, 0); ctx.lineTo(L, 0); ctx.stroke();
     ctx.strokeStyle = '#7a4a26'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(-5, 0); ctx.lineTo(L, 0); ctx.stroke();
     ctx.fillStyle = '#e8b43d'; ctx.fillRect(3, -2.5, 3.5, 5);
@@ -17319,6 +17486,7 @@ function drawWandStick(f) {
 function drawWandInHand(f, r, kick) {
     const x0 = r * 0.35 + kick * 0.4, y0 = r * 0.35, L = 34, col = wandTip(f);
     ctx.save(); ctx.translate(x0, y0); ctx.rotate(-0.12);
+    if (NINJA_ON) { drawKunai(f, L, col); ctx.restore(); return [[x0, y0]]; }
     ctx.strokeStyle = '#2a170a'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(L, 0); ctx.stroke();
     ctx.strokeStyle = '#7a4a26'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-6, 0); ctx.lineTo(L, 0); ctx.stroke();
     ctx.fillStyle = '#e8b43d'; ctx.fillRect(4, -2.8, 4, 5.6);
@@ -17329,6 +17497,36 @@ function drawWandInHand(f, r, kick) {
     ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(L + 3, 0, 2, 0, TAU); ctx.fill();
     ctx.restore();
     return [[x0, y0]];
+}
+// Ninja Clash: a kunai instead of a wand (wrapped grip, a ring on the end, a leaf blade with a glint of their move's colour)
+function drawKunai(f, L, col) {
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#d8d0c0'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(-9, 0, 3.5, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = '#1a1a22'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-5, 0); ctx.lineTo(8, 0); ctx.stroke();
+    ctx.strokeStyle = '#8a1e2a'; ctx.lineWidth = 1.5; ctx.beginPath(); for (let x = -4; x < 8; x += 3) { ctx.moveTo(x, -2.5); ctx.lineTo(x + 2, 2.5); } ctx.stroke();
+    ctx.fillStyle = '#5a5e68'; ctx.beginPath(); ctx.moveTo(8, -4.5); ctx.quadraticCurveTo(L * 0.55, -7, L + 4, 0); ctx.quadraticCurveTo(L * 0.55, 7, 8, 4.5); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#d6dbe4'; ctx.beginPath(); ctx.moveTo(9, -3.5); ctx.quadraticCurveTo(L * 0.55, -5.5, L + 2, 0); ctx.lineTo(9, 0); ctx.closePath(); ctx.fill();
+    const pulse = 0.6 + Math.sin(G.time / 150) * 0.2 + f.recoil * 0.6;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.3 * pulse; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(L + 2, 0, 8 + f.recoil * 8, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+}
+// Ninja Clash: a dark hood with an eye slit, and a headband in their colour with a metal plate and two tails
+function drawNinjaHood(f, hy, hr, fromBack, skin) {
+    const t = G.time / 140 + (f.id || 0), band = f.color, bandD = shade(f.color, -0.4);
+    // the headband tails flutter out behind
+    ctx.fillStyle = bandD;
+    for (const k of [-1, 1]) { const w = Math.sin(t + k) * hr * 0.25; ctx.beginPath(); ctx.moveTo(hr * 0.15 * k, hy - hr * 0.35); ctx.quadraticCurveTo(hr * 0.9 * k, hy + hr * 0.3 + w, hr * 1.25 * k + w, hy + hr * 1.1); ctx.lineTo(hr * 1.0 * k + w, hy + hr * 1.15); ctx.quadraticCurveTo(hr * 0.6 * k, hy + hr * 0.3, hr * 0.0, hy - hr * 0.2); ctx.closePath(); ctx.fill(); }
+    ctx.fillStyle = '#1c1b26'; ctx.beginPath(); ctx.arc(0, hy, hr * 1.08, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.06)'; ctx.beginPath(); ctx.arc(-hr * 0.3, hy - hr * 0.35, hr * 0.55, 0, TAU); ctx.fill();
+    if (!fromBack) {
+        ctx.fillStyle = skin || '#e8c4a0'; ctx.beginPath(); ctx.ellipse(0, hy - hr * 0.02, hr * 0.78, hr * 0.22, 0, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#16141c'; for (const k of [-1, 1]) { ctx.beginPath(); ctx.ellipse(hr * 0.32 * k, hy - hr * 0.02, hr * 0.13, hr * 0.1, 0, 0, TAU); ctx.fill(); }
+        ctx.fillStyle = '#fff'; for (const k of [-1, 1]) { ctx.fillRect(hr * 0.32 * k - hr * 0.02, hy - hr * 0.08, hr * 0.06, hr * 0.06); }
+    }
+    ctx.fillStyle = band; ctx.fillRect(-hr * 1.05, hy - hr * 0.55, hr * 2.1, hr * 0.3);
+    if (!fromBack) { ctx.fillStyle = '#b8bec8'; ctx.fillRect(-hr * 0.38, hy - hr * 0.6, hr * 0.76, hr * 0.4); ctx.strokeStyle = '#5a5e68'; ctx.lineWidth = 1; ctx.strokeRect(-hr * 0.38, hy - hr * 0.6, hr * 0.76, hr * 0.4);
+        ctx.strokeStyle = '#3a3e48'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(-hr * 0.15, hy - hr * 0.5); ctx.lineTo(hr * 0.15, hy - hr * 0.3); ctx.moveTo(hr * 0.15, hy - hr * 0.5); ctx.lineTo(-hr * 0.15, hy - hr * 0.3); ctx.stroke(); }
 }
 // A pointy wizard hat in their colour, with a gold band and a bent tip
 function drawWizardHat(f, hy, hr, fromBack) {
@@ -17354,7 +17552,7 @@ function wizHotbar(p) {
     for (let k = 0; k < list.length; k++) {
         const i = list[k], S = SPELLS[i], open = wizHas(W, i), left = Math.max(0, (W.cd[i] || 0) - G.time), poor = open && W.mana < S.mana;
         const cursed = p.gCurse && p.gCurse.locked.has(i);
-        const sub = cursed ? '💀 cursed' : !open ? `🔒 ${fmtBig(S.at)}` : left > 0 ? (S.id === 'nano' && nanoReady(p) ? `${nanoForm(p).icon} ${nanoForm(p).name}` : `${(left / 1000).toFixed(left < 10000 ? 1 : 0)}s`) : poor ? 'mana' : S.mana ? `${S.mana} mana` : 'free';
+        const sub = cursed ? '💀 cursed' : !open ? `🔒 ${fmtBig(S.at)}` : left > 0 ? (S.id === 'nano' && nanoReady(p) ? `${nanoForm(p).icon} ${nanoForm(p).name}` : `${(left / 1000).toFixed(left < 10000 ? 1 : 0)}s`) : poor ? bw('mana') : S.mana ? bw(`${S.mana} mana`) : 'free';
         const key = TOUCH.enabled ? '' : W.bar ? (k < 9 ? String(k + 1) : k === 9 ? '0' : '') : i === 0 ? '0' : i <= 9 ? String(i) : '';
         const cdk = open && left > 0 ? clamp(left / S.cd, 0, 1) : 0;
         html += `<div class="slot spell${i === (W.sel || 0) ? ' sel' : ''}${open && !cursed ? '' : ' locked'}${open && !cursed && !left && !poor ? ' ready' : ''}" style="--c:${S.col};--cd:${cdk};--r:${S.tier && SPELL_RARITY[S.tier] ? SPELL_RARITY[S.tier].col : 'transparent'}"><span class="key">${key}</span><span class="icon">${SpellArt.tag(S)}</span><span class="name">${S.name}</span><span class="sub">${sub}</span></div>`;
@@ -17407,7 +17605,7 @@ function generateArcane() {
     for (let i = 0; i < 10; i++) pads.push(spot(60));
     // The map picture
     const [mm, g] = makeCanvas(200, 200), k = 200 / W;
-    g.fillStyle = '#2a2142'; g.fillRect(0, 0, 200, 200);
+    g.fillStyle = NINJA_ON ? '#7a6c40' : '#2a2142'; g.fillRect(0, 0, 200, 200);
     g.strokeStyle = 'rgba(210,125,255,0.5)'; g.lineWidth = 1.5; g.beginPath(); g.arc(100, 100, 460 * k, 0, TAU); g.stroke();
     for (const o of obstacles) { g.fillStyle = o.crystal ? o.glow : o.shelf ? '#8a5a2e' : '#6a5a8a'; g.fillRect((o.x - o.hw) * k, (o.y - o.hh) * k, Math.max(1.2, o.hw * 2 * k), Math.max(1.2, o.hh * 2 * k)); }
     for (const p of portals) { g.fillStyle = p.col; g.beginPath(); g.arc(p.x * k, p.y * k, 3, 0, TAU); g.fill(); }
@@ -17415,7 +17613,28 @@ function generateArcane() {
     return { obstacles, grid, decorGrid: new Grid(512, 900), buildings: [], biomes: [], roads: [], lootSpots, minimap: mm, city: null, stairs: [], floor: null, terrain: 'arcane', portals, pads, maze: null, mazeExtra: null, height: null, escapeStart: mid, escapeEnd: mid };
 }
 // Flagstones in deep purple with mortar lines, glowing rune circles here and there, and the big magic circle in the middle
+// Ninja Clash's dojo: straw tatami mats with dark edges, laid in alternating directions, and a red circle in the middle
+function paintDojoFloor(g, x0, y0, S) {
+    const W = CONFIG.WORLD_SIZE, C = W / 2, M = 96;
+    g.fillStyle = '#b8a668'; g.fillRect(x0, y0, S, S);
+    for (let bx = Math.floor(x0 / (2 * M)) * 2 * M; bx < x0 + S; bx += 2 * M) for (let by = Math.floor(y0 / (2 * M)) * 2 * M; by < y0 + S; by += 2 * M) {
+        const flip = ((bx / (2 * M)) + (by / (2 * M))) % 2 === 0, mats = flip ? [[bx, by, 2 * M, M], [bx, by + M, 2 * M, M]] : [[bx, by, M, 2 * M], [bx + M, by, M, 2 * M]];
+        for (const [x, y, w, h] of mats) {
+            const hsh = ((x * 73856093) ^ (y * 19349663)) >>> 0;
+            g.fillStyle = `rgba(${hsh % 2 ? '255,250,200' : '90,70,20'},${0.04 + (hsh % 5) * 0.015})`; g.fillRect(x, y, w, h);
+            g.strokeStyle = 'rgba(80,60,20,0.12)'; g.lineWidth = 1; g.beginPath();
+            if (w > h) for (let k = y + 6; k < y + h; k += 6) { g.moveTo(x, k); g.lineTo(x + w, k); } else for (let k = x + 6; k < x + w; k += 6) { g.moveTo(k, y); g.lineTo(k, y + h); }
+            g.stroke();
+            g.fillStyle = '#3e3a26'; if (w > h) { g.fillRect(x, y, w, 4); g.fillRect(x, y + h - 4, w, 4); } else { g.fillRect(x, y, 4, h); g.fillRect(x + w - 4, y, 4, h); }
+        }
+    }
+    const ring = (cx, cy, R, col, lw) => { if (cx < x0 - R || cx > x0 + S + R || cy < y0 - R || cy > y0 + S + R) return; g.strokeStyle = col; g.lineWidth = lw; g.beginPath(); g.arc(cx, cy, R, 0, TAU); g.stroke(); };
+    ring(C, C, 400, 'rgba(178,34,44,0.75)', 26); ring(C, C, 360, 'rgba(255,255,255,0.35)', 4);
+    if (Math.abs(C - (x0 + S / 2)) < S && Math.abs(C - (y0 + S / 2)) < S) { g.fillStyle = 'rgba(178,34,44,0.55)'; g.beginPath(); g.arc(C, C, 90, 0, TAU); g.fill(); }
+    for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + TAU / 8; ring(C + Math.cos(a) * 900, C + Math.sin(a) * 900, 120, 'rgba(178,34,44,0.5)', 10); }
+}
 function paintArcaneFloor(g, x0, y0, S) {
+    if (NINJA_ON) { paintDojoFloor(g, x0, y0, S); return; }
     const W = CONFIG.WORLD_SIZE, C = W / 2, B = 96;
     g.fillStyle = '#2c2346'; g.fillRect(x0, y0, S, S);
     for (let x = Math.floor(x0 / B) * B; x < x0 + S; x += B) for (let y = Math.floor(y0 / B) * B; y < y0 + S; y += B) {
@@ -17437,9 +17656,43 @@ function paintArcaneFloor(g, x0, y0, S) {
     for (let i = 0; i < 4; i++) { const a = i * TAU / 4 + TAU / 8; circle(C + Math.cos(a) * 900, C + Math.sin(a) * 900, 130, ['255,122,224', '125,255,160', '255,210,61', '92,200,255'][i]); }
     for (const [sx, sy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) circle(C + sx * 1350, C + sy * 1350, 160, '178,107,255');
 }
+// Ninja Clash's dojo walls: dark wood with paper panels and a red beam on top; the crystals are stone lanterns,
+// the bookshelves are weapon racks
+function drawDojoWall(o, x, y, w, h) {
+    if (o.crystal) {
+        const cx = o.x, cy = o.y, s = o.hw, t = G.time / 500 + (o.seed % 100);
+        ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.2 + Math.sin(t) * 0.05; ctx.fillStyle = '#ffb347'; ctx.beginPath(); ctx.arc(cx, cy, s * 2.2, 0, TAU); ctx.fill(); ctx.restore();
+        ctx.fillStyle = '#6f6a62'; ctx.fillRect(cx - s, cy - s, s * 2, s * 2);
+        ctx.fillStyle = '#8f8a80'; ctx.fillRect(cx - s * 1.2, cy - s * 1.2, s * 2.4, s * 0.45);
+        ctx.fillStyle = '#ffcf6a'; ctx.fillRect(cx - s * 0.45, cy - s * 0.45, s * 0.9, s * 0.9);
+        ctx.fillStyle = '#fff2c0'; ctx.fillRect(cx - s * 0.2, cy - s * 0.2, s * 0.4, s * 0.4);
+        return;
+    }
+    if (o.shelf) {
+        ctx.fillStyle = '#3a2414'; ctx.fillRect(x, y, w, h);
+        ctx.strokeStyle = '#c0c4cc'; ctx.lineWidth = 2; ctx.beginPath();
+        for (let by = y + 10; by < y + h - 8; by += 16) { ctx.moveTo(x + 2, by); ctx.lineTo(x + w - 2, by + 4); }
+        ctx.stroke();
+        ctx.strokeStyle = '#1e120a'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+        return;
+    }
+    ctx.fillStyle = '#2a1a10'; ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#5a3a22'; ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+    const horiz = w >= h, B = 44;
+    if (Math.min(w, h) > 24 && !o.outer) {
+        ctx.fillStyle = '#efe6cf';
+        if (horiz) { for (let k = x + 8; k + B - 8 <= x + w - 4; k += B) ctx.fillRect(k, y + 6, B - 12, h - 12); }
+        else { for (let k = y + 8; k + B - 8 <= y + h - 4; k += B) ctx.fillRect(x + 6, k, w - 12, B - 12); }
+    }
+    ctx.strokeStyle = 'rgba(20,10,4,0.6)'; ctx.lineWidth = 2; ctx.beginPath();
+    if (horiz) for (let k = x + B; k < x + w - 4; k += B) { ctx.moveTo(k - 4, y + 2); ctx.lineTo(k - 4, y + h - 2); } else for (let k = y + B; k < y + h - 4; k += B) { ctx.moveTo(x + 2, k - 4); ctx.lineTo(x + w - 2, k - 4); }
+    ctx.stroke();
+    ctx.fillStyle = '#b3262e'; if (horiz) ctx.fillRect(x, y, w, Math.min(6, h * 0.3)); else ctx.fillRect(x, y, Math.min(6, w * 0.3), h);
+}
 // A stone wall with a glowing rune strip, a crystal, or a bookshelf
 function drawArcaneWall(o, x, y, w, h) {
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(x + 5, y + 7, w, h);
+    if (NINJA_ON) { drawDojoWall(o, x, y, w, h); return; }
     if (o.crystal) {
         const cx = o.x, cy = o.y, s = o.hw, t = G.time / 600 + (o.seed % 100);
         ctx.save(); ctx.globalCompositeOperation = 'lighter';
@@ -20182,7 +20435,7 @@ function render() {
     else if (G.world.floor) drawFloorBase(L, T, R, B);
     else if (G.world.city) drawCity(L, T, R, B);
     else {
-        ctx.fillStyle = G.world.terrain === 'neon' ? '#0b0b1f' : G.world.terrain === 'arcane' ? '#2c2346' : SPR.grass;
+        ctx.fillStyle = G.world.terrain === 'neon' ? '#0b0b1f' : G.world.terrain === 'arcane' ? (NINJA_ON ? '#b8a668' : '#2c2346') : SPR.grass;
         ctx.fillRect(Math.max(0, L), Math.max(0, T), Math.min(W, R) - Math.max(0, L), Math.min(W, B) - Math.max(0, T));
         G.world.decorGrid.query(cx, cy, half, d => {
             const s = 128 * d.s;
@@ -21672,7 +21925,7 @@ function drawFighterBody(f, r, face, fromBack, relaxed) {
     const hy = -r * 1.55, hr = r * 0.52;
     ctx.fillStyle = skinD; ctx.beginPath(); ctx.arc(0, hy, hr + 1.5, 0, TAU); ctx.fill();
     ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(0, hy, hr, 0, TAU); ctx.fill();
-    if (!plain && f.wizard) drawWizardHat(f, hy, hr, fromBack);
+    if (!plain && f.wizard) (NINJA_ON ? drawNinjaHood : drawWizardHat)(f, hy, hr, fromBack, skin, skinD);
     else if (!plain) {
         const boss = f.soldier && f.boss, hc = boss ? '#b3262e' : Gr.helm, hcD = boss ? '#741820' : Gr.helmD, hcB = boss ? '#8f1e25' : Gr.helmB;
         // chin strap, then the helmet dome with a rim
@@ -22463,7 +22716,7 @@ function updateHUD() {
     }
     if (G.wiz && p.wiz) {
         hud.energyBar.querySelector('.fill').style.transform = `scaleX(${clamp(p.wiz.mana / wizManaMax(p), 0, 1)})`;
-        setText(hud.energyBar.querySelector('span'), 'energy', `MANA ${Math.floor(p.wiz.mana)}`);
+        setText(hud.energyBar.querySelector('span'), 'energy', `${NINJA_ON ? 'CHAKRA' : 'MANA'} ${Math.floor(p.wiz.mana)}`);
     }
     if (G.survival) {
         hud.hungerBar.querySelector('.fill').style.transform = `scaleX(${clamp(p.hunger / 100, 0, 1)})`;
@@ -22749,6 +23002,7 @@ const MODES = [
     { id: 'war', name: 'TEAMS', desc: 'Teams battle it out. Arm your squad from big supply crates and wipe out the other teams.' },
     { id: 'ffa', name: 'FREE FOR ALL', desc: 'Every player for themselves. Last one standing wins.' },
     { id: 'wand', name: 'WAND WARS', desc: 'A magic free for all. Everyone starts with 15,000,000 health and a wand. Every hit unlocks bigger spells: missile swarms, fireballs, black holes, a dragon spirit and Starfall. No respawns: last wizard standing wins, or the most damage after 15 minutes.' },
+    { id: 'ninja', name: 'NINJA CLASH', desc: 'A ninja free for all in a dojo. Throwing stars, sword slashes, shadow steps, smoke bombs and spirit dragons. Every hit unlocks bigger moves for good, and coins buy upgrades. Last ninja standing wins.' },
     { id: 'survival', name: 'SURVIVAL', desc: 'Hunt deer, rabbits and boars to stay fed, and hunt everyone else too. Day turns to night, and wolves come out in the dark. Last one alive wins.' },
     { id: 'ghost', name: 'GHOST', desc: 'Pitch dark. One invisible ghost hunts the hunters. It only shows when it shoots, but it leaves glowing footprints. Play as a hunter or the ghost.' },
     { id: 'navy', name: 'BATTLESHIPS', desc: 'Two fleets at sea. Giant ships with turning cannons, deck guns, torpedoes and helicopters, up to 100 people on each. Take the wheel, man the guns, fly, or board the enemy and capture their ship.' }
@@ -22777,7 +23031,11 @@ let warTeams = 2;
 function setMenuMode(i, dir) {
     menuMode = (i + MODES.length) % MODES.length;
     const m = MODES[menuMode];
-    document.body.classList.toggle('ww-home', m.id === 'wand');  // (Wand Wars shows its spell home screen instead of the usual setup)
+    // Wand Wars and Ninja Clash show their own home screen (moves to unlock, upgrades, play) instead of the usual setup
+    const book = m.id === 'wand' || m.id === 'ninja';
+    document.body.classList.toggle('ww-home', book);
+    document.body.classList.toggle('nj-home', m.id === 'ninja');
+    if (book) { useBook(m.id === 'ninja' ? 'ninja' : 'wand'); if (window.wwShowHome) wwShowHome(); }
     $('mode-name').textContent = m.name;
     $('mode-desc').textContent = m.desc;
     $('settings-navy').classList.toggle('hidden', m.id !== 'navy');
@@ -23205,7 +23463,10 @@ $('menu-btn').addEventListener('click', toMenu);
 
 function startGame(map = lastMap) {
     Sound.init();
-    const id = MODES[menuMode].id, war = id === 'war' || id === 'hightech' || id === 'revolution';
+    let id = MODES[menuMode].id;
+    NINJA_ON = id === 'ninja'; if (NINJA_ON) id = 'wand';  // (Ninja Clash runs on Wand Wars' engine with the ninja moves, look and dojo)
+    if (id === 'wand') useBook(NINJA_ON ? 'ninja' : 'wand');
+    const war = id === 'war' || id === 'hightech' || id === 'revolution';
     if (id !== 'duel' && map === 'wasteland') map = 'ordinary';
         if (id === 'ghost') map = 'haunted'; else if (map === 'haunted') map = 'ordinary';  // (and the haunted house is the ghost's)
     if (id === 'navy') map = 'sea'; else if (map === 'sea') map = 'ordinary';
@@ -23260,7 +23521,7 @@ function startGame(map = lastMap) {
     else if (G.hightech && war) showBanner(`HIGH TECH TEAMS: ${G.war.teams} TEAMS OF ${G.war.size}`, true, 'Find quantum guns in the crates and grab a mech!');
     else if (war) showBanner(`TEAMS: ${G.war.teams} TEAMS OF ${G.war.size}`, false, 'Grab guns from the supply crates near your base');
     else if (G.zombies) { const z = G.fighters.filter(f => f.zombie).length; showBanner('ZOMBIES', true, `${z} zombies are out there. Survive with ${G.fighters.length - z - 1} other survivors.`); }
-    else if (G.wiz) showBanner('WAND WARS', true, `${G.fighters.length} wizards, 15,000,000 health each. No respawns! Last one standing wins, or the most damage in 15 minutes.`);
+    else if (G.wiz) showBanner(NINJA_ON ? 'NINJA CLASH' : 'WAND WARS', true, `${G.fighters.length} ${NINJA_ON ? 'ninjas' : 'wizards'}, 15,000,000 health each. No respawns! Last one standing wins, or the most damage in 15 minutes.`);
     else if (G.disaster) showBanner('DISASTER', true, 'Everyone is one team. Something is stirring in the Helix Tower in the middle of the city...');
     else if (G.survival) showBanner('SURVIVAL', true, 'Hunt for meat (C to eat), find water (V to drink), rest when tired (B). Everyone moves when the countdown ends!');
     else if (G.early) showBanner('EARLY WARFARE', true, `${G.alive} players. Swords, spears, bows and crossbows only!`);
@@ -23387,6 +23648,7 @@ setMenuMode(WAND_GAME ? 0 : MODES.findIndex(m => m.id === 'ffa'));
             $('nu-num').textContent = `${fmtBig(WW.total)} / ${fmtBig(nx.at)}`;
             $('nu-fill').style.width = `${clamp((WW.total - prev) / Math.max(1, nx.at - prev), 0, 1) * 100}%`;
         } else { $('nu-name').textContent = '🏆 EVERY SPELL UNLOCKED'; $('nu-num').textContent = fmtBig(WW.total); $('nu-fill').style.width = '100%'; }
+        wwRelabel();
     };
     // Sparkles floating up behind the title screen
     (() => {
@@ -23422,6 +23684,7 @@ setMenuMode(WAND_GAME ? 0 : MODES.findIndex(m => m.id === 'ffa'));
         t.disabled = !on && bar.length >= WW.MAX;
         t.classList.toggle('ghost', on); t.classList.toggle('primary', !on);
         for (const el of document.querySelectorAll('#sb-list .sb-spell')) el.classList.toggle('picked', +el.dataset.i === i);
+        wwRelabel();
     };
     const showBook = () => {
         const bar = wwBar(), open = wwOpenCount();
@@ -23493,6 +23756,7 @@ setMenuMode(WAND_GAME ? 0 : MODES.findIndex(m => m.id === 'ffa'));
         $('up-list').innerHTML = `<div class="sb-sec" style="--c:#ffd23d"><span>🎒 MY SPELLS</span><span class="sb-sec-n">${bar.length} / ${WW.MAX}</span></div>${bar.map(card).join('')}`
             + (rest.length ? `<div class="sb-sec" style="--c:#b8c4d6"><span>📖 OTHER UNLOCKED SPELLS</span><span class="sb-sec-n">${rest.length}</span></div>${rest.map(card).join('')}` : '');
         filterUp();
+        wwRelabel();
     };
     function filterUp() {
         const q = $('up-search').value.trim().toLowerCase();
